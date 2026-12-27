@@ -2,7 +2,8 @@ import { loadConfig } from '@tilde/shared/config';
 import { eq, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDb, type Db, migrateDb } from './client';
+import { createDb, type Db } from './client';
+import { migrateDb } from './migrate';
 import {
   addMessage,
   createConversation,

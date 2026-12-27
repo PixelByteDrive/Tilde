@@ -19,7 +19,7 @@
     "test:integration": "bun --bun vitest run --project integration",
     "admin": "bun --env-file=.env apps/worker/src/admin.ts",
     "db:generate": "bun run --filter @tilde/db generate",
-    "db:migrate": "bun run --filter @tilde/db migrate",
+    "db:migrate": "bun --env-file=.env packages/db/src/migrate-cli.ts",
     "test:e2e": "bun e2e/run.ts"
   },
   "devDependencies": {
