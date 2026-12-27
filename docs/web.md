@@ -12,8 +12,8 @@ middle, the customer on the right (hidden on narrow screens).
 The message box formats bold, italic, underline, strikethrough, lists, quotes and links
 ([Tiptap](https://tiptap.dev)). The usual Ctrl or ⌘ shortcuts work, and `- ` or `1. ` starts a list.
 
-Each ticket says where it stands: **New ticket** (nobody has replied), **Response** (your team
-replied last), **Follow up** (the customer wrote again), **Snoozed** or **Resolved**. Hovering a
+Each ticket says where it stands: **New ticket** (nobody has replied), **Response** (the customer
+answered), **Follow up** (your team replied last and is waiting on them), **Snoozed** or **Resolved**. Hovering a
 ticket in the list offers snooze and resolve.
 
 Above the list are search, filters (status, assignee, tags) and compose, which writes to someone

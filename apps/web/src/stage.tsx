@@ -13,8 +13,8 @@ const GREEN = 'text-green-700 dark:text-green-400';
 
 const LOOKS = {
   new: ['New ticket', SparkleIcon, 'text-blue-600 dark:text-blue-400'],
-  responded: ['Response', ReplyIcon, GREEN],
-  followup: ['Follow up', MessageCircleMoreIcon, 'text-amber-700 dark:text-yellow-400'],
+  replied: ['Response', ReplyIcon, GREEN],
+  waiting: ['Follow up', MessageCircleMoreIcon, 'text-amber-700 dark:text-yellow-400'],
   closed: ['Resolved', CircleCheckIcon, GREEN],
   snoozed: ['Snoozed', AlarmClockIcon, 'text-muted-foreground'],
   spam: ['Spam', BanIcon, 'text-destructive'],

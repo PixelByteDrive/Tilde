@@ -96,7 +96,11 @@ export function CustomerPanel({ ticket }: { ticket: Conversation }) {
       </Section>
       <Section title="Other tickets">
         {others.map((card) => (
-          <a key={card.id} className="rounded-md p-1 hover:bg-accent" href={`#${card.id}`}>
+          <a
+            key={card.id}
+            className="rounded-lg border bg-muted/40 p-2.5 hover:bg-accent"
+            href={`#${card.id}`}
+          >
             <span className="block">{card.subject}</span>
             <span className="text-xs text-muted-foreground">
               <StageBadge status={card.status} stage={card.stage} /> · {ago(card.activity)}

@@ -26,8 +26,8 @@ A ticket can have several assignees (`assigneeIds`). The `add_assignee` and `rem
 actions change one at a time; `assign` with `assigneeId` replaces them all. It counts as unclaimed
 only when nobody is assigned, and a rule condition on `assigneeId` matches any one of them.
 
-Tickets carry a `stage`: `new` until someone replies, `responded`, or `followup` when the customer
-has written since.
+Tickets carry a `stage`: `new` until someone replies, then `waiting` on the customer, or `replied`
+once they have answered.
 
 Lists take `limit` (up to 200) and return `nextCursor`; pass it back as `cursor`. Over the limit
 (120 requests a minute for a key, 600 for a signed-in agent, 10 login tries per email) the answer
