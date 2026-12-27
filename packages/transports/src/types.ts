@@ -19,6 +19,8 @@ export interface OutboundMessage {
   messageId: string;
   inReplyTo?: string;
   references?: string[];
+  /** Deliver to these only, leaving the To and Cc headers as they are. */
+  envelopeTo?: string[];
 }
 
 export interface SendResult {

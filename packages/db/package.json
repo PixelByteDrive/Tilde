@@ -8,6 +8,9 @@
   "dependencies": {
     "@tilde/core": "workspace:*",
     "@tilde/shared": "workspace:*",
+    "@tilde/storage": "workspace:*",
+    "@tilde/threading": "workspace:*",
+    "@tilde/transports": "workspace:*",
     "drizzle-orm": "0.45.4",
     "postgres": "^4.3.0"
   },

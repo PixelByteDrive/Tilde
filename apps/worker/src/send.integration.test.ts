@@ -1,0 +1,244 @@
+import {
+  addMessage,
+  addNote,
+  agents,
+  createConversation,
+  events,
+  mailboxes,
+  messages,
+  queueReply,
+  retryMessage,
+} from '@tilde/db';
+import { createTestDb, type TestDb } from '../../../packages/db/src/testing';
+import { loadConfig } from '@tilde/shared/config';
+import { diskStorage, type Storage } from '@tilde/storage';
+import { Queue } from 'bullmq';
+import { asc, eq, sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer, type AddressInfo, type Server } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { saveCredentials } from './mailbox';
+import { deliver, type SenderDeps, startSender } from './send';
+
+const secretKey = 'k'.repeat(32);
+const connection = { url: loadConfig().redisUrl };
+const queueName = `test-send-${randomUUID()}`;
+let test: TestDb;
+let storage: Storage;
+let dir: string;
+let deps: SenderDeps;
+const servers: Server[] = [];
+
+beforeAll(async () => {
+  test = await createTestDb();
+  dir = await mkdtemp(join(tmpdir(), 'tilde-send-'));
+  storage = diskStorage(dir);
+  deps = { db: test.db, storage, secretKey, connection, queueName };
+});
+
+afterAll(async () => {
+  const queue = new Queue(queueName, { connection });
+  await queue.obliterate({ force: true });
+  await queue.close();
+  servers.forEach((server) => server.close());
+  await test?.drop();
+  await rm(dir, { recursive: true, force: true });
+});
+
+const smtpAt = (port: number) =>
+  saveCredentials(storage, secretKey, {
+    imap: { host: '127.0.0.1', port: 3143, security: 'none', auth: { user: 'u', password: 'x' } },
+    smtp: { host: '127.0.0.1', port, security: 'none' },
+  });
+
+async function useSmtp(mailboxId: number, port: number) {
+  const credentialsRef = await smtpAt(port);
+  await test.db.update(mailboxes).set({ credentialsRef }).where(eq(mailboxes.id, mailboxId));
+}
+
+/** A conversation with one inbound message, in a mailbox that sends to the given port. */
+async function setup(port = 1026) {
+  const { mailboxId, customerId } = await test.seed();
+  await useSmtp(mailboxId, port);
+  const subject = `Question ${randomUUID()}`;
+  const { id } = await createConversation(test.db, { subject, mailboxId, customerId });
+  const first = `<${randomUUID()}@example.org>`;
+  await addMessage(test.db, id, {
+    direction: 'inbound',
+    authorCustomerId: customerId,
+    rfcMessageId: first,
+  });
+  const [agent] = await test.db
+    .insert(agents)
+    .values({ email: `${randomUUID()}@example.com`, name: 'Agent' })
+    .returning();
+  return {
+    mailboxId,
+    subject,
+    first,
+    reply: { conversationId: id, agentId: agent!.id, text: 'Hi' },
+  };
+}
+
+const queue = (reply: Parameters<typeof queueReply>[2]) => queueReply(test.db, deps, reply);
+
+const statusOf = async (id: number) =>
+  (await test.db.select().from(messages).where(eq(messages.id, id)))[0]!.sentStatus;
+
+async function eventsFor(id: number) {
+  const rows = await test.db
+    .select()
+    .from(events)
+    .where(sql`${events.payload}->>'messageId' = ${String(id)}`)
+    .orderBy(asc(events.id));
+  return rows.map((row) => ({ type: row.type, ...row.payload }));
+}
+
+async function delivered(subject: string) {
+  const query = encodeURIComponent(`subject:"${subject}"`);
+  const response = await fetch(`http://127.0.0.1:8026/api/v1/search?query=${query}`);
+  return ((await response.json()) as { messages: { ID: string }[] }).messages;
+}
+
+/** A minimal SMTP server that answers RCPT and the message body as told. */
+async function fakeSmtp(answer: { rcpt?: (line: string) => string; data?: string | null }) {
+  const received: string[] = [];
+  const server = createServer((socket) => {
+    let inData = false;
+    let buffer = '';
+    socket.on('error', () => {});
+    socket.write('220 fake\r\n');
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString();
+      let end: number;
+      while ((end = buffer.indexOf('\r\n')) >= 0) {
+        const line = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        if (inData) {
+          if (line !== '.') continue;
+          inData = false;
+          // Null: take the message, then drop the connection without saying so.
+          if (answer.data === null) socket.destroy();
+          else socket.write(`${answer.data ?? '250 ok'}\r\n`);
+        } else if (line === 'DATA') {
+          inData = true;
+          socket.write('354 go\r\n');
+        } else if (line.startsWith('RCPT')) {
+          received.push(line);
+          socket.write(`${answer.rcpt?.(line) ?? '250 ok'}\r\n`);
+        } else socket.write('250 ok\r\n');
+      }
+    });
+  });
+  servers.push(server);
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  return { port: (server.address() as AddressInfo).port, received };
+}
+
+it('sends a queued reply once, however many jobs and workers there are', async () => {
+  const { reply, subject, first } = await setup();
+  const request = { ...reply, requestId: 'click-1' };
+  const [message, again] = await Promise.all([queue(request), queue(request)]);
+  expect(again.id).toBe(message.id);
+
+  await Promise.all([1, 2, 3, 4].map(() => deliver(deps, message.id)));
+  await deliver(deps, message.id);
+
+  expect(await statusOf(message.id)).toBe('sent');
+  const found = await delivered(subject);
+  expect(found).toHaveLength(1);
+  const raw = await fetch(`http://127.0.0.1:8026/api/v1/message/${found[0]!.ID}/raw`);
+  const mail = await raw.text();
+  expect(mail).toContain(`In-Reply-To: ${first}`);
+  expect(mail).toMatch(/Reply-To: support-[^@]+/);
+  expect((await eventsFor(message.id)).map((e) => e.type)).toEqual([
+    'message.queued',
+    'message.sending',
+    'message.sent',
+  ]);
+});
+
+it('never sends a note', async () => {
+  const { reply } = await setup();
+  const note = await addNote(test.db, reply);
+  await deliver(deps, note.id);
+  expect(note.sentStatus).toBeNull();
+  await expect(retryMessage(test.db, note.id)).resolves.toBeUndefined();
+  expect((await eventsFor(note.id)).map((e) => e.type)).toEqual(['message.note_added']);
+});
+
+it('picks up work without a job, retries with backoff, and can be resent by hand', async () => {
+  const { reply, subject, mailboxId } = await setup(1); // Nothing listens on port 1.
+  const message = await queue(reply);
+  const stop = startSender({ ...deps, sweepMs: 50, attempts: 2, backoffMs: 50 });
+  try {
+    await vi.waitFor(async () => expect(await statusOf(message.id)).toBe('failed'), 5000);
+    expect((await eventsFor(message.id)).map((e) => e.type)).toEqual([
+      'message.queued',
+      'message.sending',
+      'message.retrying',
+      'message.sending',
+      'message.failed',
+    ]);
+
+    await useSmtp(mailboxId, 1026);
+    const clicks = await Promise.all([
+      retryMessage(test.db, message.id),
+      retryMessage(test.db, message.id),
+    ]);
+    expect(clicks.filter(Boolean)).toHaveLength(1);
+    await vi.waitFor(async () => expect(await statusOf(message.id)).toBe('sent'), 5000);
+    expect(await delivered(subject)).toHaveLength(1);
+  } finally {
+    await stop();
+  }
+});
+
+it('does not resend when it cannot tell whether the message went out', async () => {
+  const dropped = await fakeSmtp({ data: null });
+  const { reply } = await setup(dropped.port);
+  const message = await queue(reply);
+  await deliver(deps, message.id);
+  expect(await statusOf(message.id)).toBe('failed');
+  expect((await eventsFor(message.id)).at(-1)).toMatchObject({ reason: 'delivery_unknown' });
+  expect(dropped.received).toHaveLength(1);
+});
+
+it('fails a message whose worker died mid-send, but not one still being sent', async () => {
+  const { reply, subject } = await setup();
+  const message = await queue(reply);
+  // What a killed process leaves: claimed, with no lock held.
+  await test.db.update(messages).set({ sentStatus: 'sending' }).where(eq(messages.id, message.id));
+  const stop = startSender({ ...deps, sweepMs: 50 });
+  try {
+    await vi.waitFor(async () => expect(await statusOf(message.id)).toBe('failed'), 5000);
+    expect(await delivered(subject)).toHaveLength(0);
+  } finally {
+    await stop();
+  }
+});
+
+it('reports a partial refusal and retries only the refused recipient', async () => {
+  let refuse = true;
+  const server = await fakeSmtp({
+    rcpt: (line) => (refuse && line.includes('bad@') ? '550 no such user' : '250 ok'),
+  });
+  const { reply } = await setup(server.port);
+  const message = await queue({ ...reply, to: ['good@example.org', 'bad@example.org'] });
+  await deliver(deps, message.id);
+  expect(await statusOf(message.id)).toBe('failed');
+  expect((await eventsFor(message.id)).at(-1)).toMatchObject({
+    reason: 'partially_refused',
+    rejected: ['bad@example.org'],
+  });
+
+  refuse = false;
+  server.received.length = 0;
+  await retryMessage(test.db, message.id);
+  await deliver(deps, message.id);
+  expect(await statusOf(message.id)).toBe('sent');
+  expect(server.received).toEqual(['RCPT TO:<bad@example.org>']);
+});
