@@ -52,3 +52,6 @@ dist/
 
 # local mail and attachment storage
 /data/
+
+# end-to-end test output
+test-results/

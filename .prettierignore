@@ -5,3 +5,4 @@ fixtures
 **/dist
 packages/db/drizzle
 data
+test-results

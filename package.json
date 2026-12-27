@@ -19,13 +19,22 @@
     "test:integration": "bun --bun vitest run --project integration",
     "admin": "bun --env-file=.env apps/worker/src/admin.ts",
     "db:generate": "bun run --filter @tilde/db generate",
-    "db:migrate": "bun run --filter @tilde/db migrate"
+    "db:migrate": "bun run --filter @tilde/db migrate",
+    "test:e2e": "bun e2e/run.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.66",
+    "@tilde/db": "workspace:*",
+    "@tilde/shared": "workspace:*",
+    "@tilde/storage": "workspace:*",
+    "@tilde/transports": "workspace:*",
+    "@types/bun": "~1.3",
     "@types/node": "^22.20.8",
+    "drizzle-orm": "0.45.4",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
+    "nodemailer": "^11.3.0",
     "prettier": "^3.10.3",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.77.0",

@@ -33,5 +33,6 @@ bun run admin add-mailbox support@example.org fresh --imap imap.example.org:993 
 ```
 
 Checks: `bun run lint`, `bun run format:check`, `bun run typecheck`, `bun run test`, and
-`bun run test:integration` (needs `bun run services` first).
+`bun run test:integration` and `bun run test:e2e` (both need `bun run services` first;
+for the end-to-end tests also run `bunx --bun playwright install chromium` once).
 Use `bun run test`, not `bun test`, which starts Bun's own test runner instead of Vitest.

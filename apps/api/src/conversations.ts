@@ -35,6 +35,7 @@ const listQuery = z.object({
   assignee: z.string().optional(),
   teamId: id.optional(),
   mailboxId: id.optional(),
+  customerId: id.optional(),
   channel: z.string().optional(),
   language: z.string().optional(),
   tag: oneOrMany(z.string()),
@@ -74,13 +75,14 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
       if (!found) throw new Rejected(`View ${q.viewId} not found`, 404);
       return parseViewFilters(found.filters);
     }
-    const { status, teamId, mailboxId, channel, language, tag, assignee } = q;
+    const { status, teamId, mailboxId, customerId, channel, language, tag, assignee } = q;
     return parseViewFilters(
       JSON.parse(
         JSON.stringify({
           status,
           teamId,
           mailboxId,
+          customerId,
           channel,
           language,
           tags: tag,
