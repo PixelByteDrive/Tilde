@@ -1,9 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Agent, Conversation, Message, Page } from '@tilde/shared';
+import { CheckIcon, ChevronDownIcon, RotateCcwIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useShortcuts } from '@/lib/keys';
 import { api, useChange } from './api';
 import { Composer } from './Composer';
@@ -76,15 +84,13 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
               className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
               data-testid="ticket-state"
             >
-              <Badge variant="outline" className="uppercase">
+              <Badge variant="outline" className="capitalize">
                 {ticket.status}
               </Badge>
               {ticket.snoozedUntil && (
                 <span>snoozed until {new Date(ticket.snoozedUntil).toLocaleString()}</span>
               )}
-              <span className={ticket.assigneeId ? '' : 'uppercase'}>
-                {ticket.assigneeId ? names.get(ticket.assigneeId) : 'unclaimed'}
-              </span>
+              <span>{ticket.assigneeId ? names.get(ticket.assigneeId) : 'Unclaimed'}</span>
               {ticket.needsReview && <Badge variant="destructive">check the threading</Badge>}
             </p>
             <div className="flex flex-wrap gap-2">
@@ -122,16 +128,26 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                   },
                 ]}
               />
-              <Button variant="outline" size="sm" onClick={toggle}>
-                {closed ? 'Reopen' : 'Close'}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => set(ticket.status === 'spam' ? 'open' : 'spam')}
-              >
-                {ticket.status === 'spam' ? 'Not spam' : 'Spam'}
-              </Button>
+              <ButtonGroup>
+                <Button variant="outline" size="sm" onClick={toggle}>
+                  {closed ? <RotateCcwIcon /> : <CheckIcon />}
+                  {closed ? 'Reopen' : 'Resolve'}
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="icon-sm" aria-label="More actions">
+                      <ChevronDownIcon />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-36">
+                    <DropdownMenuItem
+                      onSelect={() => set(ticket.status === 'spam' ? 'open' : 'spam')}
+                    >
+                      {ticket.status === 'spam' ? 'Not spam' : 'Spam'}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </ButtonGroup>
             </div>
           </div>
           {failure && (

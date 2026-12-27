@@ -7,10 +7,12 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   await page.keyboard.press('Enter');
 
   const unclaimed = page.getByRole('region', { name: 'Unclaimed' });
-  const mine = page.getByRole('region', { name: 'Mine' });
+  const mine = page.getByRole('region', { name: 'My tickets' });
   await expect(unclaimed.locator('[data-ticket]')).toHaveCount(2);
   const card = unclaimed.getByRole('button', { name: /Cannot reset my password/ });
   await expect(card.getByLabel('Unread')).toBeVisible();
+  await expect(card).toContainText('Priya Nair (priya@example.org)');
+  await expect(page.getByRole('region', { name: 'Other tickets' })).toBeVisible();
 
   // Walk to the ticket.
   const heading = page.getByRole('heading', { level: 2 });
@@ -62,6 +64,15 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   await expect(page.getByRole('menu')).toBeHidden();
   await page.keyboard.press('e');
   await expect(page.getByTestId('ticket-state')).toContainText('closed');
+  await expect(page.getByRole('button', { name: 'Reopen' })).toBeVisible();
+
+  // Spam lives in the menu beside Resolve.
+  await page.getByRole('button', { name: 'Reopen' }).click();
+  await expect(page.getByRole('button', { name: 'Resolve' })).toBeVisible();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Spam' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toBeHidden();
   // The drawer can be made wider from its edge.
   const divider = page.getByRole('separator', { name: 'Resize ticket list' });
   await divider.focus();

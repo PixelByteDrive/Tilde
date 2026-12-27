@@ -4,8 +4,8 @@ Built from [shadcn/ui](https://ui.shadcn.com) components (Radix, Tailwind). They
 `apps/web/src/components/ui`; add more with `bunx --bun shadcn@latest add <name>` from `apps/web`.
 Light or dark follows the system.
 
-Tickets are in a drawer on the left, in collapsible groups: Unclaimed, Mine, Teammates, Snoozed,
-Closed, then saved views. Its divider can be dragged, or focused and moved with the arrow keys;
+Tickets are in a drawer on the left, in collapsible groups: Unclaimed, My tickets, Other tickets,
+Snoozed, Closed, then saved views. Its divider can be dragged, or focused and moved with the arrow keys;
 double-click it to reset. Whoever is signed in is at the bottom. The thread and composer are in the
 middle, the customer on the right (hidden on narrow screens).
 
@@ -23,7 +23,7 @@ People are shown by their initials. IMAP and SMTP carry no profile pictures.
 | Ctrl or ⌘ + Enter | Send                          |
 | `c`               | Claim                         |
 | `a` / `s`         | Assign / snooze               |
-| `e`               | Close or reopen               |
+| `e`               | Resolve or reopen               |
 | `/`               | Search                        |
 | `?`               | Show shortcuts                |
 

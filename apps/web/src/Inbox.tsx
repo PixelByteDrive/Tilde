@@ -25,7 +25,7 @@ const SHORTCUTS: [string, ReactNode][] = [
   ['Claim', 'c'],
   ['Assign', 'a'],
   ['Snooze', 's'],
-  ['Close or reopen', 'e'],
+  ['Resolve or reopen', 'e'],
   ['Search', '/'],
   ['Leave a text box or menu', 'Esc'],
 ];
