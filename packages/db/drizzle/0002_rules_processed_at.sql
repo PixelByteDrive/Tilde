@@ -1,0 +1,2 @@
+ALTER TABLE "events" ADD COLUMN "rules_processed_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "events_rules_pending" ON "events" USING btree ("id") WHERE "events"."rules_processed_at" is null;

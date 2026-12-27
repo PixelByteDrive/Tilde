@@ -83,6 +83,7 @@ export function transportContract(name: string, setup: () => ContractHarness) {
         messageId: newId(),
         inReplyTo: '<question@example.org>',
         references: ['<first@example.org>', '<question@example.org>'],
+        autoSubmitted: true,
       };
 
       await expect(transport.send(message)).resolves.toMatchObject({ rejected: [] });
@@ -92,6 +93,7 @@ export function transportContract(name: string, setup: () => ContractHarness) {
       expect(raw).toContain('In-Reply-To: <question@example.org>');
       expect(raw).toContain('References: <first@example.org> <question@example.org>');
       expect(raw).toContain('Reply-To: support+t-1-abc@example.com');
+      expect(raw).toContain('Auto-Submitted: auto-replied');
     });
   });
 }

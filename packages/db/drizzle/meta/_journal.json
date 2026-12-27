@@ -15,6 +15,13 @@
       "when": 1798349191302,
       "tag": "0001_unread_markers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798353375959,
+      "tag": "0002_rules_processed_at",
+      "breakpoints": true
     }
   ]
 }

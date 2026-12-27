@@ -152,13 +152,14 @@ export function smtpImapTransport(config: SmtpImapConfig): MailTransport {
       return latest ?? '0:0';
     },
 
-    async send({ from, envelopeTo, ...message }) {
+    async send({ from, envelopeTo, autoSubmitted, ...message }) {
       const client = smtpClient();
       try {
         const info = await client.sendMail({
           ...message,
           from: { address: from.address, name: from.name ?? '' },
           envelope: envelopeTo && { from: from.address, to: envelopeTo },
+          headers: autoSubmitted ? { 'Auto-Submitted': 'auto-replied' } : undefined,
           // Message content must never make the server read local files or URLs.
           disableFileAccess: true,
           disableUrlAccess: true,

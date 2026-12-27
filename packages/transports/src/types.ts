@@ -21,6 +21,8 @@ export interface OutboundMessage {
   references?: string[];
   /** Deliver to these only, leaving the To and Cc headers as they are. */
   envelopeTo?: string[];
+  /** Sets `Auto-Submitted`, for mail no person wrote. */
+  autoSubmitted?: boolean;
 }
 
 export interface SendResult {
