@@ -16,6 +16,7 @@ import {
   teams,
   views,
 } from './schema';
+import { assigneesOf } from './tickets';
 import { stage } from './views';
 
 /** A page of rows ordered by id, given one row more than asked for. */
@@ -31,7 +32,8 @@ export async function conversationDetail(db: Executor, id: number) {
     .where(eq(conversations.id, id));
   const conversation = row?.conversation;
   if (!conversation) throw new Rejected(`Conversation ${id} not found`, 404);
-  const [[customer], people, tagged] = await Promise.all([
+  const [assigneeIds, [customer], people, tagged] = await Promise.all([
+    assigneesOf(db, id),
     db.select().from(customers).where(eq(customers.id, conversation.customerId)),
     db.select().from(participants).where(eq(participants.conversationId, id)),
     db
@@ -44,6 +46,7 @@ export async function conversationDetail(db: Executor, id: number) {
   return {
     ...conversation,
     stage: row!.stage,
+    assigneeIds,
     customer: customer!,
     participants: people.map(({ address, role }) => ({ address, role })),
     tags: tagged.map((t) => t.name),

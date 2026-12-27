@@ -43,6 +43,13 @@
       "when": 1798354856500,
       "tag": "0005_agent_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798388325445,
+      "tag": "0006_conversation_assignees",
+      "breakpoints": true
     }
   ]
 }

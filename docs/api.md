@@ -22,6 +22,10 @@ incoming mail, and the plain-text version sent beside it is made from it.
 `mailboxId` when there is more than one mailbox. It is assigned to the writer, and rules do not run
 on it. `GET /search` takes the same filters as `GET /conversations`.
 
+A ticket can have several assignees (`assigneeIds`). The `add_assignee` and `remove_assignee`
+actions change one at a time; `assign` with `assigneeId` replaces them all. It counts as unclaimed
+only when nobody is assigned, and a rule condition on `assigneeId` matches any one of them.
+
 Tickets carry a `stage`: `new` until someone replies, `responded`, or `followup` when the customer
 has written since.
 

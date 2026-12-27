@@ -55,23 +55,31 @@ const agent = async () => {
 const eventTypes = async () =>
   (await test.db.select().from(s.events).orderBy(asc(s.events.id))).map((e) => e.type);
 
-it('assigns and unassigns, keeping fields that were not given', async () => {
+it('assigns several people, one at a time or all at once, keeping the team', async () => {
   const { db } = test;
   const { id } = await conversation();
-  const agentId = await agent();
+  const [first, second] = [await agent(), await agent()];
   const [team] = await db.insert(s.teams).values({ name: 'Billing' }).returning();
 
   await assignConversation(db, id, { teamId: team!.id });
-  expect(await assignConversation(db, id, { assigneeId: agentId })).toMatchObject({
-    assigneeId: agentId,
+  await assignConversation(db, id, { add: first });
+  expect(await assignConversation(db, id, { add: second })).toMatchObject({
+    assigneeIds: [first, second],
     teamId: team!.id,
   });
-  await assignConversation(db, id, { assigneeId: agentId });
+  // Nothing changes, so nothing is recorded.
+  await assignConversation(db, id, { add: first });
+  expect(await assignConversation(db, id, { remove: first })).toMatchObject({
+    assigneeIds: [second],
+  });
+  expect(await assignConversation(db, id, { assigneeId: first })).toMatchObject({
+    assigneeIds: [first],
+  });
   expect(await assignConversation(db, id, { assigneeId: null })).toMatchObject({
-    assigneeId: null,
+    assigneeIds: [],
     teamId: team!.id,
   });
-  expect(await eventTypes()).toEqual(Array(3).fill('conversation.assigned'));
+  expect(await eventTypes()).toEqual(Array(6).fill('conversation.assigned'));
 });
 
 describe('snooze', () => {

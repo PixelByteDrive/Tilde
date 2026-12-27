@@ -2,42 +2,79 @@ import { Rejected } from '@tilde/core';
 import { and, asc, eq, inArray, lte, sql } from 'drizzle-orm';
 import type { Executor } from './client';
 import { lockLive } from './conversations';
-import { conversationReads, conversations, events, messages, participants } from './schema';
+import {
+  conversationAssignees,
+  conversationReads,
+  conversations,
+  events,
+  messages,
+  participants,
+} from './schema';
 import { changeStatus } from './status';
 
+/** The ids of everyone assigned, lowest first. */
+export async function assigneesOf(db: Executor, conversationId: number) {
+  const rows = await db
+    .select({ id: conversationAssignees.agentId })
+    .from(conversationAssignees)
+    .where(eq(conversationAssignees.conversationId, conversationId))
+    .orderBy(asc(conversationAssignees.agentId));
+  return rows.map((row) => row.id);
+}
+
+export interface Assignment {
+  /** Replaces everyone with this one agent. Null clears. */
+  assigneeId?: number | null;
+  add?: number;
+  remove?: number;
+  teamId?: number | null;
+}
+
 /**
- * Sets the agent, the team, or both. A field left out stays as it is, and null clears it.
+ * Changes who works on a conversation, its team, or both. A field left out stays as it is.
  * Records an event only when something changed.
  */
 export function assignConversation(
   db: Executor,
   conversationId: number,
-  { assigneeId, teamId }: { assigneeId?: number | null; teamId?: number | null },
+  { assigneeId, add, remove, teamId }: Assignment,
 ) {
   return db.transaction(async (tx) => {
+    // The lock makes adding and removing safe when two people do it at once.
     const id = await lockLive(tx, conversationId);
     const [before] = await tx.select().from(conversations).where(eq(conversations.id, id));
-    const next = {
-      assigneeId: assigneeId === undefined ? before!.assigneeId : assigneeId,
-      teamId: teamId === undefined ? before!.teamId : teamId,
-    };
-    if (next.assigneeId === before!.assigneeId && next.teamId === before!.teamId) return before!;
+    const previous = await assigneesOf(tx, id);
+    let next = previous;
+    if (assigneeId !== undefined) next = assigneeId === null ? [] : [assigneeId];
+    if (add !== undefined && !next.includes(add)) next = [...next, add].sort((a, b) => a - b);
+    if (remove !== undefined) next = next.filter((agent) => agent !== remove);
+    const team = teamId === undefined ? before!.teamId : teamId;
+    if (next.join() === previous.join() && team === before!.teamId) {
+      return { ...before!, assigneeIds: previous };
+    }
 
+    await tx.delete(conversationAssignees).where(eq(conversationAssignees.conversationId, id));
+    if (next.length > 0) {
+      await tx
+        .insert(conversationAssignees)
+        .values(next.map((agentId) => ({ conversationId: id, agentId })));
+    }
     const [after] = await tx
       .update(conversations)
-      .set({ ...next, updatedAt: sql`now()` })
+      .set({ teamId: team, updatedAt: sql`now()` })
       .where(eq(conversations.id, id))
       .returning();
     await tx.insert(events).values({
       type: 'conversation.assigned',
       payload: {
         conversationId: id,
-        ...next,
-        previousAssigneeId: before!.assigneeId,
+        assigneeIds: next,
+        teamId: team,
+        previousAssigneeIds: previous,
         previousTeamId: before!.teamId,
       },
     });
-    return after!;
+    return { ...after!, assigneeIds: next };
   });
 }
 
@@ -109,7 +146,6 @@ export function splitConversation(
       .values({
         subject: subject ?? source!.subject,
         status: source!.status === 'spam' || source!.status === 'trash' ? source!.status : 'open',
-        assigneeId: source!.assigneeId,
         teamId: source!.teamId,
         mailboxId: source!.mailboxId,
         // Whoever wrote the first customer message being moved.
@@ -122,6 +158,10 @@ export function splitConversation(
 
     // message_ids follows through its cascading foreign key.
     await tx.update(messages).set({ conversationId: newId }).where(inArray(messages.id, chosen));
+    await tx.execute(sql`
+      insert into ${conversationAssignees} (conversation_id, agent_id)
+      select ${newId}, agent_id from ${conversationAssignees}
+      where conversation_id = ${sourceId}`);
     await tx.execute(sql`
       insert into ${participants} (conversation_id, address, role)
       select ${newId}, address, role from ${participants}

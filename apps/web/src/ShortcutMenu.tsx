@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
@@ -13,7 +14,8 @@ interface Props {
   label: string;
   /** Pressing this key opens the menu. */
   shortcut?: string;
-  options: { label: string; choose: () => void }[];
+  /** One with `checked` is a tick box, and choosing it leaves the menu open. */
+  options: { label: string; choose: () => void; checked?: boolean }[];
 }
 
 export function ShortcutMenu({ label, shortcut, options }: Props) {
@@ -28,11 +30,24 @@ export function ShortcutMenu({ label, shortcut, options }: Props) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-44">
-        {options.map((option) => (
-          <DropdownMenuItem key={option.label} onSelect={option.choose}>
-            {option.label}
-          </DropdownMenuItem>
-        ))}
+        {options.map(({ label, choose, checked }) =>
+          checked === undefined ? (
+            <DropdownMenuItem key={label} onSelect={choose}>
+              {label}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuCheckboxItem
+              key={label}
+              checked={checked}
+              onSelect={(event) => {
+                event.preventDefault();
+                choose();
+              }}
+            >
+              {label}
+            </DropdownMenuCheckboxItem>
+          ),
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

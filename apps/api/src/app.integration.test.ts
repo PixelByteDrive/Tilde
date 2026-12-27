@@ -129,7 +129,7 @@ it('works a ticket: list, reply, note, act, read', async () => {
   expect(acted.statusCode).toBe(204);
   expect((await post(`${url}/read`, { messageId: noted.json().id })).statusCode).toBe(204);
 
-  expect((await get(url)).json()).toMatchObject({ assigneeId: agentId, tags: ['vip'] });
+  expect((await get(url)).json()).toMatchObject({ assigneeIds: [agentId], tags: ['vip'] });
   const first = (await get(`${url}/messages?limit=1`)).json();
   const rest = (await get(`${url}/messages?cursor=${first.nextCursor}`)).json();
   expect([...first.items, ...rest.items].map((m) => m.direction)).toEqual(['outbound', 'note']);
@@ -190,7 +190,7 @@ it('starts a new ticket by writing to someone, once', async () => {
     subject: 'Your order',
     status: 'open',
     stage: 'responded',
-    assigneeId: agentId,
+    assigneeIds: [agentId],
     customer: { primaryEmail: 'grace@example.org' },
   });
   const { items } = (await get(`${url}/messages`)).json();

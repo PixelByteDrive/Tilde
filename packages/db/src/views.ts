@@ -1,10 +1,11 @@
 import { Rejected } from '@tilde/core';
 import { parseViewFilters, type ViewFilters } from '@tilde/core';
-import { and, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, not, notInArray, or, sql } from 'drizzle-orm';
 import type { Executor } from './client';
 import { unreadConversationIds } from './conversations';
 import {
   agents,
+  conversationAssignees,
   conversations,
   conversationTags,
   customers,
@@ -17,6 +18,16 @@ import {
 /** Matches the list indexes. */
 const activity = sql`coalesce(${conversations.lastMessageAt}, ${conversations.createdAt})`;
 const COUNT_CAP = 1000;
+
+/** Whether anyone, or one agent, is assigned. */
+const assigned = (agentId?: number) => sql`exists (select 1 from ${conversationAssignees}
+  where ${conversationAssignees.conversationId} = ${conversations.id}
+  ${agentId === undefined ? sql`` : sql`and ${conversationAssignees.agentId} = ${agentId}`})`;
+
+const assigneeNames = sql<string[]>`array(select ${agents.name} from ${conversationAssignees}
+  join ${agents} on ${agents.id} = ${conversationAssignees.agentId}
+  where ${conversationAssignees.conversationId} = ${conversations.id}
+  order by ${agents.id})`;
 
 /** Mail that reached, or is on its way to, the other side. */
 const exchanged = sql`${messages.conversationId} = ${conversations.id}
@@ -38,12 +49,11 @@ function where(filters: ViewFilters, agentId: number) {
   return and(
     isNull(conversations.mergedIntoId),
     status && inArray(conversations.status, status),
-    assignee === 'none' ? isNull(conversations.assigneeId) : undefined,
-    assignee === 'me' ? eq(conversations.assigneeId, agentId) : undefined,
-    assignee === 'others'
-      ? and(isNotNull(conversations.assigneeId), ne(conversations.assigneeId, agentId))
-      : undefined,
-    typeof assignee === 'number' ? eq(conversations.assigneeId, assignee) : undefined,
+    assignee === 'none' ? not(assigned()) : undefined,
+    assignee === 'me' ? assigned(agentId) : undefined,
+    // Someone has it, and it is not the person looking.
+    assignee === 'others' ? and(assigned(), not(assigned(agentId))) : undefined,
+    typeof assignee === 'number' ? assigned(assignee) : undefined,
     teamId ? eq(conversations.teamId, teamId) : undefined,
     mailboxId ? eq(conversations.mailboxId, mailboxId) : undefined,
     customerId ? eq(conversations.customerId, customerId) : undefined,
@@ -70,7 +80,7 @@ async function cards(
       subject: conversations.subject,
       status: conversations.status,
       stage,
-      assigneeName: agents.name,
+      assigneeNames,
       customerName: customers.name,
       customerEmail: customers.primaryEmail,
       // As text, because a JavaScript date would lose the microseconds a cursor needs.
@@ -78,7 +88,6 @@ async function cards(
     })
     .from(conversations)
     .innerJoin(customers, eq(customers.id, conversations.customerId))
-    .leftJoin(agents, eq(agents.id, conversations.assigneeId))
     .where(condition)
     .orderBy(desc(activity), desc(conversations.id))
     .limit(limit);

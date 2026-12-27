@@ -20,7 +20,7 @@ export interface Card {
   subject: string;
   status: Status;
   stage: Stage;
-  assigneeName: string | null;
+  assigneeNames: string[];
   customerName: string | null;
   customerEmail: string;
   activity: string;
@@ -51,7 +51,7 @@ export interface Conversation {
   subject: string;
   status: Status;
   stage: Stage;
-  assigneeId: number | null;
+  assigneeIds: number[];
   snoozedUntil: string | null;
   mergedIntoId: number | null;
   needsReview: boolean;

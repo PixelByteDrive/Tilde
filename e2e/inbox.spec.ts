@@ -45,15 +45,18 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   await expect(body('note')).toContainText('Told them on the phone');
   await expect(body('outbound').locator('strong')).toHaveText('new link');
 
-  // Assign to a teammate from the menu.
+  // Add a teammate from the menu, which stays open for more.
   await page.keyboard.press('Escape');
   await page.keyboard.press('a');
-  const bob = page.getByRole('menuitem', { name: 'Bob' });
-  await expect(page.getByRole('menuitem', { name: 'Ann' })).toBeFocused();
+  const bob = page.getByRole('menuitemcheckbox', { name: 'Bob' });
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Ann' })).toBeChecked();
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Ann' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(bob).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('ticket-state')).toContainText('Bob');
+  await expect(bob).toBeChecked();
+  await expect(page.getByTestId('ticket-state')).toContainText('Ann, Bob');
+  await page.keyboard.press('Escape');
 
   await expect(page.getByRole('menu')).toBeHidden();
   await page.keyboard.press('s');

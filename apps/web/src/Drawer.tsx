@@ -84,7 +84,7 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
               </span>
             </span>
             <span className="flex justify-between gap-2 text-xs text-muted-foreground">
-              <span className="truncate">{card.assigneeName ?? 'Unclaimed'}</span>
+              <span className="truncate">{card.assigneeNames.join(', ') || 'Unclaimed'}</span>
               <StageBadge status={card.status} stage={card.stage} />
             </span>
           </SidebarMenuButton>
