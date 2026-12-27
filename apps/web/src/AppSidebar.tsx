@@ -41,7 +41,7 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
 
   return (
     <Sidebar>
-      <SidebarHeader className="flex-row items-center gap-1 px-3 pt-3">
+      <SidebarHeader className="flex-row items-center gap-1 px-3 pt-3 [&_button:not(:hover)]:text-muted-foreground [&_svg]:stroke-[1.5]">
         <strong className="mr-auto">Tilde</strong>
         <Button variant="ghost" size="icon-sm" aria-label="Back" onClick={() => history.back()}>
           <ArrowLeftIcon />
@@ -62,7 +62,7 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
         <Drawer selected={selected} onOpen={onOpen} />
       </SidebarContent>
       <SidebarFooter>
-        <div className="flex items-center gap-2 border-t px-2 py-3">
+        <div className="flex items-center gap-2 border-t px-2 py-3 [&_button:not(:hover)]:text-muted-foreground [&_svg]:stroke-[1.5]">
           <PersonAvatar name={me.name} />
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-sm font-medium">{me.name}</p>

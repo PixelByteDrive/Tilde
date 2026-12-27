@@ -72,13 +72,7 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
               <span>{ago(card.activity)}</span>
             </span>
             <span className="flex items-center gap-1.5">
-              {card.unread && (
-                <span
-                  className="size-2 shrink-0 rounded-full bg-blue-500"
-                  role="img"
-                  aria-label="Unread"
-                />
-              )}
+              {card.unread && <span className="sr-only">Unread</span>}
               <span className={`truncate ${card.unread ? 'font-semibold' : ''}`}>
                 {card.subject}
               </span>
@@ -124,7 +118,7 @@ export function Drawer(props: Props) {
 
   return (
     <nav>
-      <div className="flex items-center gap-1 px-2 pb-1">
+      <div className="flex items-center gap-1 px-2 pb-1 [&_button:not(:hover)]:text-muted-foreground [&_svg]:stroke-[1.5]">
         <label className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-muted-foreground focus-within:bg-sidebar-accent">
           <SearchIcon className="size-4 shrink-0" />
           <input
@@ -179,7 +173,7 @@ export function Drawer(props: Props) {
                       {view.count}
                       {view.capped && '+'}
                     </span>
-                    <ChevronRightIcon className="ml-auto transition-transform group-data-[state=open]/trigger:rotate-90" />
+                    <ChevronRightIcon className="ml-auto stroke-[1.5] transition-transform group-data-[state=open]/trigger:rotate-90" />
                   </CollapsibleTrigger>
                 </SidebarGroupLabel>
                 <CollapsibleContent>

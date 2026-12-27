@@ -13,7 +13,7 @@ export interface Agent {
 }
 
 /** Where the exchange with the customer stands. */
-export type Stage = 'new' | 'responded' | 'followup';
+export type Stage = 'new' | 'waiting' | 'replied';
 
 export interface Card {
   id: number;

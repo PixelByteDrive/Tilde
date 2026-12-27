@@ -34,15 +34,15 @@ const exchanged = sql`${messages.conversationId} = ${conversations.id}
   and ${messages.direction} <> 'note' and ${messages.sentStatus} is distinct from 'failed'`;
 
 /**
- * Where the exchange stands: `new` until someone replies, then `responded`, or `followup`
- * once the customer writes again.
+ * Where the exchange stands: `new` until someone replies, then `waiting` on the customer,
+ * or `replied` once they have answered.
  */
-export const stage = sql<'new' | 'responded' | 'followup'>`case
+export const stage = sql<'new' | 'waiting' | 'replied'>`case
   when not exists (select 1 from ${messages}
     where ${exchanged} and ${messages.direction} = 'outbound') then 'new'
   when (select ${messages.direction} from ${messages} where ${exchanged}
-    order by ${messages.createdAt} desc, ${messages.id} desc limit 1) = 'inbound' then 'followup'
-  else 'responded' end`;
+    order by ${messages.createdAt} desc, ${messages.id} desc limit 1) = 'inbound' then 'replied'
+  else 'waiting' end`;
 
 function where(filters: ViewFilters, agentId: number) {
   const { status, assignee, teamId, mailboxId, customerId, channel, language } = filters;

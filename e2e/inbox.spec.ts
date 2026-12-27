@@ -10,7 +10,7 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   const mine = page.getByRole('region', { name: 'My tickets' });
   await expect(unclaimed.locator('[data-ticket]')).toHaveCount(2);
   const card = unclaimed.getByRole('button', { name: /Cannot reset my password/ });
-  await expect(card.getByLabel('Unread')).toBeVisible();
+  await expect(card.getByText('Unread', { exact: true })).toBeAttached();
   await expect(card).toContainText('Priya Nair (priya@example.org)');
   await expect(page.getByRole('region', { name: 'Other tickets' })).toBeVisible();
 
@@ -22,7 +22,7 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
     await page.keyboard.press('j');
   }
   await expect(heading).toHaveText('Cannot reset my password');
-  await expect(card.getByLabel('Unread')).toBeHidden();
+  await expect(card.getByText('Unread', { exact: true })).not.toBeAttached();
 
   await page.keyboard.press('c');
   await expect(mine.getByRole('button', { name: /Cannot reset/ })).toBeVisible();
@@ -110,7 +110,8 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   await dialog.getByRole('textbox', { name: 'Message' }).fill('It shipped.');
   await dialog.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByRole('heading', { level: 2 })).toHaveText('Your order');
-  await expect(page.getByTestId('ticket-state')).toContainText('Response');
+  // We wrote last, so this waits on them: only the customer can make it a "Response".
+  await expect(page.getByTestId('ticket-state')).toContainText('Follow up');
 
   // Reply and put it away in one go.
   await page.getByRole('textbox', { name: 'Reply' }).fill('Any questions, just ask.');
@@ -126,7 +127,9 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   const other = unclaimed.locator('li').filter({ hasText: 'Hostile formatting' });
   await expect(other).toContainText('New ticket');
   await other.hover();
-  await other.getByRole('button', { name: 'Resolve ticket' }).click();
+  const resolve = other.getByRole('button', { name: 'Resolve ticket' });
+  await expect(resolve).toHaveText('Resolve');
+  await resolve.click();
   await expect(other).toBeHidden();
 });
 

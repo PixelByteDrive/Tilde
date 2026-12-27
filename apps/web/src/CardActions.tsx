@@ -10,6 +10,9 @@ import {
 import { api, useChange } from './api';
 import { SNOOZES } from './snooze';
 
+/** No background of their own until pointed at. */
+const QUIET = 'text-muted-foreground hover:bg-background hover:text-foreground';
+
 /** Snooze and resolve without opening the ticket. Shown on hover, or with the keyboard. */
 export function CardActions({ card }: { card: Card }) {
   const act = useChange((action: Record<string, unknown>) =>
@@ -21,7 +24,13 @@ export function CardActions({ card }: { card: Card }) {
     <span className="absolute top-1 right-1 hidden gap-1 rounded-md bg-sidebar-accent group-focus-within/menu-item:flex group-hover/menu-item:flex has-data-[state=open]:flex">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon-xs" aria-label="Snooze ticket" title="Snooze">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className={QUIET}
+            aria-label="Snooze ticket"
+            title="Snooze"
+          >
             <AlarmClockIcon />
           </Button>
         </DropdownMenuTrigger>
@@ -37,13 +46,18 @@ export function CardActions({ card }: { card: Card }) {
         </DropdownMenuContent>
       </DropdownMenu>
       <Button
-        variant="outline"
-        size="icon-xs"
+        variant="ghost"
+        size="xs"
+        className={QUIET}
         aria-label={`${resolve} ticket`}
-        title={resolve}
         onClick={() => act.mutate({ type: 'set_status', status: closed ? 'open' : 'closed' })}
       >
-        {closed ? <RotateCcwIcon /> : <CheckIcon />}
+        {closed ? (
+          <RotateCcwIcon data-icon="inline-start" />
+        ) : (
+          <CheckIcon data-icon="inline-start" />
+        )}
+        {resolve}
       </Button>
     </span>
   );

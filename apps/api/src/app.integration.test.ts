@@ -159,13 +159,13 @@ it('says where each ticket stands, and filters and searches together', async () 
   await write('outbound', 'failed');
   expect(await stage()).toBe('new');
   await write('outbound', 'sent');
-  expect(await stage()).toBe('responded');
+  expect(await stage()).toBe('waiting');
   await write('inbound');
   await write('note');
-  expect(await stage()).toBe('followup');
+  expect(await stage()).toBe('replied');
 
   const listed = (await get(`/conversations?customerId=${customerId}`)).json();
-  expect(listed.items[0]).toMatchObject({ id: ticket.id, stage: 'followup' });
+  expect(listed.items[0]).toMatchObject({ id: ticket.id, stage: 'replied' });
   const found = async (filter: string) => (await get(`/search?q=zebra${filter}`)).json().items;
   expect(await found('&status=open')).toHaveLength(1);
   expect(await found('&status=closed')).toHaveLength(0);
@@ -189,7 +189,7 @@ it('starts a new ticket by writing to someone, once', async () => {
   expect((await get(url)).json()).toMatchObject({
     subject: 'Your order',
     status: 'open',
-    stage: 'responded',
+    stage: 'waiting',
     assigneeIds: [agentId],
     customer: { primaryEmail: 'grace@example.org' },
   });
