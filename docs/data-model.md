@@ -18,6 +18,19 @@ Apply migrations with `bun run db:migrate` (`bun run dev` does this for you).
 Messages, Message-IDs, participants and tags move to the target. The source stays, closed, with
 `merged_into_id` set. Messages added to it later go to the target.
 
+## Ticket operations
+
+Every change writes its row to the `events` outbox in the same transaction: assignment
+(`conversation.assigned`), status changes including snooze and wake
+(`conversation.status_changed`), merge (`conversation.merged`) and split
+(`conversation.split`).
+
+- A snooze time must be in the future. The worker checks once a minute for due conversations.
+- Splitting moves the chosen messages, with their Message-IDs, to a new conversation. It gets
+  the same mailbox, assignee, team and participants, but no tags. It starts open, or stays in
+  spam or trash if the source was there. Splitting away every message is refused. Unread mail
+  stays unread.
+
 ## Unread markers
 
 `conversation_reads` holds the last message each agent has seen. A conversation is unread for an

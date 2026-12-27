@@ -4,6 +4,7 @@ import {
   conversationReads,
   conversations,
   conversationTags,
+  events,
   messageIds,
   messages,
   participants,
@@ -172,6 +173,9 @@ export async function mergeConversations(db: Db, sourceId: number, targetId: num
         updatedAt: sql`now()`,
       })
       .where(eq(conversations.id, targetId));
+    await tx
+      .insert(events)
+      .values({ type: 'conversation.merged', payload: { conversationId: sourceId, targetId } });
   });
 }
 
