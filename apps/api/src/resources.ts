@@ -1,6 +1,7 @@
 import { DEFAULT_VIEWS, parseViewFilters } from '@tilde/core';
 import {
   countView,
+  createAgent,
   createMacro,
   createView,
   deleteMacro,
@@ -12,11 +13,12 @@ import {
   listTags,
   listTeams,
   listViews,
+  setRole,
   updateCustomer,
 } from '@tilde/db';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { type Deps, id, idParams, limit } from './http';
+import { agentOf, type Deps, id, idParams, limit, requireAdmin } from './http';
 
 const name = z.string().trim().min(1).max(100);
 const macro = z.object({
@@ -32,6 +34,13 @@ const customerPage = z.object({ q: z.string().max(200).optional(), cursor: id.op
 const customerChange = z.strictObject({
   name: z.string().max(200).optional(),
   customFields: z.record(z.string().max(50), z.string().max(1000)).optional(),
+});
+const role = z.enum(['admin', 'agent']);
+const newAgent = z.object({
+  email: z.email().max(320),
+  name,
+  password: z.string().min(12).max(200),
+  role: role.default('agent'),
 });
 const tagPage = z.object({ cursor: id.optional(), limit });
 
@@ -54,14 +63,28 @@ export function resourceRoutes(app: FastifyInstance, { db }: Deps) {
     return listTags(db, { after: cursor, limit });
   });
   app.get('/agents', async () => ({ items: await listAgents(db) }));
+  app.post('/agents', { schema: { body: newAgent } }, async (request, reply) => {
+    requireAdmin(request);
+    return reply.code(201).send(await createAgent(db, request.body as z.infer<typeof newAgent>));
+  });
+  app.patch(
+    '/agents/:id',
+    { schema: { params: idParams, body: z.object({ role }) } },
+    (request) => {
+      requireAdmin(request);
+      return setRole(db, idOf(request), (request.body as { role: z.infer<typeof role> }).role);
+    },
+  );
   app.get('/teams', async () => ({ items: await listTeams(db) }));
 
   app.get('/macros', async () => ({ items: await listMacros(db) }));
   app.post('/macros', { schema: { body: macro } }, async (request, reply) => {
+    requireAdmin(request);
     const body = request.body as z.infer<typeof macro>;
     return reply.code(201).send(await createMacro(db, body.name, body.actions));
   });
   app.delete('/macros/:id', { schema: { params: idParams } }, async (request, reply) => {
+    requireAdmin(request);
     await deleteMacro(db, idOf(request));
     return reply.code(204).send();
   });
@@ -81,11 +104,12 @@ export function resourceRoutes(app: FastifyInstance, { db }: Deps) {
   });
   app.post('/views', { schema: { body: view } }, async (request, reply) => {
     const { shared, ...body } = request.body as z.infer<typeof view>;
-    const ownerId = shared ? null : request.principal.agentId;
+    if (shared) requireAdmin(request);
+    const ownerId = shared ? null : agentOf(request);
     return reply.code(201).send(await createView(db, { ...body, ownerId }));
   });
   app.delete('/views/:id', { schema: { params: idParams } }, async (request, reply) => {
-    await deleteView(db, idOf(request), request.principal.agentId ?? 0);
+    await deleteView(db, idOf(request), agentOf(request), request.principal.admin);
     return reply.code(204).send();
   });
 }

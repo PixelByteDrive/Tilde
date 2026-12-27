@@ -28,7 +28,7 @@ To fetch and send mail, copy `.env.example` to `.env` and set `TILDE_SECRET_KEY`
 Then, with `bun run dev` running:
 
 ```sh
-bun run admin create-agent you@example.org "Your Name"
+bun run admin create-agent you@example.org "Your Name" --admin
 bun run admin add-mailbox support@example.org fresh --imap imap.example.org:993 --smtp smtp.example.org:465
 ```
 

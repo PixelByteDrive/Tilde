@@ -16,6 +16,8 @@ export interface Deps {
 export interface Principal {
   /** Null for an integration key. */
   agentId: number | null;
+  /** Integration keys are never admins. */
+  admin: boolean;
   bucket: string;
   limit: number;
 }
@@ -52,6 +54,10 @@ export function agentOf(request: FastifyRequest): number {
   const { agentId } = request.principal;
   if (agentId === null) throw new Rejected('This needs an agent, not an integration key', 409);
   return agentId;
+}
+
+export function requireAdmin(request: FastifyRequest) {
+  if (!request.principal.admin) throw new Rejected('Only an admin can do this', 403);
 }
 
 export function handleErrors(app: FastifyInstance) {

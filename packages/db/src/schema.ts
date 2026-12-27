@@ -42,6 +42,8 @@ export const messageDirection = pgEnum('message_direction', ['inbound', 'outboun
 export const sentStatus = pgEnum('sent_status', ['queued', 'sending', 'sent', 'failed']);
 export const participantRole = pgEnum('participant_role', ['from', 'to', 'cc']);
 
+export const agentRole = pgEnum('agent_role', ['admin', 'agent']);
+
 export const agents = pgTable(
   'agents',
   {
@@ -49,6 +51,7 @@ export const agents = pgTable(
     email: text().notNull().unique(),
     name: text().notNull(),
     passwordHash: text(),
+    role: agentRole().notNull().default('agent'),
     createdAt: createdAt(),
   },
   (t) => [lowercase('agents_email_lowercase', t.email)],

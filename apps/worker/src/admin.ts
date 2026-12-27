@@ -7,6 +7,7 @@ import {
   mailboxes,
   retryDeadDeliveries,
   revokeApiKey,
+  setRole,
 } from '@tilde/db';
 import { loadConfig } from '@tilde/shared/config';
 import { diskStorage } from '@tilde/storage';
@@ -18,7 +19,8 @@ import { connectMailbox } from './ingest';
 import { saveCredentials } from './mailbox';
 
 const USAGE = `bun run admin <command>
-  create-agent <email> <name>
+  create-agent <email> <name> [--admin]
+  set-role <email> <admin|agent>
   create-key <name> [agent email]      no email makes an integration key
   revoke-key <id>
   add-webhook <url> [event type ...]
@@ -60,6 +62,7 @@ const { positionals, values } = parseArgs({
     smtp: { type: 'string' },
     user: { type: 'string' },
     security: { type: 'string', default: 'tls' },
+    admin: { type: 'boolean' },
   },
 });
 const [command, first, ...rest] = positionals;
@@ -70,12 +73,15 @@ const storage = diskStorage(config.storageDir);
 async function run() {
   if (command === 'create-agent' && first && rest[0]) {
     const name = rest.join(' ');
-    const agent = await createAgent(db, {
-      email: first,
-      name,
-      password: await password('Password'),
-    });
-    console.log(`Created agent ${agent.id}`);
+    const role = values.admin ? 'admin' : 'agent';
+    const secret = await password('Password');
+    const agent = await createAgent(db, { email: first, name, password: secret, role });
+    console.log(`Created ${role} ${agent.id}`);
+  } else if (command === 'set-role' && first && (rest[0] === 'admin' || rest[0] === 'agent')) {
+    const [agent] = await db.select().from(agents).where(eq(agents.email, first.toLowerCase()));
+    if (!agent) throw new Error(`No agent with email ${first}`);
+    await setRole(db, agent.id, rest[0]);
+    console.log(`${first} is now ${rest[0] === 'admin' ? 'an admin' : 'an agent'}`);
   } else if (command === 'create-key' && first) {
     let agentId: number | null = null;
     if (rest[0]) {
