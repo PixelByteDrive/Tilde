@@ -1,0 +1,14 @@
+# Changelog
+
+## Unreleased
+
+First release, to be 0.1.0.
+
+- A shared inbox for one support address or several, over IMAP and SMTP, with optional import of
+  history.
+- Email threading by message headers and signed reply addresses.
+- Assignment, snooze, merge and split, internal notes, and per-person unread markers.
+- Macros and rules, saved views and full-text search.
+- A web app with keyboard shortcuts, and admin and agent roles.
+- A REST API with keys and rate limits, and signed webhooks.
+- One-server Docker Compose install with automatic TLS, migrations on start, backup and restore.

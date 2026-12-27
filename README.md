@@ -4,6 +4,9 @@ An intuitive and easily configurable online support client for average FOSS-firs
 
 Early development. See [PLAN.md](PLAN.md) for the roadmap.
 
+To run it for your team, see [self-hosting](docs/self-hosting.md) and
+[deliverability](docs/deliverability.md).
+
 ## Development
 
 Requires [Bun](https://bun.sh) 1.5+ and Docker.

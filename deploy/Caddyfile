@@ -1,0 +1,21 @@
+# Caddy gets and renews the TLS certificate for this name by itself.
+{$TILDE_DOMAIN} {
+	encode zstd gzip
+	header {
+		# Mail is shown in a frame that inherits this, then tightens it further.
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+	# Caddy replaces any X-Forwarded-For a client sends, so the API can trust it.
+	handle_path /api/* {
+		reverse_proxy api:3300
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

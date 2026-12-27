@@ -7,6 +7,12 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     throw new Error('API_PORT must be a port number');
   }
   return {
+    /**
+     * Addresses of the reverse proxy, whose X-Forwarded-For is then believed. A list of
+     * addresses and ranges, or "uniquelocal" for private networks. Not a number of hops,
+     * which Fastify ignores.
+     */
+    trustProxy: env.TRUST_PROXY || (false as const),
     apiHost: env.API_HOST ?? '127.0.0.1',
     apiPort,
     secureCookies: env.NODE_ENV === 'production',

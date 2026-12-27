@@ -1,0 +1,91 @@
+# Production, on one server. See docs/self-hosting.md.
+name: tilde-prod
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: '5' }
+
+x-app: &app
+  image: tilde-app
+  environment:
+    DATABASE_URL: postgres://tilde:${POSTGRES_PASSWORD:?set it in deploy/.env}@postgres:5432/tilde
+    REDIS_URL: redis://redis:6379
+    TILDE_SECRET_KEY: ${TILDE_SECRET_KEY:?set it in deploy/.env}
+    API_HOST: 0.0.0.0
+    # The API is only reachable on the internal network, through Caddy.
+    TRUST_PROXY: uniquelocal
+  volumes: ['data:/data']
+  logging: *logging
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tilde
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in deploy/.env}
+      POSTGRES_DB: tilde
+    volumes: ['postgres:/var/lib/postgresql']
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'tilde']
+      interval: 5s
+      retries: 30
+    logging: *logging
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--maxmemory-policy', 'noeviction', '--appendonly', 'yes']
+    volumes: ['redis:/data']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      retries: 30
+    logging: *logging
+
+  # Runs on every start and exits. The API and worker wait for it to succeed.
+  migrate:
+    <<: *app
+    build: { context: .., target: app }
+    command: ['bun', 'packages/db/src/migrate-cli.ts']
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *app
+    restart: unless-stopped
+    command: ['bun', 'apps/api/src/main.ts']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'bun', '-e', "await fetch('http://127.0.0.1:3300/health')"]
+      interval: 10s
+      retries: 12
+
+  worker:
+    <<: *app
+    restart: unless-stopped
+    command: ['bun', 'apps/worker/src/main.ts']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  web:
+    build: { context: .., target: web }
+    image: tilde-web
+    restart: unless-stopped
+    environment:
+      TILDE_DOMAIN: ${TILDE_DOMAIN:?set it in deploy/.env}
+    ports: ['${HTTP_PORT:-80}:80', '${HTTPS_PORT:-443}:443', '${HTTPS_PORT:-443}:443/udp']
+    volumes: ['caddy:/data', 'caddy-config:/config']
+    depends_on:
+      api: { condition: service_healthy }
+    logging: *logging
+
+volumes:
+  postgres:
+  redis:
+  data:
+  caddy:
+  caddy-config:
