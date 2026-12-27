@@ -72,13 +72,7 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
               <span>{ago(card.activity)}</span>
             </span>
             <span className="flex items-center gap-1.5">
-              {card.unread && (
-                <span
-                  className="size-2 shrink-0 rounded-full bg-blue-500"
-                  role="img"
-                  aria-label="Unread"
-                />
-              )}
+              {card.unread && <span className="sr-only">Unread</span>}
               <span className={`truncate ${card.unread ? 'font-semibold' : ''}`}>
                 {card.subject}
               </span>

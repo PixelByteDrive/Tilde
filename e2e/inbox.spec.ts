@@ -10,7 +10,7 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   const mine = page.getByRole('region', { name: 'My tickets' });
   await expect(unclaimed.locator('[data-ticket]')).toHaveCount(2);
   const card = unclaimed.getByRole('button', { name: /Cannot reset my password/ });
-  await expect(card.getByLabel('Unread')).toBeVisible();
+  await expect(card.getByText('Unread', { exact: true })).toBeAttached();
   await expect(card).toContainText('Priya Nair (priya@example.org)');
   await expect(page.getByRole('region', { name: 'Other tickets' })).toBeVisible();
 
@@ -22,7 +22,7 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
     await page.keyboard.press('j');
   }
   await expect(heading).toHaveText('Cannot reset my password');
-  await expect(card.getByLabel('Unread')).toBeHidden();
+  await expect(card.getByText('Unread', { exact: true })).not.toBeAttached();
 
   await page.keyboard.press('c');
   await expect(mine.getByRole('button', { name: /Cannot reset/ })).toBeVisible();
