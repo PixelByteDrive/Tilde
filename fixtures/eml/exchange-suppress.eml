@@ -1,0 +1,8 @@
+From: notifications@example.net
+To: support@example.com
+Subject: Your scheduled report
+Date: Wed, 23 Dec 2026 16:00:00 +0000
+Message-ID: <report@example.net>
+X-Auto-Response-Suppress: All
+
+Attached.

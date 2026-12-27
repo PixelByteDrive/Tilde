@@ -1,0 +1,15 @@
+{
+  "gmail-reply": { "attach": 1, "via": "in-reply-to" },
+  "outlook-reply": { "attach": 2, "via": "in-reply-to" },
+  "apple-mail-reply": { "attach": 1, "via": "references" },
+  "cc-reply-all": { "attach": 1, "via": "in-reply-to" },
+  "forwarded": { "new": [] },
+  "stripped-headers-token": { "attach": 2, "via": "token" },
+  "forged-token": { "new": [] },
+  "two-threads": { "attach": 2, "via": "references", "needsReview": true },
+  "same-subject": { "new": [1] },
+  "stale-subject": { "new": [] },
+  "out-of-office": { "attach": 1, "via": "in-reply-to", "automated": "auto-reply" },
+  "exchange-suppress": { "new": [], "automated": "suppress-requested" },
+  "bounce": { "new": [], "automated": "bounce" }
+}

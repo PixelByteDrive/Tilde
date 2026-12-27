@@ -1,0 +1,12 @@
+From: Mail Delivery Subsystem <MAILER-DAEMON@mx.example.net>
+To: support@example.com
+Subject: Undelivered Mail Returned to Sender
+Date: Wed, 23 Dec 2026 16:00:00 +0000
+Message-ID: <bounce@mx.example.net>
+Content-Type: multipart/report; report-type=delivery-status; boundary="b"
+
+--b
+Content-Type: text/plain
+
+The address does not exist.
+--b--
