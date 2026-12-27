@@ -80,6 +80,7 @@ Migrations for:
 - `attachments`: message_id, filename, content type, size, storage key
 - `tags`, `conversation_tags`
 - `agents`, `teams`, `team_members`
+- `conversation_reads`: how far each agent has read, for per-person unread markers
 - `events`: transactional outbox for webhooks and rules (type, payload, delivered_at, attempts)
 - `macros`, `rules`, `views`
 
@@ -169,6 +170,8 @@ produces identical results.
 ## Phase 6: views and search
 
 - Views are saved filters over status, assignee, team, channel, tags, mailbox, and language.
+- An Unclaimed view lists open conversations with no assignee. A conversation leaves it as soon as
+  it is assigned to a person; assigning only a team does not claim it.
 - Indexes on `(status, assignee_id)`, `(mailbox_id, status)`, and tag joins.
 - Full-text search on subject and message bodies (Postgres `tsvector`).
 
@@ -188,7 +191,10 @@ from the receiver's point of view (using an event ID).
 
 ## Phase 8: web UI
 
-- Inbox with views on the left, conversation list in the middle, thread and composer on the right.
+- Unread markers per agent in the conversation list.
+- Tickets are listed in a narrow left-hand drawer, grouped into collapsible categories with a count
+  on each (for example Unclaimed, Mine, Snoozed, Closed). Thread and composer sit to the right.
+- Each ticket in the drawer is a compact card: customer, age, subject, assignee, unread marker.
 - Composer with macros, internal note toggle, and a visible send state per message.
 - Customer sidebar with history and custom fields.
 - Keyboard shortcuts for next, assign, snooze, and close.
