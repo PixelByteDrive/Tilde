@@ -3,21 +3,22 @@
   "private": true,
   "license": "GPL-3.0-or-later",
   "type": "module",
-  "packageManager": "pnpm@12.31.0",
+  "packageManager": "bun@1.5.0",
   "engines": {
-    "node": ">=22.12"
+    "bun": ">=1.5.0"
   },
   "scripts": {
     "services": "docker compose up -d --wait",
-    "dev": "pnpm services && pnpm db:migrate && pnpm --parallel --filter \"./apps/*\" dev",
-    "lint": "eslint .",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
-    "test": "vitest run --project unit",
-    "test:integration": "vitest run --project integration",
-    "db:generate": "pnpm --filter @tilde/db generate",
-    "db:migrate": "pnpm --filter @tilde/db migrate"
+    "dev": "bun run services && bun run db:migrate && bun run --filter './apps/*' dev",
+    "lint": "bun --bun eslint .",
+    "format": "bun --bun prettier --write .",
+    "format:check": "bun --bun prettier --check .",
+    "typecheck": "bun --bun tsc -p tsconfig.json && bun --bun tsc -p apps/web/tsconfig.json",
+    "build": "bun run --filter @tilde/web build",
+    "test": "bun --bun vitest run --project unit",
+    "test:integration": "bun --bun vitest run --project integration",
+    "db:generate": "bun run --filter @tilde/db generate",
+    "db:migrate": "bun run --filter @tilde/db migrate"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -25,9 +26,12 @@
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "prettier": "^3.10.3",
-    "tsx": "^4.23.16",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
-  }
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
 }

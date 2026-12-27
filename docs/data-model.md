@@ -2,8 +2,8 @@
 
 The schema is defined in `packages/db/src/schema.ts`. Migrations live in `packages/db/drizzle`.
 
-To change it, edit the schema, run `pnpm db:generate`, and commit the generated SQL.
-Apply migrations with `pnpm db:migrate` (`pnpm dev` does this for you).
+To change it, edit the schema, run `bun run db:generate`, and commit the generated SQL.
+Apply migrations with `bun run db:migrate` (`bun run dev` does this for you).
 
 ## Rules the database enforces
 

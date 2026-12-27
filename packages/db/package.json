@@ -14,7 +14,7 @@
     "drizzle-kit": "0.31.11"
   },
   "scripts": {
-    "generate": "drizzle-kit generate",
-    "migrate": "tsx src/migrate-cli.ts"
+    "generate": "bun --bun drizzle-kit generate",
+    "migrate": "bun --env-file=../../.env src/migrate-cli.ts"
   }
 }

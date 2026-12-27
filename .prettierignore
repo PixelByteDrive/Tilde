@@ -1,6 +1,6 @@
 LICENSE
 *.md
-pnpm-lock.yaml
+bun.lock
 fixtures
 **/dist
 packages/db/drizzle
