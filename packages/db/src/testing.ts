@@ -1,7 +1,8 @@
 import { loadConfig } from '@tilde/shared/config';
 import { sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import { createDb, migrateDb } from './client';
+import { createDb } from './client';
+import { migrateDb } from './migrate';
 import { customers, mailboxes } from './schema';
 
 /** A throwaway migrated database, for integration tests. */

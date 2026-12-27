@@ -1,6 +1,7 @@
 export * from './actions';
 export * from './auth';
 export * from './client';
+export * from './migrate';
 export * from './rules';
 export * from './conversations';
 export * from './schema';

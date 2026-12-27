@@ -35,3 +35,15 @@ Every change writes its row to the `events` outbox in the same transaction: assi
 
 `conversation_reads` holds the last message each agent has seen. A conversation is unread for an
 agent when it has a later message they did not write. After a merge, unread mail stays unread.
+
+## Upgrades
+
+A production install applies pending migrations before the API and worker start (see
+[self-hosting](self-hosting.md)). To see what an upgrade would run, without changing anything:
+
+```sh
+bun run db:migrate --dry-run
+```
+
+Processes that start together take turns. Migrations only go forward: code refuses to run against a
+database that a newer version has migrated, and going back means restoring a backup.
