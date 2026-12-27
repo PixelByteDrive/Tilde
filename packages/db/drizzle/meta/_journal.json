@@ -29,6 +29,13 @@
       "when": 1798353652776,
       "tag": "0003_views_and_search",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798354247455,
+      "tag": "0004_api_auth_and_webhooks",
+      "breakpoints": true
     }
   ]
 }

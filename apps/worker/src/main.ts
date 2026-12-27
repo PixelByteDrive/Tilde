@@ -5,6 +5,7 @@ import { startIngest } from './ingest';
 import { startRules } from './rules';
 import { startSender } from './send';
 import { startWakeJob } from './wake';
+import { startWebhooks } from './webhooks';
 
 const config = loadConfig();
 const db = createDb(config.databaseUrl);
@@ -14,9 +15,13 @@ const deps = { db, storage: diskStorage(config.storageDir), secretKey: config.se
 const stops = [await startWakeJob({ db, connection }), startRules(deps)];
 // Mail needs the key to read mailbox passwords, so without it those jobs stay off.
 if (config.secretKey) {
-  stops.push(startIngest(deps), startSender({ ...deps, connection }));
+  stops.push(
+    startIngest(deps),
+    startSender({ ...deps, connection }),
+    startWebhooks(db, config.secretKey),
+  );
 } else {
-  console.warn('TILDE_SECRET_KEY is not set: mail will not be fetched or sent');
+  console.warn('TILDE_SECRET_KEY is not set: mail and webhooks are off');
 }
 console.log('Worker started');
 

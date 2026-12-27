@@ -1,3 +1,4 @@
+import { Rejected } from '@tilde/core';
 import { and, asc, eq, inArray, lte, sql } from 'drizzle-orm';
 import type { Executor } from './client';
 import { lockLive } from './conversations';
@@ -47,7 +48,8 @@ export async function snoozeConversation(
   now = new Date(),
 ) {
   // Written this way round so that an invalid date is refused too.
-  if (!(until.getTime() > now.getTime())) throw new Error('Snooze time must be in the future');
+  if (!(until.getTime() > now.getTime()))
+    throw new Rejected('Snooze time must be in the future', 400);
   return changeStatus(db, conversationId, { type: 'snooze', until });
 }
 
@@ -86,7 +88,7 @@ export function splitConversation(
   { subject }: { subject?: string } = {},
 ) {
   const chosen = [...new Set(messageIds)];
-  if (chosen.length === 0) throw new Error('Choose at least one message to split off');
+  if (chosen.length === 0) throw new Rejected('Choose at least one message to split off', 400);
 
   return db.transaction(async (tx) => {
     const sourceId = await lockLive(tx, conversationId);
@@ -98,9 +100,9 @@ export function splitConversation(
       .orderBy(asc(messages.createdAt), asc(messages.id));
     const moving = thread.filter((message) => chosen.includes(message.id));
     if (moving.length !== chosen.length) {
-      throw new Error(`Not every message is in conversation ${sourceId}`);
+      throw new Rejected(`Not every message is in conversation ${sourceId}`);
     }
-    if (moving.length === thread.length) throw new Error('Cannot split away every message');
+    if (moving.length === thread.length) throw new Rejected('Cannot split away every message');
 
     const [created] = await tx
       .insert(conversations)

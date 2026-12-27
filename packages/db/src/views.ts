@@ -1,3 +1,4 @@
+import { Rejected } from '@tilde/core';
 import { parseViewFilters, type ViewFilters } from '@tilde/core';
 import { and, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 import type { Executor } from './client';
@@ -82,7 +83,7 @@ export async function queryView(
   let after;
   if (cursor) {
     const [at, id] = cursor.split('|');
-    if (!at || !Number.isSafeInteger(Number(id))) throw new Error('Invalid cursor');
+    if (!at || !Number.isSafeInteger(Number(id))) throw new Rejected('Invalid cursor', 400);
     after = sql`(${activity}, ${conversations.id}) < (${at}::timestamptz, ${Number(id)})`;
   }
   const size = Math.min(Math.max(limit, 1), 200);

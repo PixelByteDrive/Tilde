@@ -1,3 +1,5 @@
+import { Rejected } from './errors';
+
 export type ConversationStatus = 'open' | 'snoozed' | 'closed' | 'spam' | 'trash';
 
 export type StatusEvent =
@@ -26,7 +28,7 @@ const transitions: Record<
 
 export function transition(from: ConversationStatus, event: StatusEvent) {
   const status = transitions[from][event.type];
-  if (!status) throw new Error(`Cannot ${event.type} a ${from} conversation`);
+  if (!status) throw new Rejected(`Cannot ${event.type} a ${from} conversation`);
   // Only snoozing lands on "snoozed", and it always carries a time.
   return { status, snoozedUntil: event.type === 'snooze' ? event.until : null };
 }

@@ -1,3 +1,4 @@
+import { Rejected } from '@tilde/core';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db, Executor, Tx } from './client';
 import {
@@ -44,7 +45,7 @@ export async function lockLive(tx: Tx, id: number): Promise<number> {
     .from(conversations)
     .where(eq(conversations.id, id))
     .for('update');
-  if (!row) throw new Error(`Conversation ${id} not found`);
+  if (!row) throw new Rejected(`Conversation ${id} not found`, 404);
   return row.mergedIntoId === null ? id : lockLive(tx, row.mergedIntoId);
 }
 
@@ -103,7 +104,7 @@ export async function getConversation(db: Db, id: number) {
  * closed and pointing at the target, so old links and reply tokens still resolve.
  */
 export async function mergeConversations(db: Executor, sourceId: number, targetId: number) {
-  if (sourceId === targetId) throw new Error('Cannot merge a conversation into itself');
+  if (sourceId === targetId) throw new Rejected('Cannot merge a conversation into itself');
   return db.transaction(async (tx) => {
     // Lock in id order so that two opposite merges cannot deadlock.
     const rows = await tx
@@ -112,9 +113,9 @@ export async function mergeConversations(db: Executor, sourceId: number, targetI
       .where(inArray(conversations.id, [sourceId, targetId]))
       .orderBy(asc(conversations.id))
       .for('update');
-    if (rows.length !== 2) throw new Error('Conversation not found');
+    if (rows.length !== 2) throw new Rejected('Conversation not found', 404);
     if (rows.some((row) => row.mergedIntoId !== null)) {
-      throw new Error('Conversation has already been merged');
+      throw new Rejected('Conversation has already been merged');
     }
 
     // Before the messages move: anyone with unread mail in the source must still see it
@@ -190,7 +191,7 @@ export function markRead(db: Db, agentId: number, conversationId: number, messag
       .select({ id: messages.id })
       .from(messages)
       .where(and(eq(messages.id, messageId), eq(messages.conversationId, liveId)));
-    if (!message) throw new Error(`Message ${messageId} is not in conversation ${liveId}`);
+    if (!message) throw new Rejected(`Message ${messageId} is not in conversation ${liveId}`);
     await tx
       .insert(conversationReads)
       .values({ agentId, conversationId: liveId, lastReadMessageId: messageId })

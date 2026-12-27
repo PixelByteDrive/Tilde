@@ -286,6 +286,7 @@ export const events = pgTable(
     type: text().notNull(),
     payload: json().notNull(),
     createdAt: createdAt(),
+    /** Set once the event has been handed to every webhook that wants it. */
     deliveredAt: time(),
     /** Rules track their progress apart from webhook delivery. */
     rulesProcessedAt: time(),
@@ -327,3 +328,59 @@ export const views = pgTable('views', {
   /** Null means shared with the whole team. */
   ownerId: ref().references(() => agents.id, { onDelete: 'cascade' }),
 });
+
+export const apiKeys = pgTable('api_keys', {
+  id: id(),
+  /** Acts as this agent. Null is an integration, which acts as nobody in particular. */
+  agentId: ref().references(() => agents.id, { onDelete: 'cascade' }),
+  name: text().notNull(),
+  /** SHA-256 of the key. The key itself is shown once and never stored. */
+  keyHash: text().notNull().unique(),
+  rateLimit: integer().notNull().default(120),
+  createdAt: createdAt(),
+  revokedAt: time(),
+});
+
+export const sessions = pgTable('sessions', {
+  tokenHash: text().primaryKey(),
+  agentId: ref()
+    .notNull()
+    .references(() => agents.id, { onDelete: 'cascade' }),
+  expiresAt: time().notNull(),
+});
+
+export const webhooks = pgTable('webhooks', {
+  id: id(),
+  url: text().notNull(),
+  /** The signing secret, encrypted. */
+  secretSealed: text().notNull(),
+  /** Empty means every event. */
+  eventTypes: jsonb().$type<string[]>().notNull().default([]),
+  enabled: boolean().notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const webhookDeliveries = pgTable(
+  'webhook_deliveries',
+  {
+    id: id(),
+    webhookId: ref()
+      .notNull()
+      .references(() => webhooks.id, { onDelete: 'cascade' }),
+    eventId: ref()
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    attempts: integer().notNull().default(0),
+    nextAttemptAt: createdAt(),
+    deliveredAt: time(),
+    /** Set when delivery is given up on (dead letter). */
+    failedAt: time(),
+    lastError: text(),
+  },
+  (t) => [
+    unique().on(t.webhookId, t.eventId),
+    index('webhook_deliveries_pending')
+      .on(t.nextAttemptAt)
+      .where(sql`${t.deliveredAt} is null and ${t.failedAt} is null`),
+  ],
+);
