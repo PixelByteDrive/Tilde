@@ -1,22 +1,13 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type { Agent } from '@tilde/shared';
-import { KeyboardIcon, LogOutIcon } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
-import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarHeader,
-  SidebarInset,
-  SidebarProvider,
-  SidebarTrigger,
-} from '@/components/ui/sidebar';
+import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { useShortcuts } from '@/lib/keys';
 import { api } from './api';
-import { Drawer } from './Drawer';
+import { AppSidebar } from './AppSidebar';
+import { DRAWER } from './ResizeHandle';
 import { Ticket } from './Ticket';
 
 const fromHash = () => Number(location.hash.slice(1)) || null;
@@ -46,8 +37,17 @@ function step(by: number) {
   if (card) open(Number(card.dataset.ticket));
 }
 
+/** How wide the drawer was left on this device. */
+function rememberedWidth() {
+  try {
+    return Number(localStorage.getItem('drawer')) || DRAWER.default;
+  } catch {
+    return DRAWER.default;
+  }
+}
+
 export function Inbox({ me }: { me: Agent }) {
-  const queries = useQueryClient();
+  const [width, setWidth] = useState(rememberedWidth);
   const [selected, setSelected] = useState(fromHash);
   const [help, setHelp] = useState(false);
   const agents = useQuery({
@@ -76,41 +76,29 @@ export function Inbox({ me }: { me: Agent }) {
     '?': () => setHelp(true),
   });
 
-  async function signOut() {
-    await api('/auth/logout', {});
-    await queries.resetQueries();
+  function resize(next: number) {
+    setWidth(next);
+    try {
+      localStorage.setItem('drawer', String(next));
+    } catch {
+      // Not kept, which only means the default next time.
+    }
   }
 
   return (
-    <SidebarProvider className="h-dvh" style={{ '--sidebar-width': '19rem' } as CSSProperties}>
-      <Sidebar>
-        <SidebarHeader className="flex-row items-center gap-2 px-3 pt-3">
-          <strong>Tilde</strong>
-          <span className="text-xs text-muted-foreground">
-            {me.name}
-            {me.role === 'admin' && ' · admin'}
-          </span>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="ml-auto"
-            aria-label="Sign out"
-            onClick={signOut}
-          >
-            <LogOutIcon />
-          </Button>
-        </SidebarHeader>
-        <SidebarContent>
-          <Drawer selected={selected} onOpen={open} />
-        </SidebarContent>
-        <SidebarFooter>
-          <Button variant="ghost" size="sm" onClick={() => setHelp(true)}>
-            <KeyboardIcon />
-            Keyboard shortcuts
-            <Kbd>?</Kbd>
-          </Button>
-        </SidebarFooter>
-      </Sidebar>
+    <SidebarProvider
+      // No width animation, so the drawer keeps up with the pointer while dragged.
+      className="h-dvh **:data-[slot=sidebar-container]:transition-none **:data-[slot=sidebar-gap]:transition-none"
+      style={{ '--sidebar-width': `${width}px` } as CSSProperties}
+    >
+      <AppSidebar
+        me={me}
+        selected={selected}
+        onOpen={open}
+        onHelp={() => setHelp(true)}
+        width={width}
+        onResize={resize}
+      />
       <SidebarInset className="min-w-0 flex-row overflow-hidden">
         <SidebarTrigger className="absolute top-2 right-2 z-10 md:hidden" />
         {selected ? (

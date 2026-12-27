@@ -21,6 +21,7 @@ import {
   searchConversations,
   splitConversation,
 } from '@tilde/db';
+import { htmlToText, sanitizeHtml } from '@tilde/shared/html';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { agentOf, type Deps, id, idParams, limit } from './http';
@@ -45,12 +46,24 @@ const listQuery = z.object({
 
 const addresses = z.array(z.email()).max(50).optional();
 const text = z.string().trim().min(1).max(100_000);
+/** Plain `text`, or formatted `html`, from which the plain version is made. */
+const body = { text: text.optional(), html: z.string().max(200_000).optional() };
 const reply = z.object({
-  text,
+  ...body,
   to: addresses,
   cc: addresses,
   requestId: z.string().max(100).optional(),
 });
+const note = z.object(body);
+
+/** What gets stored and sent. Whatever a client formats is cleaned here first. */
+function written({ text, html }: z.infer<typeof note>) {
+  const clean = html === undefined ? undefined : sanitizeHtml(html);
+  const plain = clean === undefined ? text : htmlToText(clean);
+  if (!plain) throw new Rejected('A message needs some text', 400);
+  return { text: plain, html: clean };
+}
+
 const actions = z.object({ actions: z.array(z.record(z.string(), z.unknown())).min(1).max(50) });
 
 export function conversationRoutes(app: FastifyInstance, { db, storage, secretKey }: Deps) {
@@ -133,6 +146,7 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
         { storage, secretKey },
         {
           ...(request.body as z.infer<typeof reply>),
+          ...written(request.body as z.infer<typeof reply>),
           conversationId: idOf(request),
           agentId: request.principal.agentId,
           automatic: request.principal.agentId === null,
@@ -142,7 +156,6 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
     },
   );
 
-  const note = z.object({ text });
   app.post(
     '/conversations/:id/notes',
     { schema: { params: idParams, body: note } },
@@ -150,7 +163,7 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
       const message = await addNote(db, {
         conversationId: idOf(request),
         agentId: request.principal.agentId,
-        text: (request.body as z.infer<typeof note>).text,
+        ...written(request.body as z.infer<typeof note>),
       });
       return response.code(201).send({ id: message.id });
     },

@@ -71,62 +71,68 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
       <section className="flex min-w-0 flex-1 flex-col" aria-label="Ticket">
         <header className="grid gap-2 border-b px-4 py-3">
           <h2 className="pr-8 text-lg font-semibold">{ticket.subject}</h2>
-          <p
-            className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
-            data-testid="ticket-state"
-          >
-            <Badge variant="outline">{ticket.status}</Badge>
-            {ticket.snoozedUntil && (
-              <span>snoozed until {new Date(ticket.snoozedUntil).toLocaleString()}</span>
-            )}
-            <span>{ticket.assigneeId ? names.get(ticket.assigneeId) : 'unclaimed'}</span>
-            {ticket.needsReview && <Badge variant="destructive">check the threading</Badge>}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {ticket.assigneeId !== me.id && (
-              <Button size="sm" onClick={claim}>
-                Claim
-              </Button>
-            )}
-            <ShortcutMenu
-              label="Assign"
-              shortcut="a"
-              options={[
-                ...agents.map((agent) => ({
-                  label: agent.name,
-                  choose: () => act.mutate({ type: 'assign', assigneeId: agent.id }),
-                })),
-                {
-                  label: 'Unassign',
-                  choose: () => act.mutate({ type: 'assign', assigneeId: null }),
-                },
-              ]}
-            />
-            <ShortcutMenu
-              label="Snooze"
-              shortcut="s"
-              options={[
-                { label: '3 hours', choose: () => act.mutate({ type: 'snooze', minutes: 180 }) },
-                {
-                  label: 'Tomorrow',
-                  choose: () => act.mutate({ type: 'snooze', minutes: untilMorning(1) }),
-                },
-                {
-                  label: 'Next week',
-                  choose: () => act.mutate({ type: 'snooze', minutes: untilMorning(7) }),
-                },
-              ]}
-            />
-            <Button variant="outline" size="sm" onClick={toggle}>
-              {closed ? 'Reopen' : 'Close'}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => set(ticket.status === 'spam' ? 'open' : 'spam')}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p
+              className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+              data-testid="ticket-state"
             >
-              {ticket.status === 'spam' ? 'Not spam' : 'Spam'}
-            </Button>
+              <Badge variant="outline" className="uppercase">
+                {ticket.status}
+              </Badge>
+              {ticket.snoozedUntil && (
+                <span>snoozed until {new Date(ticket.snoozedUntil).toLocaleString()}</span>
+              )}
+              <span className={ticket.assigneeId ? '' : 'uppercase'}>
+                {ticket.assigneeId ? names.get(ticket.assigneeId) : 'unclaimed'}
+              </span>
+              {ticket.needsReview && <Badge variant="destructive">check the threading</Badge>}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {ticket.assigneeId !== me.id && (
+                <Button size="sm" onClick={claim}>
+                  Claim
+                </Button>
+              )}
+              <ShortcutMenu
+                label="Assign"
+                shortcut="a"
+                options={[
+                  ...agents.map((agent) => ({
+                    label: agent.name,
+                    choose: () => act.mutate({ type: 'assign', assigneeId: agent.id }),
+                  })),
+                  {
+                    label: 'Unassign',
+                    choose: () => act.mutate({ type: 'assign', assigneeId: null }),
+                  },
+                ]}
+              />
+              <ShortcutMenu
+                label="Snooze"
+                shortcut="s"
+                options={[
+                  { label: '3 hours', choose: () => act.mutate({ type: 'snooze', minutes: 180 }) },
+                  {
+                    label: 'Tomorrow',
+                    choose: () => act.mutate({ type: 'snooze', minutes: untilMorning(1) }),
+                  },
+                  {
+                    label: 'Next week',
+                    choose: () => act.mutate({ type: 'snooze', minutes: untilMorning(7) }),
+                  },
+                ]}
+              />
+              <Button variant="outline" size="sm" onClick={toggle}>
+                {closed ? 'Reopen' : 'Close'}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => set(ticket.status === 'spam' ? 'open' : 'spam')}
+              >
+                {ticket.status === 'spam' ? 'Not spam' : 'Spam'}
+              </Button>
+            </div>
           </div>
           {failure && (
             <Alert variant="destructive">

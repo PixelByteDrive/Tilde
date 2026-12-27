@@ -84,6 +84,25 @@ it('signs in with a password and keeps the session in a locked-down cookie', asy
   expect((await app.inject({ url: '/me', cookies })).statusCode).toBe(401);
 });
 
+it('takes formatted replies and notes, cleaned, with a plain-text version', async () => {
+  const { mailboxId, customerId } = await test.seed();
+  const ticket = await createConversation(test.db, { subject: 'Rich', mailboxId, customerId });
+  const url = `/conversations/${ticket.id}`;
+  const html = '<p>Try <strong>this</strong></p><ul><li>first</li></ul><script>x()</script>';
+
+  expect((await post(`${url}/replies`, { html })).statusCode).toBe(202);
+  expect((await post(`${url}/notes`, { html })).statusCode).toBe(201);
+  expect((await post(`${url}/replies`, { html: '<p></p>' })).statusCode).toBe(400);
+  expect((await post(`${url}/notes`, {})).statusCode).toBe(400);
+
+  const { items } = (await get(`${url}/messages`)).json();
+  expect(items).toHaveLength(2);
+  for (const message of items) {
+    expect(message.bodyHtml).toBe('<p>Try <strong>this</strong></p><ul><li>first</li></ul>');
+    expect(message.bodyText).toMatch(/^Try this\n+- first$/);
+  }
+});
+
 it('works a ticket: list, reply, note, act, read', async () => {
   const listed = (await get('/conversations?view=Unclaimed')).json();
   expect(listed.items.map((i: { id: number }) => i.id)).toContain(conversationId);

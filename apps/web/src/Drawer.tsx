@@ -2,7 +2,6 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { Card, Page, View } from '@tilde/shared';
 import { ChevronRightIcon } from 'lucide-react';
 import { useState } from 'react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
@@ -66,7 +65,9 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
                 {card.subject}
               </span>
             </span>
-            <span className="text-xs text-muted-foreground">
+            <span
+              className={`text-xs text-muted-foreground ${card.assigneeName ? '' : 'uppercase'}`}
+            >
               {card.assigneeName ?? 'unclaimed'}
             </span>
           </SidebarMenuButton>
@@ -128,13 +129,13 @@ export function Drawer(props: Props) {
             <Collapsible key={key} open={shown} onOpenChange={(value) => toggle(key, value)}>
               <SidebarGroup className="py-0" role="region" aria-label={view.name}>
                 <SidebarGroupLabel asChild>
-                  <CollapsibleTrigger className="group/trigger w-full gap-1 hover:bg-sidebar-accent">
-                    <ChevronRightIcon className="transition-transform group-data-[state=open]/trigger:rotate-90" />
+                  <CollapsibleTrigger className="group/trigger w-full gap-1.5 hover:bg-sidebar-accent">
                     {view.name}
-                    <Badge variant="secondary" className="ml-auto">
+                    <span className="tabular-nums">
                       {view.count}
                       {view.capped && '+'}
-                    </Badge>
+                    </span>
+                    <ChevronRightIcon className="ml-auto transition-transform group-data-[state=open]/trigger:rotate-90" />
                   </CollapsibleTrigger>
                 </SidebarGroupLabel>
                 <CollapsibleContent>

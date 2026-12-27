@@ -27,18 +27,21 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   await expect(unclaimed.getByRole('button', { name: /Cannot reset/ })).toBeHidden();
 
   await page.keyboard.press('r');
-  await page.keyboard.type('Try this new link.');
+  await page.keyboard.type('Try this ');
+  await page.getByRole('button', { name: 'Bold' }).click();
+  await page.keyboard.type('new link');
   await page.keyboard.press('Control+Enter');
   await expect(page.getByText('Sent', { exact: true })).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Reply' })).toHaveValue('');
+  await expect(page.getByRole('textbox', { name: 'Reply' })).toHaveText('');
 
   await page.keyboard.press('Escape');
   await page.keyboard.press('n');
   await page.keyboard.type('Told them on the phone too.');
   await page.keyboard.press('Control+Enter');
-  await expect(page.locator('article[data-direction="note"]')).toContainText(
-    'Told them on the phone',
-  );
+  const body = (kind: string) =>
+    page.locator(`article[data-direction="${kind}"]`).frameLocator('iframe').locator('body');
+  await expect(body('note')).toContainText('Told them on the phone');
+  await expect(body('outbound').locator('strong')).toHaveText('new link');
 
   // Assign to a teammate from the menu.
   await page.keyboard.press('Escape');
@@ -59,6 +62,12 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   await expect(page.getByRole('menu')).toBeHidden();
   await page.keyboard.press('e');
   await expect(page.getByTestId('ticket-state')).toContainText('closed');
+  // The drawer can be made wider from its edge.
+  const divider = page.getByRole('separator', { name: 'Resize ticket list' });
+  await divider.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(divider).toHaveAttribute('aria-valuenow', '320');
+  await divider.blur();
   await page.screenshot({ path: 'test-results/inbox-dark.png' });
 
   await page.emulateMedia({ colorScheme: 'light' });
