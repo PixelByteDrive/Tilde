@@ -35,6 +35,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - run: shellcheck deploy/*.sh
       - run: docker build -t ghcr.io/pixelbytedrive/tilde:ci .
       - name: Start the production stack
         run: |
