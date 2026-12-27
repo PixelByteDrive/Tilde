@@ -159,7 +159,7 @@ export async function listTags(
 
 export const listAgents = (db: Executor) =>
   db
-    .select({ id: agents.id, name: agents.name, email: agents.email })
+    .select({ id: agents.id, name: agents.name, email: agents.email, role: agents.role })
     .from(agents)
     .orderBy(agents.id);
 
@@ -172,11 +172,16 @@ export async function deleteMacro(db: Executor, id: number) {
   if (rows.length === 0) throw new Rejected(`Macro ${id} not found`, 404);
 }
 
-/** Only shared views and your own. */
-export async function deleteView(db: Executor, id: number, agentId: number) {
+/** Your own, and for an admin the shared ones too. */
+export async function deleteView(db: Executor, id: number, agentId: number, admin = false) {
   const rows = await db
     .delete(views)
-    .where(and(eq(views.id, id), or(isNull(views.ownerId), eq(views.ownerId, agentId))))
+    .where(
+      and(
+        eq(views.id, id),
+        or(admin ? isNull(views.ownerId) : undefined, eq(views.ownerId, agentId)),
+      ),
+    )
     .returning();
   if (rows.length === 0) throw new Rejected(`View ${id} not found`, 404);
 }

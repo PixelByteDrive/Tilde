@@ -16,17 +16,19 @@ const derive = (password: string, salt: Buffer) =>
     ),
   );
 
+export type Role = (typeof agents.$inferSelect)['role'];
+
 export async function createAgent(
   db: Executor,
-  { email, name, password }: { email: string; name: string; password: string },
+  { email, name, password, role }: { email: string; name: string; password: string; role?: Role },
 ) {
   if (password.length < 12) throw new Rejected('A password needs at least 12 characters', 400);
   const salt = randomBytes(16);
   const passwordHash = `${salt.toString('hex')}:${(await derive(password, salt)).toString('hex')}`;
   const [agent] = await db
     .insert(agents)
-    .values({ email: email.trim().toLowerCase(), name, passwordHash })
-    .returning({ id: agents.id, email: agents.email, name: agents.name });
+    .values({ email: email.trim().toLowerCase(), name, passwordHash, role })
+    .returning({ id: agents.id, email: agents.email, name: agents.name, role: agents.role });
   return agent!;
 }
 
@@ -53,8 +55,9 @@ export async function login(db: Executor, email: string, password: string) {
 
 export async function findSession(db: Executor, token: string) {
   const [session] = await db
-    .select({ agentId: sessions.agentId })
+    .select({ agentId: sessions.agentId, role: agents.role })
     .from(sessions)
+    .innerJoin(agents, eq(agents.id, sessions.agentId))
     .where(and(eq(sessions.tokenHash, hash(token)), gt(sessions.expiresAt, sql`now()`)));
   return session ?? null;
 }
@@ -78,8 +81,14 @@ export async function createApiKey(
 
 export async function findApiKey(db: Executor, key: string) {
   const [row] = await db
-    .select({ id: apiKeys.id, agentId: apiKeys.agentId, rateLimit: apiKeys.rateLimit })
+    .select({
+      id: apiKeys.id,
+      agentId: apiKeys.agentId,
+      rateLimit: apiKeys.rateLimit,
+      role: agents.role,
+    })
     .from(apiKeys)
+    .leftJoin(agents, eq(agents.id, apiKeys.agentId))
     .where(and(eq(apiKeys.keyHash, hash(key)), isNull(apiKeys.revokedAt)));
   return row ?? null;
 }
@@ -91,4 +100,26 @@ export async function revokeApiKey(db: Executor, id: number) {
     .where(eq(apiKeys.id, id))
     .returning({ id: apiKeys.id });
   if (rows.length === 0) throw new Rejected(`Key ${id} not found`, 404);
+}
+
+/** There is always at least one admin left, once there is one. */
+export function setRole(db: Executor, agentId: number, role: Role) {
+  return db.transaction(async (tx) => {
+    // Lock the admins, so two demotions cannot both think the other one stays.
+    const admins = await tx
+      .select({ id: agents.id })
+      .from(agents)
+      .where(eq(agents.role, 'admin'))
+      .for('update');
+    if (role !== 'admin' && admins.length === 1 && admins[0]!.id === agentId) {
+      throw new Rejected('The last admin cannot be made an agent');
+    }
+    const [row] = await tx
+      .update(agents)
+      .set({ role })
+      .where(eq(agents.id, agentId))
+      .returning({ id: agents.id, role: agents.role });
+    if (!row) throw new Rejected(`Agent ${agentId} not found`, 404);
+    return row;
+  });
 }

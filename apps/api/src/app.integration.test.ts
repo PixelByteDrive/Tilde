@@ -132,3 +132,29 @@ it('limits each key on its own', async () => {
   expect(codes[2]!.headers['retry-after']).toBeDefined();
   expect((await get('/tags')).statusCode).toBe(200);
 });
+
+it('keeps managing people, macros and shared views to admins', async () => {
+  const macro = { name: 'Close', actions: [{ type: 'set_status', status: 'closed' }] };
+  const shared = { name: 'All', filters: {}, shared: true };
+  expect((await post('/macros', macro)).statusCode).toBe(403);
+  expect((await post('/views', shared)).statusCode).toBe(403);
+  expect((await post('/views', { name: 'Mine only', filters: {} })).statusCode).toBe(201);
+
+  const boss = await createAgent(test.db, {
+    email: `${randomUUID()}@example.com`,
+    name: 'Boss',
+    password,
+    role: 'admin',
+  });
+  const { key } = await createApiKey(test.db, { name: 'boss', agentId: boss.id });
+  const as = { authorization: `Bearer ${key}` };
+  const send = (method: 'POST' | 'PATCH', url: string, payload: object) =>
+    app.inject({ method, url, headers: as, payload });
+
+  expect((await send('POST', '/macros', macro)).statusCode).toBe(201);
+  expect((await send('POST', '/views', shared)).statusCode).toBe(201);
+  const demoted = await send('PATCH', `/agents/${boss.id}`, { role: 'agent' });
+  expect(demoted.json()).toEqual({ error: 'The last admin cannot be made an agent' });
+  expect((await send('PATCH', `/agents/${agentId}`, { role: 'admin' })).statusCode).toBe(200);
+  expect((await post('/macros', { ...macro, name: 'Now allowed' })).statusCode).toBe(201);
+});

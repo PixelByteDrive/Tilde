@@ -50,13 +50,17 @@ export async function buildApp(deps: Deps, options: FastifyServerOptions = {}) {
     if (bearer) {
       const key = await findApiKey(deps.db, bearer);
       if (key) {
-        request.principal = { agentId: key.agentId, bucket: `key:${key.id}`, limit: key.rateLimit };
+        const { agentId, rateLimit: limit } = key;
+        const admin = key.role === 'admin';
+        request.principal = { agentId, admin, bucket: `key:${key.id}`, limit };
       }
     } else if (token) {
       const session = await findSession(deps.db, token);
       if (session) {
         const bucket = `agent:${session.agentId}`;
-        request.principal = { agentId: session.agentId, bucket, limit: SESSION_LIMIT };
+        const { agentId, role } = session;
+        const admin = role === 'admin';
+        request.principal = { agentId, admin, bucket, limit: SESSION_LIMIT };
       }
     }
     if (!request.principal) return reply.code(401).send({ error: 'Not signed in' });
