@@ -1,0 +1,153 @@
+import {
+  conversationExists,
+  type Db,
+  findReferenced,
+  type IncomingMail,
+  isStored,
+  storeIncoming,
+} from '@tilde/db';
+import { deriveKey, type Storage } from '@tilde/storage';
+import { decideThread, parseEmail, verifyReplyAddress } from '@tilde/threading';
+import type { InboundMessage } from '@tilde/transports';
+import { createHash } from 'node:crypto';
+import { clean, extractContent, validAddress } from './content';
+import type { Mailbox } from './mailbox';
+
+export interface IngestDeps {
+  db: Db;
+  storage: Storage;
+  secretKey: string | undefined;
+}
+
+export type Source = 'live' | 'import-inbox' | 'import-sent';
+
+const UNKNOWN_SENDER = 'unknown-sender@invalid';
+/** Longer ids do not fit in the database index. */
+const MAX_ID_LENGTH = 900;
+
+/** Errors that say the database or disk is unwell, not that this message is. */
+function transient(error: unknown) {
+  const { code } = ((error as { cause?: unknown }).cause ?? error) as { code?: unknown };
+  return typeof code === 'string' && /^(E[A-Z]+$|CONNECT|08|25|28|3D|40|42|53|57|58|XX)/.test(code);
+}
+
+/**
+ * Turns one email into a ticket or a reply on one. Returns null for mail already stored.
+ * It throws only when trying again later could work, so the caller must not move past it.
+ * A message that cannot be processed still becomes a ticket pointing at its raw MIME.
+ */
+export async function ingestMessage(
+  deps: IngestDeps,
+  mailbox: Mailbox,
+  message: InboundMessage,
+  source: Source = 'live',
+) {
+  const { db, storage } = deps;
+  const secret = deriveKey(deps.secretKey, 'threading').toString('hex');
+  const rawMimeRef = await storage.put('mime', message.raw);
+  const hashId = `<${createHash('sha256').update(message.raw).digest('hex')}@synthesized.invalid>`;
+  const importedAt = source === 'live' ? null : message.receivedAt;
+  const stored = { rawMimeRef, providerMessageId: message.providerMessageId };
+
+  async function file() {
+    const email = await parseEmail(message.raw);
+    const usable = (id: string) => id.length <= MAX_ID_LENGTH && !id.includes('\0');
+    const rfcMessageId =
+      email.messageId && usable(email.messageId) ? clean(email.messageId, MAX_ID_LENGTH) : hashId;
+    // Covers refetched mail and our own replies coming back.
+    if (await isStored(db, rfcMessageId)) return null;
+
+    const own = mailbox.address;
+    const isOwn = (address: string) =>
+      address === own || verifyReplyAddress(address, own, secret) !== null;
+    const fromOwn = email.from !== null && isOwn(email.from);
+    // In history, our own address in the inbox is a copy of something we sent. In new mail
+    // the From line is no proof of that, so it is shown as incoming and nothing reacts to it.
+    const outbound = source === 'import-sent' || (source === 'import-inbox' && fromOwn);
+    const other = outbound
+      ? ([...email.to, ...email.cc].find((a) => validAddress(a) && !isOwn(a)) ?? own)
+      : email.from;
+    const customerEmail = validAddress(other) ? other : UNKNOWN_SENDER;
+
+    const inReplyTo = email.inReplyTo.filter(usable).slice(-100);
+    const references = email.references.filter(usable).slice(-100);
+    const known = await findReferenced(db, [...inReplyTo, ...references]);
+    const decision = decideThread(
+      { ...email, inReplyTo, references },
+      // No candidates: suggestions for look-alike conversations are not stored anywhere yet.
+      { mailboxAddress: own, secret, now: message.receivedAt, known, candidates: [] },
+    );
+    let conversationId = decision.action === 'attach' ? decision.conversationId : null;
+    if (conversationId !== null && !(await conversationExists(db, conversationId))) {
+      conversationId = null;
+    }
+
+    const content = await extractContent(message.raw, message.oversized);
+    const files: IncomingMail['attachments'] = [];
+    for (const { content: data, ...info } of content.files) {
+      files.push({
+        ...info,
+        size: data.length,
+        storageKey: await storage.put('attachments', data),
+      });
+    }
+    const people = (['from', 'to', 'cc'] as const).flatMap((role) =>
+      (role === 'from' ? [email.from] : email[role])
+        .filter((address) => validAddress(address))
+        .filter((address) => !isOwn(address!))
+        .slice(0, 100)
+        .map((address) => ({ address: address!, role })),
+    );
+
+    return storeIncoming(db, {
+      mailboxId: mailbox.id,
+      rfcMessageId,
+      direction: outbound ? 'outbound' : 'inbound',
+      customer: { email: customerEmail, name: content.nameOf(customerEmail) },
+      conversationId,
+      needsReview: decision.action === 'attach' && decision.needsReview,
+      subject: content.subject,
+      participants: people,
+      message: { ...stored, bodyText: content.text, bodyHtmlSanitized: content.html },
+      attachments: files,
+      importedAt,
+      // An out-of-office answer is not the customer coming back.
+      reopens: !importedAt && !fromOwn && email.automated !== 'auto-reply',
+      event: importedAt || fromOwn ? null : { automated: email.automated },
+    });
+  }
+
+  try {
+    try {
+      return await file();
+    } catch {
+      // Losing a race with another writer is settled by trying again.
+      return await file();
+    }
+  } catch (error) {
+    if (transient(error)) throw error;
+    const cause = ((error as Error).cause ?? error) as Error;
+    console.error(
+      `Mailbox ${mailbox.id}: could not process the message kept at ${rawMimeRef}: ${cause.name}`,
+    );
+    return storeIncoming(db, {
+      mailboxId: mailbox.id,
+      rfcMessageId: hashId,
+      direction: 'inbound',
+      customer: { email: UNKNOWN_SENDER, name: null },
+      conversationId: null,
+      needsReview: true,
+      subject: 'Message that could not be processed',
+      participants: [],
+      message: {
+        ...stored,
+        bodyText: `This email could not be read. The original is stored as ${rawMimeRef}.`,
+        bodyHtmlSanitized: null,
+      },
+      attachments: [],
+      importedAt,
+      reopens: false,
+      event: importedAt ? null : { automated: null },
+    });
+  }
+}

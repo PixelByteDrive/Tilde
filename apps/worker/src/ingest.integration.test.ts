@@ -1,0 +1,374 @@
+import {
+  attachments,
+  changeStatus,
+  conversations,
+  customerIdentities,
+  customers,
+  events,
+  getConversation,
+  mailboxes,
+  messages,
+  unreadConversationIds,
+  agents,
+} from '@tilde/db';
+import { deriveKey, diskStorage } from '@tilde/storage';
+import { replyAddress } from '@tilde/threading';
+import type { InboundMessage } from '@tilde/transports';
+import { eq } from 'drizzle-orm';
+import { ImapFlow } from 'imapflow';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createTestDb, type TestDb } from '../../../packages/db/src/testing';
+import { ingestMessage } from './incoming';
+import { connectMailbox, startIngest, syncMailbox } from './ingest';
+import { openTransport, saveCredentials } from './mailbox';
+
+const secretKey = 'test-secret-key-that-is-long-enough-for-hmac';
+let test: TestDb;
+let root: string;
+
+beforeAll(async () => {
+  test = await createTestDb();
+  root = await mkdtemp(join(tmpdir(), 'tilde-ingest-'));
+});
+afterAll(async () => {
+  await test?.drop();
+  if (root) await rm(root, { recursive: true, force: true });
+});
+
+const deps = () => ({ db: test.db, storage: diskStorage(root), secretKey });
+const newId = () => `<${randomUUID()}@example.org>`;
+const person = () => `${randomUUID()}@example.org`;
+
+async function createMailbox() {
+  const address = `${randomUUID()}@example.com`;
+  const local = { host: '127.0.0.1', security: 'none' as const };
+  const credentialsRef = await saveCredentials(diskStorage(root), secretKey, {
+    imap: { ...local, port: 3143, auth: { user: address, password: 'x' } },
+    smtp: { ...local, port: 1026 },
+  });
+  const [mailbox] = await test.db
+    .insert(mailboxes)
+    .values({ address, transportType: 'smtp-imap', credentialsRef })
+    .returning();
+  return mailbox!;
+}
+
+function mime(headers: Record<string, string>, body = 'Help!') {
+  const lines = Object.entries(headers).map(([name, value]) => `${name}: ${value}`);
+  return Buffer.from(`${lines.join('\r\n')}\r\n\r\n${body}\r\n`);
+}
+
+const inbound = (raw: Buffer, oversized = false): InboundMessage => ({
+  providerMessageId: '1',
+  receivedAt: new Date(),
+  raw,
+  oversized,
+});
+
+const conversationsOf = (mailboxId: number) =>
+  test.db
+    .select()
+    .from(conversations)
+    .where(eq(conversations.mailboxId, mailboxId))
+    .orderBy(conversations.id);
+
+describe('ingestMessage', () => {
+  it('opens a ticket once, and reopens it for a reply', async () => {
+    const mailbox = await createMailbox();
+    const from = person();
+    const id = newId();
+    const first = inbound(
+      mime({
+        From: `Ada Lovelace <${from.toUpperCase()}>`,
+        To: mailbox.address,
+        Cc: 'bob@example.org',
+        Subject: 'Broken',
+        'Message-ID': id,
+      }),
+    );
+
+    const stored = await ingestMessage(deps(), mailbox, first);
+    await expect(ingestMessage(deps(), mailbox, first)).resolves.toBeNull();
+
+    const conversation = await getConversation(test.db, stored!.conversationId);
+    expect(conversation).toMatchObject({ subject: 'Broken', status: 'open' });
+    expect(conversation!.messages).toMatchObject([{ direction: 'inbound', bodyText: 'Help!' }]);
+    expect(conversation!.participants.map((p) => p.address).sort()).toEqual(
+      ['bob@example.org', from].sort(),
+    );
+    const [customer] = await test.db
+      .select()
+      .from(customers)
+      .where(eq(customers.primaryEmail, from));
+    expect(customer!.name).toBe('Ada Lovelace');
+    await expect(diskStorage(root).get(conversation!.messages[0]!.rawMimeRef!)).resolves.toEqual(
+      first.raw,
+    );
+
+    await changeStatus(test.db, stored!.conversationId, { type: 'close' });
+    const outOfOffice = mime({
+      From: from,
+      'In-Reply-To': id,
+      'Auto-Submitted': 'auto-replied',
+      'Message-ID': newId(),
+    });
+    await ingestMessage(deps(), mailbox, inbound(outOfOffice));
+    expect(await conversationsOf(mailbox.id)).toMatchObject([{ status: 'closed' }]);
+
+    await ingestMessage(
+      deps(),
+      mailbox,
+      inbound(mime({ From: from, References: id, 'Message-ID': newId() })),
+    );
+    expect(await conversationsOf(mailbox.id)).toMatchObject([{ status: 'open' }]);
+    const written = await test.db.select().from(events);
+    expect(
+      written.filter((e) => e.payload.conversationId === stored!.conversationId).map((e) => e.type),
+    ).toEqual([
+      'conversation.created',
+      'message.inbound',
+      // Closed here, then the out-of-office arrives and leaves it closed.
+      'conversation.status_changed',
+      'message.inbound',
+      // The real reply opens it.
+      'conversation.status_changed',
+      'message.inbound',
+    ]);
+  });
+
+  it('synthesizes a Message-ID, and follows a merged customer through an alias', async () => {
+    const mailbox = await createMailbox();
+    const [kept] = await test.db.insert(customers).values({ primaryEmail: person() }).returning();
+    const [old] = await test.db
+      .insert(customers)
+      .values({ primaryEmail: person(), mergedIntoId: kept!.id })
+      .returning();
+    const alias = person();
+    await test.db.insert(customerIdentities).values({ customerId: old!.id, email: alias });
+
+    const message = inbound(mime({ From: alias, Subject: 'No id' }));
+    const stored = await ingestMessage(deps(), mailbox, message);
+    await expect(ingestMessage(deps(), mailbox, message)).resolves.toBeNull();
+    const conversation = await getConversation(test.db, stored!.conversationId);
+    expect(conversation!.customerId).toBe(kept!.id);
+  });
+
+  it('follows a signed reply address, unless it names no conversation', async () => {
+    const mailbox = await createMailbox();
+    const secret = deriveKey(secretKey, 'threading').toString('hex');
+    const from = person();
+    const first = await ingestMessage(deps(), mailbox, inbound(mime({ From: from })));
+    const reply = (conversationId: number) =>
+      inbound(
+        mime({
+          From: from,
+          To: replyAddress(mailbox.address, conversationId, secret),
+          'Message-ID': newId(),
+        }),
+      );
+
+    const same = await ingestMessage(deps(), mailbox, reply(first!.conversationId));
+    expect(same!.conversationId).toBe(first!.conversationId);
+    const other = await ingestMessage(deps(), mailbox, reply(999_999));
+    expect(other!.conversationId).not.toBe(first!.conversationId);
+  });
+
+  it('stores attachments under safe names, and clean HTML', async () => {
+    const mailbox = await createMailbox();
+    const raw = mime(
+      { From: person(), 'Content-Type': 'multipart/mixed; boundary=b' },
+      [
+        '--b',
+        'Content-Type: text/html',
+        '',
+        '<p onclick="x()">Hi</p><img src="https://tracker.example/a.gif">',
+        '--b',
+        'Content-Type: text/plain',
+        'Content-Disposition: attachment; filename="../../../evil.txt"',
+        '',
+        'payload',
+        '--b--',
+      ].join('\r\n'),
+    );
+    const stored = await ingestMessage(deps(), mailbox, inbound(raw));
+
+    const [message] = await test.db
+      .select()
+      .from(messages)
+      .where(eq(messages.id, stored!.messageId));
+    expect(message!.bodyHtmlSanitized).toBe('<p>Hi</p><img />');
+    const [file] = await test.db
+      .select()
+      .from(attachments)
+      .where(eq(attachments.messageId, stored!.messageId));
+    expect(file).toMatchObject({ filename: 'evil.txt', contentType: 'text/plain', size: 7 });
+    expect((await diskStorage(root).get(file!.storageKey)).toString()).toBe('payload');
+  });
+
+  it('opens a ticket saying a message was too large', async () => {
+    const mailbox = await createMailbox();
+    const headers = mime({ From: person(), Subject: 'Huge', 'Content-Type': 'text/plain' }, '');
+    const stored = await ingestMessage(deps(), mailbox, inbound(headers, true));
+    const conversation = await getConversation(test.db, stored!.conversationId);
+    expect(conversation!.subject).toBe('Huge');
+    expect(conversation!.messages[0]!.bodyText).toContain('too large');
+  });
+
+  it('keeps our own address from looping or passing as a team reply', async () => {
+    const mailbox = await createMailbox();
+    const stored = await ingestMessage(
+      deps(),
+      mailbox,
+      inbound(mime({ From: mailbox.address, To: mailbox.address, 'Message-ID': newId() })),
+    );
+    const conversation = await getConversation(test.db, stored!.conversationId);
+    expect(conversation!.messages).toMatchObject([{ direction: 'inbound' }]);
+    const written = await test.db.select().from(events);
+    expect(written.filter((e) => e.payload.conversationId === stored!.conversationId)).toEqual([]);
+  });
+
+  it('files a message the database refuses, instead of dropping or retrying it forever', async () => {
+    const mailbox = await createMailbox();
+    // Stands in for any input that gets through parsing but not into the database.
+    await test.db.execute(
+      `alter table conversations add constraint no_poison check (subject <> 'poison')`,
+    );
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const message = inbound(mime({ From: person(), Subject: 'poison' }));
+
+    const stored = await ingestMessage(deps(), mailbox, message);
+    await expect(ingestMessage(deps(), mailbox, message)).resolves.toBeNull();
+
+    const conversation = await getConversation(test.db, stored!.conversationId);
+    expect(conversation).toMatchObject({ needsReview: true });
+    const ref = conversation!.messages[0]!.rawMimeRef!;
+    await expect(diskStorage(root).get(ref)).resolves.toEqual(message.raw);
+    log.mockRestore();
+    await test.db.execute('alter table conversations drop constraint no_poison');
+  });
+});
+
+/** Appends straight into a folder, so the test controls each message's date. */
+async function append(address: string, folder: string, raw: Buffer, minutesAgo = 0) {
+  const client = new ImapFlow({
+    host: '127.0.0.1',
+    port: 3143,
+    secure: false,
+    doSTARTTLS: false,
+    auth: { user: address, pass: 'x' },
+    logger: false,
+  });
+  await client.connect();
+  // Fails when the folder is already there.
+  if (folder !== 'INBOX') await client.mailboxCreate(folder).catch(() => {});
+  await client.append(folder, raw, [], new Date(Date.now() - minutesAgo * 60_000));
+  await client.logout();
+}
+
+async function sync(mailboxId: number) {
+  const [mailbox] = await test.db.select().from(mailboxes).where(eq(mailboxes.id, mailboxId));
+  const transport = await openTransport(mailbox!, diskStorage(root), secretKey);
+  await syncMailbox(deps(), mailboxId, transport);
+}
+
+describe('connecting a mailbox', () => {
+  it('imports history as closed and read, then reopens on a customer reply', async () => {
+    const mailbox = await createMailbox();
+    const [agent] = await test.db
+      .insert(agents)
+      .values({ email: person(), name: 'Agent' })
+      .returning();
+    const ada = person();
+    const [question, answer, outreach, followUp] = [newId(), newId(), newId(), newId()];
+    await append(
+      mailbox.address,
+      'INBOX',
+      mime({ From: ada, To: mailbox.address, Subject: 'Old', 'Message-ID': question }),
+      60,
+    );
+    await append(
+      mailbox.address,
+      'Sent',
+      mime({ From: mailbox.address, To: ada, 'In-Reply-To': question, 'Message-ID': answer }),
+      50,
+    );
+    // Started by the team, so the answer only threads if Sent is read in date order.
+    await append(
+      mailbox.address,
+      'Sent',
+      mime({ From: mailbox.address, To: person(), Subject: 'Hello', 'Message-ID': outreach }),
+      40,
+    );
+    await append(
+      mailbox.address,
+      'INBOX',
+      mime({ From: ada, 'In-Reply-To': outreach, 'Message-ID': followUp }),
+      30,
+    );
+
+    await connectMailbox(deps(), mailbox.id, 'import');
+    await sync(mailbox.id);
+    await sync(mailbox.id);
+
+    const imported = await conversationsOf(mailbox.id);
+    expect(imported).toMatchObject([
+      { subject: 'Old', status: 'closed' },
+      { subject: 'Hello', status: 'closed' },
+    ]);
+    const thread = await getConversation(test.db, imported[0]!.id);
+    expect(thread!.messages).toMatchObject([
+      { direction: 'inbound' },
+      { direction: 'outbound', sentStatus: 'sent', authorAgentId: null },
+    ]);
+    expect((await getConversation(test.db, imported[1]!.id))!.messages).toHaveLength(2);
+    const ids = imported.map((c) => c.id);
+    await expect(unreadConversationIds(test.db, agent!.id, ids)).resolves.toEqual([]);
+    const written = await test.db.select().from(events);
+    expect(written.filter((e) => ids.includes(e.payload.conversationId as number))).toEqual([]);
+
+    await append(
+      mailbox.address,
+      'INBOX',
+      mime({ From: ada, 'In-Reply-To': answer, 'Message-ID': newId() }),
+    );
+    await sync(mailbox.id);
+    expect((await conversationsOf(mailbox.id))[0]).toMatchObject({ status: 'open' });
+    await expect(unreadConversationIds(test.db, agent!.id, ids)).resolves.toEqual([ids[0]]);
+  });
+
+  it('starts fresh, and the sync job picks up only new mail', async () => {
+    const mailbox = await createMailbox();
+    const send = (subject: string) =>
+      append(
+        mailbox.address,
+        'INBOX',
+        mime({ From: person(), Subject: subject, 'Message-ID': newId() }),
+      );
+    await send('Before');
+    // Nothing is read until someone has chosen how to start.
+    await sync(mailbox.id);
+    expect(await conversationsOf(mailbox.id)).toEqual([]);
+
+    await connectMailbox(deps(), mailbox.id, 'fresh');
+    // Other tests' mailboxes are in the same database, so open only this one.
+    const stop = startIngest(deps(), {
+      open: (other, ...rest) =>
+        other.id === mailbox.id ? openTransport(other, ...rest) : Promise.reject(new Error('skip')),
+    });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await send('After');
+      await vi.waitFor(
+        async () => expect(await conversationsOf(mailbox.id)).toMatchObject([{ subject: 'After' }]),
+        10_000,
+      );
+    } finally {
+      await stop();
+      log.mockRestore();
+    }
+  });
+});
