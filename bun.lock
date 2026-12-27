@@ -56,9 +56,10 @@
         "sanitize-html": "^2.19.0",
       },
       "devDependencies": {
+        "@types/nodemailer": "^8.0.2",
         "@types/sanitize-html": "^2.16.2",
-        "drizzle-orm": "0.45.4",
         "imapflow": "^2.15.2",
+        "nodemailer": "^11.3.0",
       },
     },
     "packages/core": {
