@@ -32,7 +32,7 @@ const env = {
 
 const db = createDb(url.href);
 const servers: ReturnType<typeof Bun.spawn>[] = [];
-let code = 1;
+let code: number;
 try {
   await migrateDb(db);
   const password = 'correct horse battery';
