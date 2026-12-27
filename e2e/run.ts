@@ -66,7 +66,10 @@ try {
     from: 'Mallory <mallory@example.net>',
     to: address,
     subject: 'Hostile formatting',
-    html: '<p>Hello <b>there</b></p><script>parent.document.title="owned"</script><img src="x" onerror="parent.document.title=\'owned\'">',
+    html:
+      '<p>Hello <b>there</b></p>' +
+      '<p>A long line of the story.</p>'.repeat(12) +
+      '<script>parent.document.title="owned"</script><img src="x" onerror="parent.document.title=\'owned\'">',
   });
   smtp.close();
 

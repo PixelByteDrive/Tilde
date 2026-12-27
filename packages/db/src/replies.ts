@@ -21,6 +21,8 @@ export interface Reply {
   /** Null when a rule writes it. */
   agentId: number | null;
   text: string;
+  /** The formatted version of `text`, already sanitized. */
+  html?: string;
   /** Marks mail no person wrote, so other systems do not answer it. */
   automatic?: boolean;
   /** Defaults to the conversation's customer. */
@@ -103,6 +105,7 @@ export function queueReply(db: Executor, { storage, secretKey }: Outbox, reply: 
       cc,
       subject: /^re:/i.test(subject) ? subject : `Re: ${subject}`,
       text: reply.text,
+      html: reply.html,
       autoSubmitted: reply.automatic,
     };
     // A rollback leaves an unused file behind, which is harmless.
@@ -111,6 +114,7 @@ export function queueReply(db: Executor, { storage, secretKey }: Outbox, reply: 
       direction: 'outbound',
       authorAgentId: reply.agentId,
       bodyText: reply.text,
+      bodyHtmlSanitized: reply.html,
       sentStatus: 'queued',
       rawMimeRef,
       rfcMessageId: headers.messageId,
@@ -130,13 +134,14 @@ export function queueReply(db: Executor, { storage, secretKey }: Outbox, reply: 
 /** An internal note. It has no send status or Message-ID, so it can never be emailed. */
 export function addNote(
   db: Executor,
-  note: { conversationId: number; agentId: number | null; text: string },
+  note: { conversationId: number; agentId: number | null; text: string; html?: string },
 ) {
   return db.transaction(async (tx) => {
     const message = await addMessage(tx, note.conversationId, {
       direction: 'note',
       authorAgentId: note.agentId,
       bodyText: note.text,
+      bodyHtmlSanitized: note.html,
     });
     await record(tx, 'message.note_added', message);
     return message;

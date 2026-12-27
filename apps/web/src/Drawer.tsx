@@ -2,7 +2,6 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { Card, Page, View } from '@tilde/shared';
 import { ChevronRightIcon } from 'lucide-react';
 import { useState } from 'react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
@@ -20,6 +19,9 @@ interface Props {
   selected: number | null;
   onOpen: (id: number) => void;
 }
+
+/** What the built-in views are called here. The API keeps its own names for them. */
+const TITLES: Record<string, string> = { Mine: 'My tickets', Teammates: 'Other tickets' };
 
 /** Which groups are open is remembered on this device only, and is fine to lose. */
 function remembered(): Record<string, boolean> {
@@ -51,7 +53,15 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
             onClick={() => onOpen(card.id)}
           >
             <span className="flex justify-between gap-2 text-xs text-muted-foreground">
-              <span className="truncate">{card.customerName ?? card.customerEmail}</span>
+              <span className="truncate">
+                {card.customerName ? (
+                  <>
+                    {card.customerName} <span className="font-light">({card.customerEmail})</span>
+                  </>
+                ) : (
+                  card.customerEmail
+                )}
+              </span>
               <span>{ago(card.activity)}</span>
             </span>
             <span className="flex items-center gap-1.5">
@@ -67,7 +77,7 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
               </span>
             </span>
             <span className="text-xs text-muted-foreground">
-              {card.assigneeName ?? 'unclaimed'}
+              {card.assigneeName ?? 'Unclaimed'}
             </span>
           </SidebarMenuButton>
         </SidebarMenuItem>
@@ -120,21 +130,22 @@ export function Drawer(props: Props) {
       ) : (
         views.data?.items.map((view) => {
           const key = view.id === null ? view.name : `saved-${view.id}`;
+          const title = view.id === null ? (TITLES[view.name] ?? view.name) : view.name;
           const shown = open[key] ?? (view.name === 'Unclaimed' || view.name === 'Mine');
           const path = view.id
             ? `/conversations?viewId=${view.id}`
             : `/conversations?view=${encodeURIComponent(view.name)}`;
           return (
             <Collapsible key={key} open={shown} onOpenChange={(value) => toggle(key, value)}>
-              <SidebarGroup className="py-0" role="region" aria-label={view.name}>
+              <SidebarGroup className="py-0" role="region" aria-label={title}>
                 <SidebarGroupLabel asChild>
-                  <CollapsibleTrigger className="group/trigger w-full gap-1 hover:bg-sidebar-accent">
-                    <ChevronRightIcon className="transition-transform group-data-[state=open]/trigger:rotate-90" />
-                    {view.name}
-                    <Badge variant="secondary" className="ml-auto">
+                  <CollapsibleTrigger className="group/trigger w-full gap-1.5 hover:bg-sidebar-accent">
+                    {title}
+                    <span className="tabular-nums">
                       {view.count}
                       {view.capped && '+'}
-                    </Badge>
+                    </span>
+                    <ChevronRightIcon className="ml-auto transition-transform group-data-[state=open]/trigger:rotate-90" />
                   </CollapsibleTrigger>
                 </SidebarGroupLabel>
                 <CollapsibleContent>

@@ -4,9 +4,17 @@ Built from [shadcn/ui](https://ui.shadcn.com) components (Radix, Tailwind). They
 `apps/web/src/components/ui`; add more with `bunx --bun shadcn@latest add <name>` from `apps/web`.
 Light or dark follows the system.
 
-Tickets are in a drawer on the left, in collapsible groups: Unclaimed, Mine, Teammates, Snoozed,
-Closed, then saved views. The thread and composer are in the middle, the customer on the right
-(hidden on narrow screens).
+Tickets are in a drawer on the left, in collapsible groups: Unclaimed, My tickets, Other tickets,
+Snoozed, Closed, then saved views. Its divider can be dragged, or focused and moved with the arrow keys;
+double-click it to reset. Whoever is signed in is at the bottom. The thread and composer are in the
+middle, the customer on the right (hidden on narrow screens).
+
+The message box formats bold, italic, underline, strikethrough, lists, quotes and links
+([Tiptap](https://tiptap.dev)). The usual Ctrl or ⌘ shortcuts work, and `- ` or `1. ` starts a list.
+
+Messages longer than five lines are cut short, with **Show more** to read the rest.
+
+People are shown by their initials. IMAP and SMTP carry no profile pictures.
 
 | Key               | Does                          |
 | ----------------- | ----------------------------- |
@@ -15,9 +23,9 @@ Closed, then saved views. The thread and composer are in the middle, the custome
 | Ctrl or ⌘ + Enter | Send                          |
 | `c`               | Claim                         |
 | `a` / `s`         | Assign / snooze               |
-| `e`               | Close or reopen               |
+| `e`               | Resolve or reopen               |
 | `/`               | Search                        |
 | `?`               | Show shortcuts                |
 
-The screen refreshes every 5 seconds. Formatted mail is shown in a sandboxed frame where scripts
-cannot run and remote content cannot load.
+The screen refreshes every 5 seconds. Formatted messages are shown in a sandboxed frame where
+scripts cannot run and remote content cannot load.

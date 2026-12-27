@@ -15,6 +15,9 @@ manages only their own views. Integration keys are never admins. Make the first 
 Keys and webhooks are managed with `bun run admin`, so only someone with access to the server
 can create them.
 
+Replies and notes take `text`, or `html` for formatting. HTML is reduced to the same safe tags as
+incoming mail, and the plain-text version sent beside it is made from it.
+
 Lists take `limit` (up to 200) and return `nextCursor`; pass it back as `cursor`. Over the limit
 (120 requests a minute for a key, 600 for a signed-in agent, 10 login tries per email) the answer
 is 429 with `Retry-After`.

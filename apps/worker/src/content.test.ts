@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { extractContent, safeFilename, sanitizeEmailHtml } from './content';
+import { sanitizeHtml as sanitizeEmailHtml } from '@tilde/shared/html';
+import { extractContent, safeFilename } from './content';
 
 describe('sanitizeEmailHtml', () => {
   it.each([

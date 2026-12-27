@@ -6,6 +6,15 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./config": "./src/config.ts"
+    "./config": "./src/config.ts",
+    "./html": "./src/html.ts"
+  },
+  "dependencies": {
+    "html-to-text": "^9",
+    "sanitize-html": "^2.19.0"
+  },
+  "devDependencies": {
+    "@types/html-to-text": "^9.0.4",
+    "@types/sanitize-html": "^2.16.2"
   }
 }

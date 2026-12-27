@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { ago, api, useChange } from './api';
+import { PersonAvatar } from './PersonAvatar';
 
 /** Reads a small form's fields and empties it. */
 function fields(event: FormEvent<HTMLFormElement>) {
@@ -45,9 +46,12 @@ export function CustomerPanel({ ticket }: { ticket: Conversation }) {
 
   return (
     <aside className="hidden w-64 shrink-0 flex-col gap-4 overflow-y-auto border-l p-4 text-sm wrap-anywhere lg:flex">
-      <div>
-        <h3 className="font-semibold">{customer.name ?? 'Customer'}</h3>
-        <p className="text-xs text-muted-foreground">{customer.primaryEmail}</p>
+      <div className="flex items-center gap-3">
+        <PersonAvatar name={customer.name ?? customer.primaryEmail} />
+        <div className="min-w-0">
+          <h3 className="font-semibold">{customer.name ?? 'Customer'}</h3>
+          <p className="text-xs text-muted-foreground">{customer.primaryEmail}</p>
+        </div>
       </div>
       <Section title="Details">
         {Object.entries(customer.customFields).map(([name, value]) => (
@@ -94,7 +98,7 @@ export function CustomerPanel({ ticket }: { ticket: Conversation }) {
           <a key={card.id} className="rounded-md p-1 hover:bg-accent" href={`#${card.id}`}>
             <span className="block">{card.subject}</span>
             <span className="text-xs text-muted-foreground">
-              {card.status} · {ago(card.activity)}
+              <span className="capitalize">{card.status}</span> · {ago(card.activity)}
             </span>
           </a>
         ))}

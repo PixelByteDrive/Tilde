@@ -1,5 +1,5 @@
 import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser';
-import sanitizeHtml from 'sanitize-html';
+import { sanitizeHtml as sanitizeEmailHtml } from '@tilde/shared/html';
 
 // Everything here works on text written by strangers.
 
@@ -18,38 +18,6 @@ export function clean(value: string, max: number) {
 /** A single line, without control or text direction characters. */
 export function cleanLine(value: string, max: number) {
   return clean(value.replace(/[\p{Cc}\p{Bidi_Control}]+/gu, ' ').trim(), max);
-}
-
-/**
- * Keeps formatting and links. No scripts, styles, forms or frames, and images lose their
- * source so that opening a ticket never calls out to the sender's server.
- */
-export function sanitizeEmailHtml(html: string) {
-  return sanitizeHtml(html, {
-    allowedTags: [
-      ...['p', 'br', 'div', 'span', 'a', 'b', 'strong', 'i', 'em', 'u', 's', 'sub', 'sup', 'small'],
-      ...['ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'hr', 'img'],
-      ...['h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
-      ...['table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th'],
-    ],
-    allowedAttributes: {
-      a: ['href', 'title', 'rel', 'target'],
-      img: ['alt', 'width', 'height'],
-      td: ['colspan', 'rowspan'],
-      th: ['colspan', 'rowspan'],
-    },
-    allowedSchemes: ['http', 'https', 'mailto'],
-    allowProtocolRelative: false,
-    transformTags: {
-      a: sanitizeHtml.simpleTransform('a', {
-        rel: 'noopener noreferrer nofollow',
-        target: '_blank',
-      }),
-    },
-    // Dropped along with their contents, not just their tags.
-    nonTextTags: ['script', 'style', 'textarea', 'option', 'title', 'noscript', 'svg', 'math'],
-    nestingLimit: 100,
-  });
 }
 
 export function safeFilename(name: string | undefined) {

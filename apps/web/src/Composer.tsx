@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useEditor, useEditorState } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
 import { useShortcuts } from '@/lib/keys';
 import { api, useChange } from './api';
+import { RichText } from './RichText';
 import { ShortcutMenu } from './ShortcutMenu';
 
 type Mode = 'reply' | 'note';
@@ -14,12 +16,47 @@ const drafts = new Map<string, string>();
 /** Unlike randomUUID, this also works on a plain http address. */
 const requestKey = () => crypto.getRandomValues(new Uint32Array(4)).join('-');
 
+const attributes = (mode: Mode) => ({
+  role: 'textbox',
+  'aria-multiline': 'true',
+  'aria-label': mode === 'reply' ? 'Reply' : 'Internal note',
+  class: 'rich max-h-64 min-h-24 overflow-y-auto px-3 py-2 text-sm outline-none',
+});
+
 export function Composer({ id, to }: { id: number; to: string }) {
   const [mode, setMode] = useState<Mode>('reply');
-  const [text, setText] = useState(drafts.get(`${id}:reply`) ?? '');
-  const box = useRef<HTMLTextAreaElement>(null);
   // The same key is sent again if a send is retried, so it cannot go out twice.
   const request = useRef(requestKey());
+  // The editor keeps the handlers it was made with, so these reach the current ones.
+  const current = useRef(mode);
+  const submit = useRef(() => {});
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({
+        heading: false,
+        code: false,
+        codeBlock: false,
+        horizontalRule: false,
+        link: { openOnClick: false },
+      }),
+    ],
+    content: drafts.get(`${id}:reply`) ?? '',
+    editorProps: {
+      attributes: attributes('reply'),
+      handleKeyDown: (_view, event) => {
+        if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return false;
+        submit.current();
+        return true;
+      },
+    },
+    onUpdate: ({ editor }) => {
+      drafts.set(`${id}:${current.current}`, editor.getHTML());
+      request.current = requestKey();
+    },
+  });
+  const empty = useEditorState({ editor, selector: ({ editor }) => !editor.getText().trim() });
+
   const macros = useQuery({
     queryKey: ['macros'],
     queryFn: () => api<{ items: { id: number; name: string }[] }>('/macros'),
@@ -28,34 +65,33 @@ export function Composer({ id, to }: { id: number; to: string }) {
 
   const send = useChange(async () => {
     const path = `/conversations/${id}/${mode === 'reply' ? 'replies' : 'notes'}`;
-    await api(path, mode === 'reply' ? { text, requestId: request.current } : { text });
+    const html = editor.getHTML();
+    await api(path, mode === 'reply' ? { html, requestId: request.current } : { html });
     request.current = requestKey();
     drafts.delete(`${id}:${mode}`);
-    setText('');
+    if (current.current === mode) editor.commands.clearContent();
   });
   const macro = useChange((macroId: number) => api(`/conversations/${id}/macros/${macroId}`, {}));
 
-  function write(value: string) {
-    setText(value);
-    drafts.set(`${id}:${mode}`, value);
-    request.current = requestKey();
-  }
-
   function change(next: Mode) {
     setMode(next);
-    setText(drafts.get(`${id}:${next}`) ?? '');
+    current.current = next;
+    editor.setOptions({
+      editorProps: { ...editor.options.editorProps, attributes: attributes(next) },
+    });
+    editor.commands.setContent(drafts.get(`${id}:${next}`) ?? '', { emitUpdate: false });
   }
 
   function focus(next: Mode) {
-    change(next);
-    box.current?.focus();
+    if (next !== current.current) change(next);
+    editor.view.focus();
   }
   useShortcuts({ r: () => focus('reply'), n: () => focus('note') });
 
-  const ready = text.trim() !== '' && !send.isPending;
-  function keys(event: KeyboardEvent) {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && ready) send.mutate();
-  }
+  const ready = !empty && !send.isPending;
+  submit.current = () => {
+    if (ready) send.mutate();
+  };
 
   return (
     <div className={`grid gap-2 border-t p-4 ${mode === 'note' ? 'bg-amber-500/10' : ''}`}>
@@ -89,14 +125,7 @@ export function Composer({ id, to }: { id: number; to: string }) {
           {mode === 'reply' ? `To ${to}` : 'Only your team sees this'}
         </span>
       </div>
-      <Textarea
-        ref={box}
-        aria-label={mode === 'reply' ? 'Reply' : 'Internal note'}
-        className="min-h-28 bg-background"
-        value={text}
-        onChange={(event) => write(event.target.value)}
-        onKeyDown={keys}
-      />
+      <RichText editor={editor} />
       <div className="flex items-center gap-3">
         <Button size="sm" disabled={!ready} onClick={() => send.mutate()}>
           {mode === 'reply' ? 'Send reply' : 'Add note'}
