@@ -268,6 +268,8 @@ export const events = pgTable(
     payload: json().notNull(),
     createdAt: createdAt(),
     deliveredAt: time(),
+    /** Rules track their progress apart from webhook delivery. */
+    rulesProcessedAt: time(),
     attempts: integer().notNull().default(0),
     nextAttemptAt: createdAt(),
     /** Set when delivery is given up on (dead letter). */
@@ -277,6 +279,9 @@ export const events = pgTable(
     index('events_pending')
       .on(t.nextAttemptAt)
       .where(sql`${t.deliveredAt} is null and ${t.failedAt} is null`),
+    index('events_rules_pending')
+      .on(t.id)
+      .where(sql`${t.rulesProcessedAt} is null`),
   ],
 );
 

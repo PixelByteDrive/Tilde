@@ -17,8 +17,11 @@ import {
 
 export interface Reply {
   conversationId: number;
-  agentId: number;
+  /** Null when a rule writes it. */
+  agentId: number | null;
   text: string;
+  /** Marks mail no person wrote, so other systems do not answer it. */
+  automatic?: boolean;
   /** Defaults to the conversation's customer. */
   to?: string[];
   cc?: string[];
@@ -99,6 +102,7 @@ export function queueReply(db: Executor, { storage, secretKey }: Outbox, reply: 
       cc,
       subject: /^re:/i.test(subject) ? subject : `Re: ${subject}`,
       text: reply.text,
+      autoSubmitted: reply.automatic,
     };
     // A rollback leaves an unused file behind, which is harmless.
     const rawMimeRef = await storage.put('outbox', Buffer.from(JSON.stringify(outbound)));
@@ -125,7 +129,7 @@ export function queueReply(db: Executor, { storage, secretKey }: Outbox, reply: 
 /** An internal note. It has no send status or Message-ID, so it can never be emailed. */
 export function addNote(
   db: Executor,
-  note: { conversationId: number; agentId: number; text: string },
+  note: { conversationId: number; agentId: number | null; text: string },
 ) {
   return db.transaction(async (tx) => {
     const message = await addMessage(tx, note.conversationId, {

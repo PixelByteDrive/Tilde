@@ -102,7 +102,7 @@ export async function getConversation(db: Db, id: number) {
  * Moves everything from the source into the target. The source stays behind,
  * closed and pointing at the target, so old links and reply tokens still resolve.
  */
-export async function mergeConversations(db: Db, sourceId: number, targetId: number) {
+export async function mergeConversations(db: Executor, sourceId: number, targetId: number) {
   if (sourceId === targetId) throw new Error('Cannot merge a conversation into itself');
   return db.transaction(async (tx) => {
     // Lock in id order so that two opposite merges cannot deadlock.

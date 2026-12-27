@@ -7,6 +7,7 @@
   "exports": "./src/index.ts",
   "dependencies": {
     "@tilde/core": "workspace:*",
+    "@tilde/rules": "workspace:*",
     "@tilde/shared": "workspace:*",
     "@tilde/storage": "workspace:*",
     "@tilde/threading": "workspace:*",
