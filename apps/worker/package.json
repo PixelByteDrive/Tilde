@@ -1,0 +1,15 @@
+{
+  "name": "@tilde/worker",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts"
+  },
+  "dependencies": {
+    "@tilde/shared": "workspace:*",
+    "bullmq": "^6.9.2",
+    "ioredis": "^6.2.0"
+  }
+}
