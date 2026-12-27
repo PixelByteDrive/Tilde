@@ -6,6 +6,7 @@
     "apps/worker/src",
     "apps/web/vite.config.ts",
     "packages/*/src",
+    "packages/db/drizzle.config.ts",
     "tests",
     "vitest.config.ts"
   ]

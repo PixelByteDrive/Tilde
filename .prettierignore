@@ -3,3 +3,4 @@ LICENSE
 pnpm-lock.yaml
 fixtures
 **/dist
+packages/db/drizzle

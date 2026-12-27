@@ -8,5 +8,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     apiHost: env.API_HOST ?? '127.0.0.1',
     apiPort,
     redisUrl: env.REDIS_URL ?? 'redis://127.0.0.1:6380',
+    databaseUrl: env.DATABASE_URL ?? 'postgres://tilde:tilde@127.0.0.1:5433/tilde',
   };
 }

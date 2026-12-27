@@ -1,0 +1,161 @@
+import { asc, eq, inArray, sql } from 'drizzle-orm';
+import type { Db } from './client';
+import {
+  conversations,
+  conversationTags,
+  messageIds,
+  messages,
+  participants,
+  tags,
+} from './schema';
+
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+type NewMessage = Omit<typeof messages.$inferInsert, 'conversationId'> & { rfcMessageId?: string };
+type NewParticipant = Omit<typeof participants.$inferInsert, 'conversationId'>;
+type NewConversation = typeof conversations.$inferInsert & { participants?: NewParticipant[] };
+
+export function createConversation(
+  db: Db,
+  { participants: people = [], ...values }: NewConversation,
+) {
+  return db.transaction(async (tx) => {
+    const [conversation] = await tx.insert(conversations).values(values).returning();
+    if (people.length > 0) {
+      await tx
+        .insert(participants)
+        .values(
+          people.map((p) => ({
+            ...p,
+            address: p.address.toLowerCase(),
+            conversationId: conversation!.id,
+          })),
+        )
+        .onConflictDoNothing();
+    }
+    return conversation!;
+  });
+}
+
+/** Locks a conversation, following a merge to the conversation that replaced it. */
+async function lockLive(tx: Tx, id: number): Promise<number> {
+  const [row] = await tx
+    .select({ mergedIntoId: conversations.mergedIntoId })
+    .from(conversations)
+    .where(eq(conversations.id, id))
+    .for('update');
+  if (!row) throw new Error(`Conversation ${id} not found`);
+  return row.mergedIntoId === null ? id : lockLive(tx, row.mergedIntoId);
+}
+
+/** A duplicate rfcMessageId throws and stores nothing. */
+export function addMessage(
+  db: Db,
+  conversationId: number,
+  { rfcMessageId, ...values }: NewMessage,
+) {
+  return db.transaction(async (tx) => {
+    const liveId = await lockLive(tx, conversationId);
+    const [message] = await tx
+      .insert(messages)
+      .values({ ...values, conversationId: liveId })
+      .returning();
+    if (rfcMessageId) {
+      await tx
+        .insert(messageIds)
+        .values({ rfcMessageId, messageId: message!.id, conversationId: liveId });
+    }
+    await tx
+      .update(conversations)
+      .set({ lastMessageAt: message!.createdAt, updatedAt: sql`now()` })
+      .where(eq(conversations.id, liveId));
+    return message!;
+  });
+}
+
+export async function getConversation(db: Db, id: number) {
+  const [conversation] = await db.select().from(conversations).where(eq(conversations.id, id));
+  if (!conversation) return null;
+  const [thread, people, tagged] = await Promise.all([
+    db
+      .select()
+      .from(messages)
+      .where(eq(messages.conversationId, id))
+      .orderBy(asc(messages.createdAt), asc(messages.id)),
+    db.select().from(participants).where(eq(participants.conversationId, id)),
+    db
+      .select({ name: tags.name })
+      .from(conversationTags)
+      .innerJoin(tags, eq(tags.id, conversationTags.tagId))
+      .where(eq(conversationTags.conversationId, id))
+      .orderBy(asc(tags.name)),
+  ]);
+  return {
+    ...conversation,
+    messages: thread,
+    participants: people,
+    tags: tagged.map((t) => t.name),
+  };
+}
+
+/**
+ * Moves everything from the source into the target. The source stays behind,
+ * closed and pointing at the target, so old links and reply tokens still resolve.
+ */
+export async function mergeConversations(db: Db, sourceId: number, targetId: number) {
+  if (sourceId === targetId) throw new Error('Cannot merge a conversation into itself');
+  return db.transaction(async (tx) => {
+    // Lock in id order so that two opposite merges cannot deadlock.
+    const rows = await tx
+      .select()
+      .from(conversations)
+      .where(inArray(conversations.id, [sourceId, targetId]))
+      .orderBy(asc(conversations.id))
+      .for('update');
+    if (rows.length !== 2) throw new Error('Conversation not found');
+    if (rows.some((row) => row.mergedIntoId !== null)) {
+      throw new Error('Conversation has already been merged');
+    }
+
+    // message_ids follows through its cascading foreign key.
+    await tx
+      .update(messages)
+      .set({ conversationId: targetId })
+      .where(eq(messages.conversationId, sourceId));
+    await tx.execute(sql`
+      insert into ${participants} (conversation_id, address, role)
+      select ${targetId}, address, role from ${participants}
+      where conversation_id = ${sourceId}
+      on conflict do nothing`);
+    await tx.execute(sql`
+      insert into ${conversationTags} (conversation_id, tag_id)
+      select ${targetId}, tag_id from ${conversationTags}
+      where conversation_id = ${sourceId}
+      on conflict do nothing`);
+    await tx.delete(participants).where(eq(participants.conversationId, sourceId));
+    await tx.delete(conversationTags).where(eq(conversationTags.conversationId, sourceId));
+
+    // Earlier merges into the source now point straight at the target.
+    await tx
+      .update(conversations)
+      .set({ mergedIntoId: targetId })
+      .where(eq(conversations.mergedIntoId, sourceId));
+    await tx
+      .update(conversations)
+      .set({
+        mergedIntoId: targetId,
+        status: 'closed',
+        snoozedUntil: null,
+        lastMessageAt: null,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(conversations.id, sourceId));
+    await tx
+      .update(conversations)
+      .set({
+        lastMessageAt: sql`(select max(created_at) from ${messages}
+          where conversation_id = ${targetId})`,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(conversations.id, targetId));
+  });
+}

@@ -4,5 +4,17 @@
   "private": true,
   "license": "GPL-3.0-or-later",
   "type": "module",
-  "exports": "./src/index.ts"
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@tilde/shared": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "postgres": "^4.3.0"
+  },
+  "devDependencies": {
+    "drizzle-kit": "0.31.11"
+  },
+  "scripts": {
+    "generate": "drizzle-kit generate",
+    "migrate": "tsx src/migrate-cli.ts"
+  }
 }

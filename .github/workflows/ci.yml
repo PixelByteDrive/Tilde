@@ -22,6 +22,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm typecheck
+      - name: Check migrations match the schema
+        run: pnpm db:generate && test -z "$(git status --porcelain packages/db/drizzle)"
       - run: pnpm test
       - run: pnpm --filter @tilde/web build
       - run: pnpm services

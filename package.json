@@ -9,13 +9,15 @@
   },
   "scripts": {
     "services": "docker compose up -d --wait",
-    "dev": "pnpm services && pnpm --parallel --filter \"./apps/*\" dev",
+    "dev": "pnpm services && pnpm db:migrate && pnpm --parallel --filter \"./apps/*\" dev",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
     "test": "vitest run --project unit",
-    "test:integration": "vitest run --project integration"
+    "test:integration": "vitest run --project integration",
+    "db:generate": "pnpm --filter @tilde/db generate",
+    "db:migrate": "pnpm --filter @tilde/db migrate"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

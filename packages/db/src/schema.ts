@@ -1,0 +1,290 @@
+import { sql } from 'drizzle-orm';
+import {
+  type AnyPgColumn,
+  bigint,
+  boolean,
+  check,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+} from 'drizzle-orm/pg-core';
+
+const id = () => bigint({ mode: 'number' }).primaryKey().generatedAlwaysAsIdentity();
+const ref = () => bigint({ mode: 'number' });
+const time = () => timestamp({ withTimezone: true });
+const createdAt = () => time().notNull().defaultNow();
+const json = () => jsonb().$type<Record<string, unknown>>();
+const jsonList = () => jsonb().$type<unknown[]>();
+/** Addresses are stored lowercased so that equality and unique indexes work. */
+const lowercase = (name: string, column: AnyPgColumn) =>
+  check(name, sql`${column} = lower(${column})`);
+
+export const dkimStatus = pgEnum('dkim_status', ['unverified', 'passing', 'failing']);
+export const conversationStatus = pgEnum('conversation_status', [
+  'open',
+  'snoozed',
+  'closed',
+  'spam',
+  'trash',
+]);
+export const messageDirection = pgEnum('message_direction', ['inbound', 'outbound', 'note']);
+export const sentStatus = pgEnum('sent_status', ['queued', 'sending', 'sent', 'failed']);
+export const participantRole = pgEnum('participant_role', ['from', 'to', 'cc']);
+
+export const agents = pgTable(
+  'agents',
+  {
+    id: id(),
+    email: text().notNull().unique(),
+    name: text().notNull(),
+    passwordHash: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [lowercase('agents_email_lowercase', t.email)],
+);
+
+export const teams = pgTable('teams', {
+  id: id(),
+  name: text().notNull().unique(),
+});
+
+export const teamMembers = pgTable(
+  'team_members',
+  {
+    teamId: ref()
+      .notNull()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    agentId: ref()
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.teamId, t.agentId] })],
+);
+
+export const mailboxes = pgTable(
+  'mailboxes',
+  {
+    id: id(),
+    address: text().notNull().unique(),
+    transportType: text().notNull(),
+    /** Points at encrypted credentials. Never holds the secret itself. */
+    credentialsRef: text(),
+    syncCursor: text(),
+    fromName: text(),
+    dkimStatus: dkimStatus().notNull().default('unverified'),
+    createdAt: createdAt(),
+  },
+  (t) => [lowercase('mailboxes_address_lowercase', t.address)],
+);
+
+export const customers = pgTable(
+  'customers',
+  {
+    id: id(),
+    primaryEmail: text().notNull().unique(),
+    name: text(),
+    customFields: json().notNull().default({}),
+    mergedIntoId: ref().references((): AnyPgColumn => customers.id),
+    createdAt: createdAt(),
+  },
+  (t) => [lowercase('customers_email_lowercase', t.primaryEmail)],
+);
+
+export const customerIdentities = pgTable(
+  'customer_identities',
+  {
+    id: id(),
+    customerId: ref()
+      .notNull()
+      .references(() => customers.id, { onDelete: 'cascade' }),
+    email: text().notNull().unique(),
+  },
+  (t) => [lowercase('customer_identities_email_lowercase', t.email), index().on(t.customerId)],
+);
+
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: id(),
+    subject: text().notNull(),
+    status: conversationStatus().notNull().default('open'),
+    snoozedUntil: time(),
+    assigneeId: ref().references(() => agents.id, { onDelete: 'set null' }),
+    teamId: ref().references(() => teams.id, { onDelete: 'set null' }),
+    mailboxId: ref()
+      .notNull()
+      .references(() => mailboxes.id),
+    customerId: ref()
+      .notNull()
+      .references(() => customers.id),
+    channel: text().notNull().default('email'),
+    language: text(),
+    /** Set when threading matched several conversations. */
+    needsReview: boolean().notNull().default(false),
+    mergedIntoId: ref().references((): AnyPgColumn => conversations.id),
+    lastMessageAt: time(),
+    createdAt: createdAt(),
+    updatedAt: createdAt(),
+  },
+  (t) => [
+    check('conversations_snooze', sql`(${t.status} = 'snoozed') = (${t.snoozedUntil} is not null)`),
+    index().on(t.status, t.assigneeId),
+    index().on(t.mailboxId, t.status),
+    index().on(t.customerId),
+  ],
+);
+
+export const messages = pgTable(
+  'messages',
+  {
+    id: id(),
+    conversationId: ref()
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    direction: messageDirection().notNull(),
+    authorCustomerId: ref().references(() => customers.id),
+    authorAgentId: ref().references(() => agents.id),
+    bodyText: text().notNull().default(''),
+    bodyHtmlSanitized: text(),
+    rawMimeRef: text(),
+    sentStatus: sentStatus(),
+    providerMessageId: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Inbound mail is written by a customer. Replies and notes by an agent, or by
+    // nobody when a rule writes them.
+    check(
+      'messages_author',
+      sql`case when ${t.direction} = 'inbound'
+        then ${t.authorCustomerId} is not null and ${t.authorAgentId} is null
+        else ${t.authorCustomerId} is null end`,
+    ),
+    check(
+      'messages_sent_status',
+      sql`(${t.direction} = 'outbound') = (${t.sentStatus} is not null)`,
+    ),
+    // Target of the message_ids foreign key.
+    unique().on(t.id, t.conversationId),
+    index().on(t.conversationId, t.createdAt),
+  ],
+);
+
+export const messageIds = pgTable(
+  'message_ids',
+  {
+    rfcMessageId: text().primaryKey(),
+    messageId: ref().notNull(),
+    conversationId: ref().notNull(),
+  },
+  (t) => [
+    // Moving a message to another conversation moves its Message-ID with it.
+    foreignKey({
+      columns: [t.messageId, t.conversationId],
+      foreignColumns: [messages.id, messages.conversationId],
+    })
+      .onUpdate('cascade')
+      .onDelete('cascade'),
+    index().on(t.messageId),
+    index().on(t.conversationId),
+  ],
+);
+
+export const participants = pgTable(
+  'participants',
+  {
+    conversationId: ref()
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    address: text().notNull(),
+    role: participantRole().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.conversationId, t.address, t.role] }),
+    lowercase('participants_address_lowercase', t.address),
+  ],
+);
+
+export const attachments = pgTable(
+  'attachments',
+  {
+    id: id(),
+    messageId: ref()
+      .notNull()
+      .references(() => messages.id, { onDelete: 'cascade' }),
+    filename: text().notNull(),
+    contentType: text().notNull(),
+    size: bigint({ mode: 'number' }).notNull(),
+    storageKey: text().notNull(),
+  },
+  (t) => [index().on(t.messageId)],
+);
+
+export const tags = pgTable('tags', {
+  id: id(),
+  name: text().notNull().unique(),
+});
+
+export const conversationTags = pgTable(
+  'conversation_tags',
+  {
+    conversationId: ref()
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    tagId: ref()
+      .notNull()
+      .references(() => tags.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.conversationId, t.tagId] }), index().on(t.tagId)],
+);
+
+export const events = pgTable(
+  'events',
+  {
+    id: id(),
+    type: text().notNull(),
+    payload: json().notNull(),
+    createdAt: createdAt(),
+    deliveredAt: time(),
+    attempts: integer().notNull().default(0),
+    nextAttemptAt: createdAt(),
+    /** Set when delivery is given up on (dead letter). */
+    failedAt: time(),
+  },
+  (t) => [
+    index('events_pending')
+      .on(t.nextAttemptAt)
+      .where(sql`${t.deliveredAt} is null and ${t.failedAt} is null`),
+  ],
+);
+
+export const macros = pgTable('macros', {
+  id: id(),
+  name: text().notNull().unique(),
+  actions: jsonList().notNull(),
+});
+
+export const rules = pgTable('rules', {
+  id: id(),
+  name: text().notNull(),
+  trigger: text().notNull(),
+  conditions: jsonList().notNull(),
+  actions: jsonList().notNull(),
+  position: integer().notNull(),
+  enabled: boolean().notNull().default(true),
+});
+
+export const views = pgTable('views', {
+  id: id(),
+  name: text().notNull(),
+  filters: json().notNull(),
+  /** Null means shared with the whole team. */
+  ownerId: ref().references(() => agents.id, { onDelete: 'cascade' }),
+});
