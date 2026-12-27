@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A one-line install with a setup wizard, which also upgrades.
+
 ## 0.1.0 - 2026-12-27
 
 First release.

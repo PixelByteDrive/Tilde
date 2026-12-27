@@ -12,65 +12,45 @@ You need:
 
 ## Install
 
-There is nothing to build. Tilde is one image, `ghcr.io/pixelbytedrive/tilde`; each release has a
-`tilde-deploy.tar.gz` holding the Compose file, the settings template and the backup scripts.
-
 ```sh
-mkdir tilde && cd tilde
-curl -fsSL https://github.com/PixelByteDrive/Tilde/releases/latest/download/tilde-deploy.tar.gz | tar -xz
-cp deploy/.env.example deploy/.env
-chmod 600 deploy/.env
+curl -fsSL https://github.com/PixelByteDrive/Tilde/releases/latest/download/install.sh | sh
 ```
 
-Fill in `deploy/.env`: your domain, and two secrets made with the `openssl` commands shown there.
-Copy the file somewhere safe off the server. Without `TILDE_SECRET_KEY` a restored backup cannot
-read its mailbox passwords.
+It asks for your domain, makes the secrets, starts Tilde, creates your admin account and connects
+the support mailbox. Everything goes in a `tilde` folder where you ran it. Passwords are typed
+into Tilde's own prompts and do not end up in shell history. To read the script before running
+it, download it first and run `sh install.sh`.
 
-```sh
-docker compose -f deploy/docker-compose.yml up -d
-```
+Copy `tilde/deploy/.env` somewhere safe off the server. Without `TILDE_SECRET_KEY` a restored
+backup cannot read its mailbox passwords.
 
-Database migrations run first; the API and worker wait for them.
-
-## First account and mailbox
-
-```sh
-docker compose -f deploy/docker-compose.yml exec api \
-  bun apps/worker/src/admin.ts create-agent you@example.org "Your Name" --admin
-
-docker compose -f deploy/docker-compose.yml exec worker \
-  bun apps/worker/src/admin.ts add-mailbox support@example.org fresh \
-  --imap imap.example.org:993 --smtp smtp.example.org:465
-```
-
-Both ask for a password. Use `import` instead of `fresh` to bring in the mailbox's history, which
-arrives closed and read. Use `--security starttls` if your provider uses STARTTLS (usually SMTP
-port 587); it applies to both servers. The same `admin.ts` has the other
-[commands](api.md): roles, API keys and webhooks.
-
-Then open `https://your.domain` and sign in. Before real customers write in, read
-[deliverability](deliverability.md).
+Before real customers write in, read [deliverability](deliverability.md).
 
 ## Upgrade
 
-Read the [changelog](https://github.com/PixelByteDrive/Tilde/blob/main/CHANGELOG.md) and take a
-backup. Then, in the same folder, fetch the new release's files (your `deploy/.env` is kept):
+Read the [changelog](https://github.com/PixelByteDrive/Tilde/blob/main/CHANGELOG.md), then run the
+same command from the same place. It offers the newer release and backs up into `tilde/backups`
+before changing anything. It is also how to finish a setup you skipped part of.
+
+Migrations only go forward, so going back to an older release means setting `TILDE_VERSION` in
+`deploy/.env` back and restoring the backup.
+
+## More accounts and mailboxes
+
+In the `tilde` folder:
 
 ```sh
-curl -fsSL https://github.com/PixelByteDrive/Tilde/releases/latest/download/tilde-deploy.tar.gz | tar -xz
+docker compose -f deploy/docker-compose.yml exec api \
+  bun apps/worker/src/admin.ts create-agent them@example.org "Their Name"
+
+docker compose -f deploy/docker-compose.yml exec worker \
+  bun apps/worker/src/admin.ts add-mailbox sales@example.org fresh \
+  --imap imap.example.org:993 --smtp smtp.example.org:465
 ```
 
-Set `TILDE_VERSION` in `deploy/.env` to the new release, then:
-
-```sh
-# Optional: see what the database would change, without changing it.
-docker compose -f deploy/docker-compose.yml run --rm migrate \
-  bun packages/db/src/migrate-cli.ts --dry-run
-docker compose -f deploy/docker-compose.yml up -d
-```
-
-Migrations only go forward, so going back to an older release means setting `TILDE_VERSION` back
-and restoring the backup you took.
+Add `--admin` for an admin, and `--security starttls` if your provider uses STARTTLS (usually SMTP
+port 587); it applies to both servers. The same `admin.ts` has the other [commands](api.md): roles,
+API keys and webhooks.
 
 ## Backups
 

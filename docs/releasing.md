@@ -16,9 +16,5 @@ it; the changelog says what.
 The release workflow checks the tag against `package.json`, `deploy/.env.example` and the
 changelog, and releases nothing if any does not match. It then publishes the image
 `ghcr.io/pixelbytedrive/tilde` (amd64 and arm64, tagged with the version and `latest`) and creates
-the GitHub release with that version's changelog section and `tilde-deploy.tar.gz`.
-
-## First release only
-
-GitHub creates a new package as private. After the first run, open the package's settings on
-GitHub and make it public, or nobody else can pull the image.
+the GitHub release with that version's changelog section, `tilde-deploy.tar.gz` and `install.sh`. Push only the tag: a release made
+by hand on GitHub makes the workflow fail.

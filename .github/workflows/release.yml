@@ -37,6 +37,6 @@ jobs:
             --tag "$image:${GITHUB_REF_NAME#v}" --tag "$image:latest" --push .
       # The install needs these files and nothing else from the repository.
       - run: tar -czf tilde-deploy.tar.gz deploy/docker-compose.yml deploy/.env.example deploy/backup.sh deploy/restore.sh
-      - run: gh release create "$GITHUB_REF_NAME" tilde-deploy.tar.gz --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+      - run: gh release create "$GITHUB_REF_NAME" tilde-deploy.tar.gz deploy/install.sh --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
