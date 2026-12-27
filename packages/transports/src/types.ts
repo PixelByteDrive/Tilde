@@ -27,6 +27,15 @@ export interface SendResult {
   rejected: string[];
 }
 
+export type Folder = 'inbox' | 'sent';
+
+export interface FetchOptions {
+  /** Defaults to the inbox. A mailbox without a Sent folder returns nothing for `sent`. */
+  folder?: Folder;
+  /** Return nothing that came after this cursor, taken from `latestCursor`. */
+  upTo?: string;
+}
+
 export interface TransportCapabilities {
   push: boolean;
   labels: boolean;
@@ -40,7 +49,12 @@ export interface MailTransport {
    * same cursor returns the same mail again. Results are batched: call with `nextCursor` until
    * `messages` is empty.
    */
-  fetchSince(cursor: string | null): Promise<{ messages: InboundMessage[]; nextCursor: string }>;
+  fetchSince(
+    cursor: string | null,
+    options?: FetchOptions,
+  ): Promise<{ messages: InboundMessage[]; nextCursor: string }>;
+  /** A cursor after all mail now in the folder, so that only later mail is fetched. */
+  latestCursor(folder?: Folder): Promise<string>;
   send(message: OutboundMessage): Promise<SendResult>;
   /**
    * Calls `onChange` when there may be new mail. It can fire when there is none, so follow it

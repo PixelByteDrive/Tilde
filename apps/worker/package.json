@@ -15,6 +15,13 @@
     "@tilde/threading": "workspace:*",
     "@tilde/transports": "workspace:*",
     "bullmq": "^6.9.2",
-    "ioredis": "^6.2.0"
+    "ioredis": "^6.2.0",
+    "mailparser": "^3.15.13",
+    "sanitize-html": "^2.19.0"
+  },
+  "devDependencies": {
+    "@types/sanitize-html": "^2.16.2",
+    "drizzle-orm": "0.45.4",
+    "imapflow": "^2.15.2"
   }
 }
