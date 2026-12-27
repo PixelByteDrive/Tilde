@@ -1,6 +1,7 @@
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from './client';
 import {
+  conversationReads,
   conversations,
   conversationTags,
   messageIds,
@@ -116,6 +117,21 @@ export async function mergeConversations(db: Db, sourceId: number, targetId: num
       throw new Error('Conversation has already been merged');
     }
 
+    // Before the messages move: anyone with unread mail in the source must still see it
+    // as unread in the target. least() ignores the null from a fully read source.
+    await tx.execute(sql`
+      update ${conversationReads} as target set last_read_message_id = least(
+        target.last_read_message_id,
+        (select min(m.id) - 1 from ${messages} as m
+          where m.conversation_id = ${sourceId}
+            and m.author_agent_id is distinct from target.agent_id
+            and m.id > coalesce(
+              (select source.last_read_message_id from ${conversationReads} as source
+                where source.conversation_id = ${sourceId}
+                  and source.agent_id = target.agent_id), 0)))
+      where target.conversation_id = ${targetId}`);
+    await tx.delete(conversationReads).where(eq(conversationReads.conversationId, sourceId));
+
     // message_ids follows through its cascading foreign key.
     await tx
       .update(messages)
@@ -158,4 +174,52 @@ export async function mergeConversations(db: Db, sourceId: number, targetId: num
       })
       .where(eq(conversations.id, targetId));
   });
+}
+
+/**
+ * Records that an agent has seen a conversation up to the given message. Anything that
+ * arrives afterwards stays unread, and an older tab cannot move the marker backwards.
+ */
+export function markRead(db: Db, agentId: number, conversationId: number, messageId: number) {
+  return db.transaction(async (tx) => {
+    const liveId = await lockLive(tx, conversationId);
+    const [message] = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(and(eq(messages.id, messageId), eq(messages.conversationId, liveId)));
+    if (!message) throw new Error(`Message ${messageId} is not in conversation ${liveId}`);
+    await tx
+      .insert(conversationReads)
+      .values({ agentId, conversationId: liveId, lastReadMessageId: messageId })
+      .onConflictDoUpdate({
+        target: [conversationReads.agentId, conversationReads.conversationId],
+        set: {
+          lastReadMessageId: sql`greatest(${conversationReads.lastReadMessageId}, ${messageId})`,
+        },
+      });
+  });
+}
+
+/** Of the given conversations, those with a message this agent has neither written nor read. */
+export async function unreadConversationIds(db: Db, agentId: number, ids: number[]) {
+  if (ids.length === 0) return [];
+  const rows = await db
+    .selectDistinct({ id: messages.conversationId })
+    .from(messages)
+    .leftJoin(
+      conversationReads,
+      and(
+        eq(conversationReads.conversationId, messages.conversationId),
+        eq(conversationReads.agentId, agentId),
+      ),
+    )
+    .where(
+      and(
+        inArray(messages.conversationId, ids),
+        sql`${messages.authorAgentId} is distinct from ${agentId}`,
+        sql`${messages.id} > coalesce(${conversationReads.lastReadMessageId}, 0)`,
+      ),
+    )
+    .orderBy(asc(messages.conversationId));
+  return rows.map((row) => row.id);
 }

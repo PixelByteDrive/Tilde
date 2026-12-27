@@ -80,6 +80,7 @@ Migrations for:
 - `attachments`: message_id, filename, content type, size, storage key
 - `tags`, `conversation_tags`
 - `agents`, `teams`, `team_members`
+- `conversation_reads`: how far each agent has read, for per-person unread markers
 - `events`: transactional outbox for webhooks and rules (type, payload, delivered_at, attempts)
 - `macros`, `rules`, `views`
 
@@ -169,6 +170,8 @@ produces identical results.
 ## Phase 6: views and search
 
 - Views are saved filters over status, assignee, team, channel, tags, mailbox, and language.
+- An Unclaimed view lists open conversations with no assignee. A conversation leaves it as soon as
+  it is assigned to a person; assigning only a team does not claim it.
 - Indexes on `(status, assignee_id)`, `(mailbox_id, status)`, and tag joins.
 - Full-text search on subject and message bodies (Postgres `tsvector`).
 
@@ -188,6 +191,7 @@ from the receiver's point of view (using an event ID).
 
 ## Phase 8: web UI
 
+- Unread markers per agent in the conversation list.
 - Inbox with views on the left, conversation list in the middle, thread and composer on the right.
 - Composer with macros, internal note toggle, and a visible send state per message.
 - Customer sidebar with history and custom fields.

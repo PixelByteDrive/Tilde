@@ -17,3 +17,8 @@ Apply migrations with `pnpm db:migrate` (`pnpm dev` does this for you).
 
 Messages, Message-IDs, participants and tags move to the target. The source stays, closed, with
 `merged_into_id` set. Messages added to it later go to the target.
+
+## Unread markers
+
+`conversation_reads` holds the last message each agent has seen. A conversation is unread for an
+agent when it has a later message they did not write. After a merge, unread mail stays unread.

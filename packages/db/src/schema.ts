@@ -197,6 +197,21 @@ export const messageIds = pgTable(
   ],
 );
 
+/** How far each agent has read. No row means they have not opened the conversation. */
+export const conversationReads = pgTable(
+  'conversation_reads',
+  {
+    agentId: ref()
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    conversationId: ref()
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    lastReadMessageId: ref().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.agentId, t.conversationId] }), index().on(t.conversationId)],
+);
+
 export const participants = pgTable(
   'participants',
   {

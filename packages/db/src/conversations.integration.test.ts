@@ -7,7 +7,9 @@ import {
   addMessage,
   createConversation,
   getConversation,
+  markRead,
   mergeConversations,
+  unreadConversationIds,
 } from './conversations';
 import * as s from './schema';
 
@@ -137,5 +139,76 @@ describe('conversations', () => {
   it('refuses to merge a conversation into itself', async () => {
     const { id } = await conversation('Self');
     await expect(mergeConversations(db, id, id)).rejects.toThrow('into itself');
+  });
+});
+
+describe('unread markers', () => {
+  const agent = async () => {
+    const [row] = await db
+      .insert(s.agents)
+      .values({ email: `${randomUUID()}@example.com`, name: 'Agent' })
+      .returning();
+    return row!.id;
+  };
+
+  it('are kept per agent', async () => {
+    const [ann, bob] = [await agent(), await agent()];
+    const { id } = await conversation('Unread');
+    const first = await inbound(id, '<unread-1@example.org>');
+
+    await markRead(db, ann, id, first.id);
+    await expect(unreadConversationIds(db, ann, [id])).resolves.toEqual([]);
+    await expect(unreadConversationIds(db, bob, [id])).resolves.toEqual([id]);
+
+    const second = await inbound(id, '<unread-2@example.org>');
+    await expect(unreadConversationIds(db, ann, [id])).resolves.toEqual([id]);
+
+    await markRead(db, ann, id, second.id);
+    await markRead(db, ann, id, first.id);
+    await expect(unreadConversationIds(db, ann, [id])).resolves.toEqual([]);
+  });
+
+  it('ignore what the agent wrote themselves', async () => {
+    const [ann, bob] = [await agent(), await agent()];
+    const { id } = await conversation('Own note');
+    await addMessage(db, id, { direction: 'note', authorAgentId: ann });
+
+    await expect(unreadConversationIds(db, ann, [id])).resolves.toEqual([]);
+    await expect(unreadConversationIds(db, bob, [id])).resolves.toEqual([id]);
+  });
+
+  it('keep unread mail unread through a merge', async () => {
+    const ann = await agent();
+    const source = await conversation('Unread source');
+    const target = await conversation('Read target');
+    await inbound(source.id, '<merge-unread@example.org>');
+    const seen = await inbound(target.id, '<merge-read@example.org>');
+    await markRead(db, ann, target.id, seen.id);
+
+    await mergeConversations(db, source.id, target.id);
+
+    await expect(unreadConversationIds(db, ann, [target.id])).resolves.toEqual([target.id]);
+  });
+
+  it('stay read when both merged conversations were read', async () => {
+    const ann = await agent();
+    const source = await conversation('Both read source');
+    const target = await conversation('Both read target');
+    const one = await inbound(source.id, '<both-read-1@example.org>');
+    const two = await inbound(target.id, '<both-read-2@example.org>');
+    await markRead(db, ann, source.id, one.id);
+    await markRead(db, ann, target.id, two.id);
+
+    await mergeConversations(db, source.id, target.id);
+
+    await expect(unreadConversationIds(db, ann, [target.id])).resolves.toEqual([]);
+  });
+
+  it('refuse a message from another conversation', async () => {
+    const ann = await agent();
+    const a = await conversation('Mine');
+    const b = await conversation('Theirs');
+    const other = await inbound(b.id, '<elsewhere@example.org>');
+    await expect(markRead(db, ann, a.id, other.id)).rejects.toThrow('is not in conversation');
   });
 });
