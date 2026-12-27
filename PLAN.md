@@ -19,8 +19,9 @@ SMTP/IMAP first, then Gmail and Microsoft Graph. No platform-specific features (
 - **First user:** a small team sharing an inbox.
 - **First release:** SMTP/IMAP only. Gmail, Microsoft Graph and the AI draft hook come after it.
 - **Hosting:** no residency requirements. A single-VPS docker-compose setup.
-- **Language:** TypeScript end to end, Node 22+.
-- **Monorepo:** pnpm workspaces.
+- **Language:** TypeScript end to end.
+- **Runtime:** Bun 1.5+, for the apps, tooling and package management (changed from Node 2026-12-27).
+- **Monorepo:** Bun workspaces.
 - **API:** Fastify, with JSON Schema or Zod validation shared with the frontend.
 - **Database:** PostgreSQL with Drizzle ORM and SQL migrations committed to the repo.
 - **Queue:** BullMQ on Redis for inbound polling, outbound sending, rules, and webhook delivery.
@@ -60,7 +61,7 @@ mail server.
 - CI that runs lint, typecheck, unit tests, and integration tests.
 - Health endpoint and a running worker process that connects to Redis.
 
-**Done when:** `pnpm dev` brings up everything, and CI is green on an empty feature.
+**Done when:** `bun run dev` brings up everything, and CI is green on an empty feature.
 
 ## Phase 1: data model
 

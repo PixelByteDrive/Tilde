@@ -6,14 +6,14 @@ Early development. See [PLAN.md](PLAN.md) for the roadmap.
 
 ## Development
 
-Requires Node 22.12+, pnpm (`corepack enable`) and Docker.
+Requires [Bun](https://bun.sh) 1.5+ and Docker.
 
 ```sh
-pnpm install
-pnpm dev
+bun install
+bun run dev
 ```
 
-`pnpm dev` starts Postgres, Redis, Mailpit and GreenMail, then the API, worker and web app.
+`bun run dev` starts Postgres, Redis, Mailpit and GreenMail, then the API, worker and web app.
 
 | Service       | Address                      |
 | ------------- | ---------------------------- |
@@ -24,5 +24,6 @@ pnpm dev
 | Redis         | 127.0.0.1:6380               |
 | GreenMail     | SMTP 3025, IMAP 3143         |
 
-Checks: `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, and
-`pnpm test:integration` (needs `pnpm services` first).
+Checks: `bun run lint`, `bun run format:check`, `bun run typecheck`, `bun run test`, and
+`bun run test:integration` (needs `bun run services` first).
+Use `bun run test`, not `bun test`, which starts Bun's own test runner instead of Vitest.

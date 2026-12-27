@@ -5,8 +5,8 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build"
+    "dev": "bun --bun --env-file=../../.env vite",
+    "build": "bun --bun vite build"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",
