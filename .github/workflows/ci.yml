@@ -26,3 +26,5 @@ jobs:
       - run: bun run build
       - run: bun run services
       - run: bun run test:integration
+      - run: bunx --bun playwright install --with-deps chromium
+      - run: bun run test:e2e

@@ -11,6 +11,7 @@ const filters = z.strictObject({
   assignee: z.union([z.enum(['none', 'me', 'others']), id]).optional(),
   teamId: id.optional(),
   mailboxId: id.optional(),
+  customerId: id.optional(),
   channel: z.string().min(1).max(50).optional(),
   language: z.string().min(1).max(50).optional(),
   /** A conversation must have all of these. */

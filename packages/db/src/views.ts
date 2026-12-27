@@ -19,7 +19,7 @@ const activity = sql`coalesce(${conversations.lastMessageAt}, ${conversations.cr
 const COUNT_CAP = 1000;
 
 function where(filters: ViewFilters, agentId: number) {
-  const { status, assignee, teamId, mailboxId, channel, language } = filters;
+  const { status, assignee, teamId, mailboxId, customerId, channel, language } = filters;
   return and(
     isNull(conversations.mergedIntoId),
     status && inArray(conversations.status, status),
@@ -31,6 +31,7 @@ function where(filters: ViewFilters, agentId: number) {
     typeof assignee === 'number' ? eq(conversations.assigneeId, assignee) : undefined,
     teamId ? eq(conversations.teamId, teamId) : undefined,
     mailboxId ? eq(conversations.mailboxId, mailboxId) : undefined,
+    customerId ? eq(conversations.customerId, customerId) : undefined,
     channel ? eq(conversations.channel, channel) : undefined,
     language ? eq(conversations.language, language) : undefined,
     ...(filters.tags ?? []).map(

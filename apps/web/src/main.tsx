@@ -1,29 +1,26 @@
-import type { Health } from '@tilde/shared';
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { App } from './App';
+import './styles.css';
 
-function App() {
-  const health = useQuery({
-    queryKey: ['health'],
-    queryFn: async (): Promise<Health> => {
-      const response = await fetch('/api/health');
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
-    },
-  });
-  return (
-    <main>
-      <h1>Tilde</h1>
-      <p>API: {health.data?.status ?? (health.isError ? 'unreachable' : 'checking')}</p>
-    </main>
-  );
-}
+// Light or dark follows the system.
+const dark = matchMedia('(prefers-color-scheme: dark)');
+const theme = () => document.documentElement.classList.toggle('dark', dark.matches);
+dark.addEventListener('change', theme);
+theme();
+
+const queries = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchInterval: 5000 } },
+});
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={new QueryClient()}>
-      <App />
+    <QueryClientProvider client={queries}>
+      <TooltipProvider>
+        <App />
+      </TooltipProvider>
     </QueryClientProvider>
   </StrictMode>,
 );
