@@ -5,17 +5,19 @@ which serves the web app and gets a TLS certificate by itself.
 
 You need:
 
-- A server with Docker and at least 2 GB of memory (building the web app is the hungry part).
+- A server with Docker and Docker Compose, on amd64 or arm64.
 - A domain name pointing at it, with ports 80 and 443 open.
 - A support mailbox reachable over IMAP and SMTP with a password or app password. Gmail and
   Microsoft 365 accounts that only allow OAuth sign-in cannot be connected yet.
 
 ## Install
 
+There is nothing to build. Tilde is one image, `ghcr.io/pixelbytedrive/tilde`; each release has a
+`tilde-deploy.tar.gz` holding the Compose file, the settings template and the backup scripts.
+
 ```sh
-git clone https://github.com/PixelByteDrive/Tilde.git
-cd Tilde
-git checkout v0.1.0   # the newest release
+mkdir tilde && cd tilde
+curl -fsSL https://github.com/PixelByteDrive/Tilde/releases/latest/download/tilde-deploy.tar.gz | tar -xz
 cp deploy/.env.example deploy/.env
 chmod 600 deploy/.env
 ```
@@ -25,7 +27,7 @@ Copy the file somewhere safe off the server. Without `TILDE_SECRET_KEY` a restor
 read its mailbox passwords.
 
 ```sh
-docker compose -f deploy/docker-compose.yml up -d --build
+docker compose -f deploy/docker-compose.yml up -d
 ```
 
 Database migrations run first; the API and worker wait for them.
@@ -51,18 +53,24 @@ Then open `https://your.domain` and sign in. Before real customers write in, rea
 
 ## Upgrade
 
-Take a backup, then:
+Read the [changelog](https://github.com/PixelByteDrive/Tilde/blob/main/CHANGELOG.md) and take a
+backup. Then, in the same folder, fetch the new release's files (your `deploy/.env` is kept):
 
 ```sh
-git fetch --tags && git checkout v0.2.0   # the release you want
-# Optional: see what the database would change, without changing it.
-docker compose -f deploy/docker-compose.yml run --rm --build migrate \
-  bun packages/db/src/migrate-cli.ts --dry-run
-docker compose -f deploy/docker-compose.yml up -d --build
+curl -fsSL https://github.com/PixelByteDrive/Tilde/releases/latest/download/tilde-deploy.tar.gz | tar -xz
 ```
 
-Read the [changelog](../CHANGELOG.md) first. Migrations only go forward, so going back to an older
-release means checking it out and restoring the backup you took.
+Set `TILDE_VERSION` in `deploy/.env` to the new release, then:
+
+```sh
+# Optional: see what the database would change, without changing it.
+docker compose -f deploy/docker-compose.yml run --rm migrate \
+  bun packages/db/src/migrate-cli.ts --dry-run
+docker compose -f deploy/docker-compose.yml up -d
+```
+
+Migrations only go forward, so going back to an older release means setting `TILDE_VERSION` back
+and restoring the backup you took.
 
 ## Backups
 
@@ -77,7 +85,7 @@ customer mail: keep it private, and copy it off the server. `deploy/.env` is not
 To run it nightly, add a line like this with `crontab -e`, and delete old folders as you see fit:
 
 ```
-15 3 * * * cd /srv/Tilde && deploy/backup.sh /var/backups/tilde
+15 3 * * * cd /srv/tilde && deploy/backup.sh /var/backups/tilde
 ```
 
 ## Restore
@@ -105,3 +113,13 @@ Try a restore once, on a spare machine, before you need it.
   self-made certificate.
 - Behind your own reverse proxy instead of Caddy, set `TRUST_PROXY` on the API to that proxy's
   address, or login rate limits will treat everyone as one client.
+
+## Building the image yourself
+
+Only needed to run changes of your own. In a clone of the repository:
+
+```sh
+docker build -t ghcr.io/pixelbytedrive/tilde:mine .
+```
+
+Then set `TILDE_VERSION=mine` in `deploy/.env`.

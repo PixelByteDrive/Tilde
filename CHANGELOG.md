@@ -11,4 +11,5 @@ First release, to be 0.1.0.
 - Macros and rules, saved views and full-text search.
 - A web app with keyboard shortcuts, and admin and agent roles.
 - A REST API with keys and rate limits, and signed webhooks.
-- One-server Docker Compose install with automatic TLS, migrations on start, backup and restore.
+- One-server Docker Compose install from a published image (amd64 and arm64), with automatic
+  TLS, migrations on start, backup and restore.

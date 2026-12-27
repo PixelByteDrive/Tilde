@@ -5,11 +5,12 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Take this version's changelog section
@@ -19,8 +20,23 @@ jobs:
             echo "package.json does not say $version" >&2
             exit 1
           fi
+          grep -qx "TILDE_VERSION=$version" deploy/.env.example ||
+            { echo "deploy/.env.example does not say $version" >&2; exit 1; }
           awk -v v="$version" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > notes.md
           grep -q . notes.md || { echo "CHANGELOG.md has nothing for $version" >&2; exit 1; }
-      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the image
+        run: |
+          image=ghcr.io/pixelbytedrive/tilde
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --tag "$image:${GITHUB_REF_NAME#v}" --tag "$image:latest" --push .
+      # The install needs these files and nothing else from the repository.
+      - run: tar -czf tilde-deploy.tar.gz deploy/docker-compose.yml deploy/.env.example deploy/backup.sh deploy/restore.sh
+      - run: gh release create "$GITHUB_REF_NAME" tilde-deploy.tar.gz --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
