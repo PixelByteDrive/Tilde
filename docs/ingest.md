@@ -29,3 +29,10 @@ A customer's reply reopens an imported conversation like any other.
 HTML is reduced to an allowlist of formatting tags. Scripts, styles, forms, frames and image
 sources are removed. Attachments over 25 MB, or past the fiftieth, stay in the raw message only.
 Messages too large to download still open a ticket that says so.
+
+## The Sent folder
+
+After connecting, the Sent folder is read too, so replies written in another mail app appear on
+their tickets. Mail the team starts that way is filed as a closed ticket, and nothing reacts to
+it. Tilde's own replies are recognised by their Message-ID or signed `Reply-To` and skipped. New
+Sent mail is picked up with the next inbox change or the one-minute poll.

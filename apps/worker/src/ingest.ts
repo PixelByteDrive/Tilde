@@ -7,6 +7,8 @@ import { type Mailbox, openTransport } from './mailbox';
 interface SyncState {
   /** Transport cursor for the inbox. */
   inbox: string | null;
+  /** Transport cursor for the Sent folder. Unset on mailboxes connected before it was read. */
+  sent?: string;
   /** Start fresh: nothing received before this is ever filed. */
   since?: string;
   /** Present while history is being imported. */
@@ -33,7 +35,7 @@ export async function connectMailbox(
   const inbox = await transport.latestCursor('inbox');
   const state: SyncState =
     mode === 'fresh'
-      ? { inbox, since: new Date().toISOString() }
+      ? { inbox, sent: await transport.latestCursor('sent'), since: new Date().toISOString() }
       : {
           inbox: null,
           import: { sent: null, end: { inbox, sent: await transport.latestCursor('sent') } },
@@ -69,18 +71,35 @@ export async function syncMailbox(
   if (state.import && !(await importHistory(deps, mailbox, transport, state, save, stopped)))
     return;
 
-  while (!stopped()) {
-    const { messages, nextCursor } = await transport.fetchSince(state.inbox);
-    const earliest = state.since ? Date.parse(state.since) - CLOCK_SKEW_MS : 0;
-    for (const message of messages) {
-      if (stopped()) return;
-      // Only matters if the server renumbers the folder and offers old mail again.
-      if (message.receivedAt.getTime() < earliest) continue;
-      await ingestMessage(deps, mailbox, message);
+  const earliest = state.since ? Date.parse(state.since) - CLOCK_SKEW_MS : 0;
+
+  /** Files a folder's new mail. False if the run has to end. */
+  async function follow(folder: Folder) {
+    while (!stopped()) {
+      const cursor = state[folder] ?? null;
+      const { messages, nextCursor } = await transport.fetchSince(cursor, { folder });
+      for (const message of messages) {
+        if (stopped()) return false;
+        // Only matters if the server renumbers the folder and offers old mail again.
+        if (message.receivedAt.getTime() < earliest) continue;
+        const source = folder === 'sent' ? 'live-sent' : 'live';
+        await ingestMessage(deps, mailbox!, message, source);
+      }
+      const done = messages.length === 0 && nextCursor === cursor;
+      state[folder] = nextCursor;
+      if (!(await save())) return false;
+      if (done) return true;
     }
-    const done = messages.length === 0 && nextCursor === state.inbox;
-    state.inbox = nextCursor;
-    if (!(await save()) || done) return;
+    return false;
+  }
+
+  // The inbox first, so a reply in Sent finds what it answers.
+  if (!(await follow('inbox'))) return;
+  if (state.sent === undefined) {
+    state.sent = await transport.latestCursor('sent');
+    await save();
+  } else {
+    await follow('sent');
   }
 }
 
@@ -130,6 +149,7 @@ async function importHistory(
   if (stopped()) return false;
 
   state.inbox = history.end.inbox;
+  state.sent = history.end.sent;
   delete state.import;
   return save();
 }

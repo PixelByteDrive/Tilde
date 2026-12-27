@@ -372,3 +372,57 @@ describe('connecting a mailbox', () => {
     }
   });
 });
+
+describe('the Sent folder after connecting', () => {
+  it('adds replies sent from another mail app, but not copies of our own', async () => {
+    const mailbox = await createMailbox();
+    const ada = person();
+    const question = newId();
+    // An older sent message, so the folder exists and history stays out.
+    await append(mailbox.address, 'Sent', mime({ From: mailbox.address, To: ada }), 60);
+    await connectMailbox(deps(), mailbox.id, 'fresh');
+
+    await append(
+      mailbox.address,
+      'INBOX',
+      mime({ From: ada, To: mailbox.address, Subject: 'Hi', 'Message-ID': question }),
+      0,
+    );
+    await sync(mailbox.id);
+    const [ticket] = await conversationsOf(mailbox.id);
+
+    const reply = { From: mailbox.address, To: ada, 'In-Reply-To': question };
+    await append(mailbox.address, 'Sent', mime({ ...reply, 'Message-ID': newId() }, 'Done'), 0);
+    // A provider may give the Sent copy of our reply a new Message-ID.
+    const token = replyAddress(
+      mailbox.address,
+      ticket!.id,
+      deriveKey(secretKey, 'threading').toString('hex'),
+    );
+    await append(
+      mailbox.address,
+      'Sent',
+      mime({ ...reply, 'Reply-To': token, 'Message-ID': newId() }),
+      0,
+    );
+    // Something the team started: kept, but not put in front of anyone as open work.
+    await append(
+      mailbox.address,
+      'Sent',
+      mime({ From: mailbox.address, To: person(), Subject: 'Outreach', 'Message-ID': newId() }),
+      0,
+    );
+    await sync(mailbox.id);
+    await sync(mailbox.id);
+
+    const found = await getConversation(test.db, ticket!.id);
+    expect(found!.messages.map((m) => [m.direction, m.sentStatus])).toEqual([
+      ['inbound', null],
+      ['outbound', 'sent'],
+    ]);
+    expect(await conversationsOf(mailbox.id)).toMatchObject([
+      { status: 'open' },
+      { subject: 'Outreach', status: 'closed' },
+    ]);
+  });
+});
