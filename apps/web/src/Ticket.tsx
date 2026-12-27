@@ -54,7 +54,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
 
   const ticket = conversation.data;
   const closed = ticket?.status === 'closed';
-  const claim = () => act.mutate({ type: 'assign', assigneeId: me.id });
+  const claim = () => act.mutate({ type: 'add_assignee', agentId: me.id });
   const toggle = () => act.mutate({ type: 'set_status', status: closed ? 'open' : 'closed' });
 
   useShortcuts(ticket ? { c: claim, e: toggle } : {});
@@ -82,11 +82,11 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
               {ticket.snoozedUntil && (
                 <span>snoozed until {new Date(ticket.snoozedUntil).toLocaleString()}</span>
               )}
-              <span>{ticket.assigneeId ? names.get(ticket.assigneeId) : 'Unclaimed'}</span>
+              <span>{ticket.assigneeIds.map((a) => names.get(a)).join(', ') || 'Unclaimed'}</span>
               {ticket.needsReview && <Badge variant="destructive">check the threading</Badge>}
             </p>
             <div className="flex flex-wrap gap-2">
-              {ticket.assigneeId !== me.id && (
+              {!ticket.assigneeIds.includes(me.id) && (
                 <Button size="sm" onClick={claim}>
                   Claim
                 </Button>
@@ -95,12 +95,17 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                 label="Assign"
                 shortcut="a"
                 options={[
-                  ...agents.map((agent) => ({
-                    label: agent.name,
-                    choose: () => act.mutate({ type: 'assign', assigneeId: agent.id }),
-                  })),
+                  ...agents.map((agent) => {
+                    const checked = ticket.assigneeIds.includes(agent.id);
+                    const type = checked ? 'remove_assignee' : 'add_assignee';
+                    return {
+                      label: agent.name,
+                      checked,
+                      choose: () => act.mutate({ type, agentId: agent.id }),
+                    };
+                  }),
                   {
-                    label: 'Unassign',
+                    label: 'Unassign everyone',
                     choose: () => act.mutate({ type: 'assign', assigneeId: null }),
                   },
                 ]}

@@ -27,7 +27,7 @@ Every change writes its row to the `events` outbox in the same transaction: assi
 
 - A snooze time must be in the future. The worker checks once a minute for due conversations.
 - Splitting moves the chosen messages, with their Message-IDs, to a new conversation. It gets
-  the same mailbox, assignee, team and participants, but no tags. It starts open, or stays in
+  the same mailbox, assignees, team and participants, but no tags. It starts open, or stays in
   spam or trash if the source was there. Splitting away every message is refused. Unread mail
   stays unread.
 

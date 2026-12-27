@@ -15,7 +15,8 @@ export interface Facts {
   body: string;
   from: string;
   status: string;
-  assigneeId: number | null;
+  /** Everyone assigned. A rule's `is` matches any one of them. */
+  assigneeId: number[];
   teamId: number | null;
   mailboxId: number;
   channel: string;

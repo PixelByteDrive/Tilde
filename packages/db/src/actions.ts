@@ -63,6 +63,12 @@ async function run(tx: Tx, context: ActionContext, id: number, action: Action) {
     case 'assign':
       await assignConversation(tx, id, action);
       return;
+    case 'add_assignee':
+      await assignConversation(tx, id, { add: action.agentId });
+      return;
+    case 'remove_assignee':
+      await assignConversation(tx, id, { remove: action.agentId });
+      return;
     case 'snooze':
       await snoozeConversation(tx, id, new Date(Date.now() + action.minutes * 60_000));
       return;

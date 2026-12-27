@@ -123,7 +123,6 @@ export const conversations = pgTable(
     subject: text().notNull(),
     status: conversationStatus().notNull().default('open'),
     snoozedUntil: time(),
-    assigneeId: ref().references(() => agents.id, { onDelete: 'set null' }),
     teamId: ref().references(() => teams.id, { onDelete: 'set null' }),
     mailboxId: ref()
       .notNull()
@@ -142,7 +141,6 @@ export const conversations = pgTable(
   },
   (t) => [
     check('conversations_snooze', sql`(${t.status} = 'snoozed') = (${t.snoozedUntil} is not null)`),
-    index().on(t.status, t.assigneeId),
     index().on(t.mailboxId, t.status),
     index().on(t.customerId),
     // For lists, which show the latest activity first and leave merged conversations out.
@@ -152,12 +150,6 @@ export const conversations = pgTable(
     index('conversations_status_recent')
       .on(t.status, sql`coalesce(${t.lastMessageAt}, ${t.createdAt})`, t.id)
       .where(sql`${t.mergedIntoId} is null`),
-    index('conversations_assignee_recent')
-      .on(t.assigneeId, t.status, sql`coalesce(${t.lastMessageAt}, ${t.createdAt})`, t.id)
-      .where(sql`${t.mergedIntoId} is null`),
-    index('conversations_unclaimed')
-      .on(sql`coalesce(${t.lastMessageAt}, ${t.createdAt})`, t.id)
-      .where(sql`${t.status} = 'open' and ${t.assigneeId} is null and ${t.mergedIntoId} is null`),
     index('conversations_subject_search').using('gin', searchable(t.subject)),
   ],
 );
@@ -280,6 +272,23 @@ export const conversationTags = pgTable(
       .references(() => tags.id, { onDelete: 'cascade' }),
   },
   (t) => [primaryKey({ columns: [t.conversationId, t.tagId] }), index().on(t.tagId)],
+);
+
+/** Who is working on a conversation. One with nobody here is unclaimed. */
+export const conversationAssignees = pgTable(
+  'conversation_assignees',
+  {
+    conversationId: ref()
+      .notNull()
+      .references(() => conversations.id, { onDelete: 'cascade' }),
+    agentId: ref()
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.conversationId, t.agentId] }),
+    index().on(t.agentId, t.conversationId),
+  ],
 );
 
 export const events = pgTable(

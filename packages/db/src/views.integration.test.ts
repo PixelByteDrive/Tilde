@@ -27,15 +27,22 @@ beforeAll(async () => {
   // Mostly closed history, as a real desk has, and some open work shared out three ways.
   await db.execute(sql`
     insert into conversations
-      (subject, status, assignee_id, mailbox_id, customer_id, last_message_at, snoozed_until)
+      (subject, status, mailbox_id, customer_id, last_message_at, snoozed_until)
     select 'Ticket ' || n,
       (case when n % 20 = 0 then 'open' when n % 997 = 0 then 'snoozed' else 'closed' end)
         ::conversation_status,
-      case when n % 60 = 0 then ${ann}::bigint when n % 40 = 0 then ${bob}::bigint end,
       ${mailboxId}::bigint, ${customerId}::bigint,
       timestamptz '2026-01-01' + n * interval '1 minute',
       case when n % 20 <> 0 and n % 997 = 0 then now() + interval '1 day' end
     from generate_series(1, ${sql.raw(String(SEEDED))}) as n`);
+  await db.execute(sql`
+    insert into conversation_assignees (conversation_id, agent_id)
+    select id, case when id % 60 = 0 then ${ann}::bigint else ${bob}::bigint end
+    from conversations where id % 60 = 0 or id % 40 = 0`);
+  // A few are shared by both.
+  await db.execute(sql`
+    insert into conversation_assignees (conversation_id, agent_id)
+    select id, ${bob}::bigint from conversations where id % 600 = 0`);
   await db.execute(sql`
     insert into messages (conversation_id, direction, author_customer_id, body_text)
     select id, 'inbound', customer_id,
@@ -79,9 +86,12 @@ describe(`views over ${SEEDED} conversations`, () => {
     const [unclaimed, mine, theirs] = await Promise.all(
       DEFAULT_VIEWS.slice(0, 3).map((v) => queryView(test.db, v.filters, { agentId: ann })),
     );
-    expect(unclaimed!.items.every((i) => i.assigneeName === null)).toBe(true);
-    expect(mine!.items.every((i) => i.assigneeName === 'Ann')).toBe(true);
-    expect(theirs!.items.every((i) => i.assigneeName === 'Bob')).toBe(true);
+    expect(unclaimed!.items.every((i) => i.assigneeNames.length === 0)).toBe(true);
+    expect(mine!.items.every((i) => i.assigneeNames.includes('Ann'))).toBe(true);
+    // Other tickets are those someone else has and I do not.
+    expect(theirs!.items.every((i) => i.assigneeNames.join() === 'Bob')).toBe(true);
+    const shared = await queryView(test.db, { assignee: bob }, { agentId: ann, limit: 200 });
+    expect(shared.items.some((i) => i.assigneeNames.join() === 'Ann,Bob')).toBe(true);
     expect(mine!.items.every((i) => i.unread)).toBe(true);
     expect(await countView(test.db, { status: ['closed'] }, ann)).toEqual({
       count: 1000,

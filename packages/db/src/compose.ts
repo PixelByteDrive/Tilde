@@ -5,6 +5,7 @@ import { createConversation } from './conversations';
 import { findOrCreateCustomer } from './incoming';
 import { listMailboxes } from './queries';
 import { queueReply } from './replies';
+import { assignConversation } from './tickets';
 
 export interface Compose {
   agentId: number | null;
@@ -44,8 +45,10 @@ export async function composeConversation(
         subject,
         mailboxId: from,
         customerId: await findOrCreateCustomer(tx, { email, name: null }),
-        assigneeId: message.agentId,
       });
+      if (message.agentId !== null) {
+        await assignConversation(tx, conversation.id, { add: message.agentId });
+      }
       const sent = await queueReply(tx, outbox, {
         ...message,
         conversationId: conversation.id,

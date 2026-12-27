@@ -6,7 +6,7 @@ const facts: Facts = {
   body: 'I was charged TWICE',
   from: 'ada@example.org',
   status: 'open',
-  assigneeId: null,
+  assigneeId: [],
   teamId: null,
   mailboxId: 1,
   channel: 'email',
@@ -43,6 +43,15 @@ describe('conditions', () => {
     expect(holds({ field: 'body', op: 'contains', value: 'twice' })).toBe(true);
     expect(holds({ field: 'subject', op: 'is', value: 'invoice PROBLEM' })).toBe(true);
     expect(holds({ field: 'from', op: 'not_contains', value: '@example.org' })).toBe(false);
+  });
+
+  it('matches any one of several assignees', () => {
+    const test = (op: string, value: number) =>
+      parseConditions([{ field: 'assigneeId', op, value }])({ ...facts, assigneeId: [1, 12] });
+    expect(test('is', 12)).toBe(true);
+    expect(test('is_not', 1)).toBe(false);
+    // Whole ids, not digits inside one.
+    expect(test('contains', 2)).toBe(false);
   });
 
   it('handles empty values, numbers and tags', () => {

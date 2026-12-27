@@ -26,6 +26,7 @@ SMTP/IMAP first, then Gmail and Microsoft Graph. No platform-specific features (
 - **Database:** PostgreSQL with Drizzle ORM and SQL migrations committed to the repo.
 - **Queue:** BullMQ on Redis for inbound polling, outbound sending, rules, and webhook delivery.
 - **Frontend:** Vite + React + TanStack Query. A plain SPA.
+- **Assignees:** a ticket can have several (added 2026-12-27). It is unclaimed only with none.
 - **Attachments:** local disk behind a storage interface, with an S3-compatible adapter later.
 - **Testing:** Vitest for unit and integration tests, Playwright for end-to-end. Mailpit (SMTP) and
   GreenMail (IMAP) in docker-compose.

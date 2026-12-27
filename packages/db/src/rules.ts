@@ -22,6 +22,7 @@ import {
   rules,
   tags,
 } from './schema';
+import { assigneesOf } from './tickets';
 
 export async function createRule(
   db: Executor,
@@ -66,6 +67,7 @@ async function factsFor(tx: Tx, id: number, messageId: unknown): Promise<Facts> 
     .where(eq(conversationTags.conversationId, id));
   return {
     ...row!.conversations,
+    assigneeId: await assigneesOf(tx, id),
     from: row!.customers.primaryEmail,
     body: message?.body ?? '',
     tags: tagged.map((t) => t.name),

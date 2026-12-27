@@ -18,6 +18,8 @@ const action = z.discriminatedUnion('type', [
       teamId: id.nullable().optional(),
     })
     .refine((a) => a.assigneeId !== undefined || a.teamId !== undefined, 'Nothing to assign'),
+  z.strictObject({ type: z.literal('add_assignee'), agentId: id }),
+  z.strictObject({ type: z.literal('remove_assignee'), agentId: id }),
   z.strictObject({ type: z.literal('add_tag'), tag }),
   z.strictObject({ type: z.literal('remove_tag'), tag }),
   z.strictObject({ type: z.literal('snooze'), minutes: z.number().int().min(1).max(525_600) }),
