@@ -26,6 +26,10 @@ const jsonList = () => jsonb().$type<unknown[]>();
 const lowercase = (name: string, column: AnyPgColumn) =>
   check(name, sql`${column} = lower(${column})`);
 
+/** The full-text expression, shared so that searches match their indexes. */
+export const searchable = (column: AnyPgColumn) =>
+  sql`to_tsvector('simple', left(${column}, 100000))`;
+
 export const dkimStatus = pgEnum('dkim_status', ['unverified', 'passing', 'failing']);
 export const conversationStatus = pgEnum('conversation_status', [
   'open',
@@ -138,6 +142,20 @@ export const conversations = pgTable(
     index().on(t.status, t.assigneeId),
     index().on(t.mailboxId, t.status),
     index().on(t.customerId),
+    // For lists, which show the latest activity first and leave merged conversations out.
+    index('conversations_recent')
+      .on(sql`coalesce(${t.lastMessageAt}, ${t.createdAt})`, t.id)
+      .where(sql`${t.mergedIntoId} is null`),
+    index('conversations_status_recent')
+      .on(t.status, sql`coalesce(${t.lastMessageAt}, ${t.createdAt})`, t.id)
+      .where(sql`${t.mergedIntoId} is null`),
+    index('conversations_assignee_recent')
+      .on(t.assigneeId, t.status, sql`coalesce(${t.lastMessageAt}, ${t.createdAt})`, t.id)
+      .where(sql`${t.mergedIntoId} is null`),
+    index('conversations_unclaimed')
+      .on(sql`coalesce(${t.lastMessageAt}, ${t.createdAt})`, t.id)
+      .where(sql`${t.status} = 'open' and ${t.assigneeId} is null and ${t.mergedIntoId} is null`),
+    index('conversations_subject_search').using('gin', searchable(t.subject)),
   ],
 );
 
@@ -174,6 +192,7 @@ export const messages = pgTable(
     // Target of the message_ids foreign key.
     unique().on(t.id, t.conversationId),
     index().on(t.conversationId, t.createdAt),
+    index('messages_body_search').using('gin', searchable(t.bodyText)),
   ],
 );
 
