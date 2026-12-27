@@ -204,7 +204,7 @@ export function markRead(db: Db, agentId: number, conversationId: number, messag
 }
 
 /** Of the given conversations, those with a message this agent has neither written nor read. */
-export async function unreadConversationIds(db: Db, agentId: number, ids: number[]) {
+export async function unreadConversationIds(db: Executor, agentId: number, ids: number[]) {
   if (ids.length === 0) return [];
   const rows = await db
     .selectDistinct({ id: messages.conversationId })

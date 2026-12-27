@@ -1,0 +1,151 @@
+import { parseViewFilters, type ViewFilters } from '@tilde/core';
+import { and, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
+import type { Executor } from './client';
+import { unreadConversationIds } from './conversations';
+import {
+  agents,
+  conversations,
+  conversationTags,
+  customers,
+  messages,
+  searchable,
+  tags,
+  views,
+} from './schema';
+
+/** Matches the list indexes. */
+const activity = sql`coalesce(${conversations.lastMessageAt}, ${conversations.createdAt})`;
+const COUNT_CAP = 1000;
+
+function where(filters: ViewFilters, agentId: number) {
+  const { status, assignee, teamId, mailboxId, channel, language } = filters;
+  return and(
+    isNull(conversations.mergedIntoId),
+    status && inArray(conversations.status, status),
+    assignee === 'none' ? isNull(conversations.assigneeId) : undefined,
+    assignee === 'me' ? eq(conversations.assigneeId, agentId) : undefined,
+    assignee === 'others'
+      ? and(isNotNull(conversations.assigneeId), ne(conversations.assigneeId, agentId))
+      : undefined,
+    typeof assignee === 'number' ? eq(conversations.assigneeId, assignee) : undefined,
+    teamId ? eq(conversations.teamId, teamId) : undefined,
+    mailboxId ? eq(conversations.mailboxId, mailboxId) : undefined,
+    channel ? eq(conversations.channel, channel) : undefined,
+    language ? eq(conversations.language, language) : undefined,
+    ...(filters.tags ?? []).map(
+      (name) => sql`exists (select 1 from ${conversationTags}
+        join ${tags} on ${tags.id} = ${conversationTags.tagId}
+        where ${conversationTags.conversationId} = ${conversations.id} and ${tags.name} = ${name})`,
+    ),
+  );
+}
+
+/** One card in the list, for each conversation matching `condition`, newest first. */
+async function cards(
+  db: Executor,
+  agentId: number,
+  condition: ReturnType<typeof and>,
+  limit: number,
+) {
+  const rows = await db
+    .select({
+      id: conversations.id,
+      subject: conversations.subject,
+      status: conversations.status,
+      assigneeName: agents.name,
+      customerName: customers.name,
+      customerEmail: customers.primaryEmail,
+      // As text, because a JavaScript date would lose the microseconds a cursor needs.
+      activity: sql<string>`${activity}::text`,
+    })
+    .from(conversations)
+    .innerJoin(customers, eq(customers.id, conversations.customerId))
+    .leftJoin(agents, eq(agents.id, conversations.assigneeId))
+    .where(condition)
+    .orderBy(desc(activity), desc(conversations.id))
+    .limit(limit);
+  const unread = new Set(
+    await unreadConversationIds(
+      db,
+      agentId,
+      rows.map((row) => row.id),
+    ),
+  );
+  return rows.map((row) => ({ ...row, unread: unread.has(row.id) }));
+}
+
+export async function queryView(
+  db: Executor,
+  filters: ViewFilters,
+  { agentId, limit = 50, cursor }: { agentId: number; limit?: number; cursor?: string },
+) {
+  let after;
+  if (cursor) {
+    const [at, id] = cursor.split('|');
+    if (!at || !Number.isSafeInteger(Number(id))) throw new Error('Invalid cursor');
+    after = sql`(${activity}, ${conversations.id}) < (${at}::timestamptz, ${Number(id)})`;
+  }
+  const size = Math.min(Math.max(limit, 1), 200);
+  const found = await cards(db, agentId, and(where(filters, agentId), after), size + 1);
+  const items = found.slice(0, size);
+  const last = items.at(-1);
+  return { items, nextCursor: found.length > size ? `${last!.activity}|${last!.id}` : null };
+}
+
+/** Counting stops at 1000, so that a huge view costs no more than a busy one. */
+export async function countView(db: Executor, filters: ViewFilters, agentId: number) {
+  const matches = db
+    .select({ one: sql`1`.as('one') })
+    .from(conversations)
+    .where(where(filters, agentId))
+    .limit(COUNT_CAP)
+    .as('matches');
+  const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(matches);
+  return { count: row!.count, capped: row!.count === COUNT_CAP };
+}
+
+/** Finds words in subjects, messages and notes. Spam and trash are left out. */
+export function searchConversations(
+  db: Executor,
+  query: string,
+  { agentId, limit = 50 }: { agentId: number; limit?: number },
+) {
+  const words = sql`websearch_to_tsquery('simple', ${query.slice(0, 500)})`;
+  const matching = sql`${conversations.id} in (
+    select ${conversations.id} from ${conversations}
+      where ${searchable(conversations.subject)} @@ ${words}
+    union
+    select ${messages.conversationId} from ${messages}
+      where ${searchable(messages.bodyText)} @@ ${words})`;
+  return cards(
+    db,
+    agentId,
+    and(
+      isNull(conversations.mergedIntoId),
+      notInArray(conversations.status, ['spam', 'trash']),
+      matching,
+    ),
+    Math.min(Math.max(limit, 1), 200),
+  );
+}
+
+/** A null owner shares the view with everyone. */
+export async function createView(
+  db: Executor,
+  view: { name: string; filters: unknown; ownerId: number | null },
+) {
+  const [created] = await db
+    .insert(views)
+    .values({ ...view, filters: parseViewFilters(view.filters) })
+    .returning();
+  return created!;
+}
+
+/** The shared views and the agent's own. */
+export function listViews(db: Executor, agentId: number) {
+  return db
+    .select()
+    .from(views)
+    .where(or(isNull(views.ownerId), eq(views.ownerId, agentId)))
+    .orderBy(views.id);
+}

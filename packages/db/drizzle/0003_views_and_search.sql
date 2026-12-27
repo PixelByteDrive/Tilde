@@ -1,0 +1,6 @@
+CREATE INDEX "conversations_recent" ON "conversations" USING btree (coalesce("last_message_at", "created_at"),"id") WHERE "conversations"."merged_into_id" is null;--> statement-breakpoint
+CREATE INDEX "conversations_status_recent" ON "conversations" USING btree ("status",coalesce("last_message_at", "created_at"),"id") WHERE "conversations"."merged_into_id" is null;--> statement-breakpoint
+CREATE INDEX "conversations_assignee_recent" ON "conversations" USING btree ("assignee_id","status",coalesce("last_message_at", "created_at"),"id") WHERE "conversations"."merged_into_id" is null;--> statement-breakpoint
+CREATE INDEX "conversations_unclaimed" ON "conversations" USING btree (coalesce("last_message_at", "created_at"),"id") WHERE "conversations"."status" = 'open' and "conversations"."assignee_id" is null and "conversations"."merged_into_id" is null;--> statement-breakpoint
+CREATE INDEX "conversations_subject_search" ON "conversations" USING gin (to_tsvector('simple', left("subject", 100000)));--> statement-breakpoint
+CREATE INDEX "messages_body_search" ON "messages" USING gin (to_tsvector('simple', left("body_text", 100000)));
