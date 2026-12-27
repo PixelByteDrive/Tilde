@@ -4,7 +4,8 @@
 
 A self-hosted, open-source customer support helpdesk. Shared inbox, threaded email conversations,
 internal notes, assignment, macros, rules, views, and a REST API and webhooks. Mail is pluggable:
-SMTP/IMAP first, then Gmail and Microsoft Graph. No platform-specific features (no Shopify).
+SMTP/IMAP first, then mail services such as Resend, and Gmail and Microsoft
+Graph. No platform-specific features (no Shopify).
 
 ## Non-goals (for now)
 
@@ -17,7 +18,10 @@ SMTP/IMAP first, then Gmail and Microsoft Graph. No platform-specific features (
 
 - **License:** GPL-3.0, keeping the repository's existing `LICENSE`.
 - **First user:** a small team sharing an inbox.
-- **First release:** SMTP/IMAP only. Gmail, Microsoft Graph and the AI draft hook come after it.
+- **First release:** SMTP/IMAP only. More transports and the AI draft hook come after it.
+- **Transports after it (added 2026-12-27):** both domain-wide mail services and Microsoft 365 and
+  Google accounts, in this order: Resend, Postmark, Microsoft Graph, Gmail, then Mailgun and Amazon
+  SES. Admins connect them from an Integrations screen in the web app.
 - **Hosting:** no residency requirements. A single-VPS docker-compose setup.
 - **Language:** TypeScript end to end.
 - **Runtime:** Bun 1.5+, for the apps, tooling and package management (changed from Node 2026-12-27).
@@ -210,8 +214,10 @@ from the receiver's point of view (using an event ID).
 
 ## Phase 9: more transports and the AI hook (after the first release)
 
-- Gmail adapter using OAuth and history IDs, and Microsoft Graph with delta queries. Each gets its
-  own contract tests.
+- Resend adapter (receiving API and SMTP), then Postmark.
+- Microsoft Graph adapter with OAuth and delta queries, then Gmail with OAuth and history IDs.
+- Mailgun and Amazon SES after those. Every adapter passes the contract tests.
+- An Integrations screen for admins, and a choice of connection in the setup wizard.
 - AI hook: a `drafter` interface that returns a draft for a conversation. Drafts are stored as
   messages with `sent_status = draft` and need a human to approve before sending. No autonomous
   sending in this phase.

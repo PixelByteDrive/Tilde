@@ -1,7 +1,7 @@
 # Mail transports
 
 A transport implements `MailTransport` (`packages/transports/src/types.ts`) and must pass the
-contract tests in `contract.ts`. `smtp-imap` is the only one so far.
+contract tests in `contract.ts`. There are two: `smtp-imap` and `resend`.
 
 ## SMTP/IMAP
 
@@ -13,3 +13,12 @@ contract tests in `contract.ts`. `smtp-imap` is the only one so far.
   something else.
 - New mail is noticed through IMAP IDLE, with a poll every minute as a fallback.
 - Messages over 40 MB are returned with their headers only and flagged `oversized`.
+
+## Resend
+
+- Mail is read through the receiving API, polled every 30 seconds, and sent through Resend's SMTP
+  server. The API key needs full access.
+- Only mail with the mailbox address in To, Cc or Bcc is read, so one account can hold several.
+- There is no Sent folder. Importing history brings in only the received mail Resend still holds.
+- Resend replaces the `Message-ID` of sent mail with its own. Replies still thread by their `References` and
+  the signed Reply-To address.

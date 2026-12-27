@@ -52,6 +52,17 @@ Add `--admin` for an admin, and `--security starttls` if your provider uses STAR
 port 587); it applies to both servers. The same `admin.ts` has the other [commands](api.md): roles,
 API keys and webhooks.
 
+### Resend
+
+A mailbox can use [Resend](https://resend.com) instead of IMAP and SMTP. Enable receiving for the
+domain in Resend and add the MX record it shows. If the domain already receives mail elsewhere, use
+a subdomain, or forward the support address to one. Then, with an API key that has full access:
+
+```sh
+docker compose -f deploy/docker-compose.yml exec worker \
+  bun apps/worker/src/admin.ts add-mailbox support@help.example.org fresh --resend
+```
+
 ## Backups
 
 ```sh
