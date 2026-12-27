@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Agent } from '@tilde/shared';
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
+import { CommandIcon } from 'lucide-react';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { useShortcuts } from '@/lib/keys';
 import { api } from './api';
@@ -12,16 +13,21 @@ import { Ticket } from './Ticket';
 
 const fromHash = () => Number(location.hash.slice(1)) || null;
 
-const SHORTCUTS = [
-  ['j / k', 'Next / previous ticket'],
-  ['r / n', 'Write a reply / a note'],
-  ['⌘ or Ctrl + Enter', 'Send'],
-  ['c', 'Claim'],
-  ['a', 'Assign'],
-  ['s', 'Snooze'],
-  ['e', 'Close or reopen'],
-  ['/', 'Search'],
-  ['Esc', 'Leave a text box or menu'],
+const SHORTCUTS: [string, ReactNode][] = [
+  ['Next / previous ticket', 'j / k'],
+  ['Write a reply / a note', 'r / n'],
+  [
+    'Send',
+    <>
+      Ctrl or <CommandIcon aria-label="Command" /> + Enter
+    </>,
+  ],
+  ['Claim', 'c'],
+  ['Assign', 'a'],
+  ['Snooze', 's'],
+  ['Close or reopen', 'e'],
+  ['Search', '/'],
+  ['Leave a text box or menu', 'Esc'],
 ];
 
 const open = (id: number) => {
@@ -113,8 +119,8 @@ export function Inbox({ me }: { me: Agent }) {
             <DialogTitle>Keyboard shortcuts</DialogTitle>
           </DialogHeader>
           <dl className="grid gap-2 text-sm">
-            {SHORTCUTS.map(([keys, what]) => (
-              <div key={keys} className="flex items-center justify-between gap-4">
+            {SHORTCUTS.map(([what, keys]) => (
+              <div key={what} className="flex items-center justify-between gap-4">
                 <dt>{what}</dt>
                 <dd>
                   <Kbd>{keys}</Kbd>
