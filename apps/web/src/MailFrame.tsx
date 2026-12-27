@@ -1,4 +1,4 @@
-import { useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 const scheme = matchMedia('(prefers-color-scheme: dark)');
 const watch = (changed: () => void) => {
@@ -14,6 +14,8 @@ const watch = (changed: () => void) => {
 export function MailFrame({ html }: { html: string }) {
   const dark = useSyncExternalStore(watch, () => scheme.matches);
   const frame = useRef<HTMLIFrameElement>(null);
+  const observer = useRef<ResizeObserver>(null);
+  useEffect(() => () => observer.current?.disconnect(), []);
   const document = `<!doctype html><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
     <style>
@@ -27,13 +29,19 @@ export function MailFrame({ html }: { html: string }) {
     <iframe
       ref={frame}
       title="Email body"
-      className="h-6 w-full border-0"
+      className="block h-6 w-full border-0"
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       srcDoc={document}
       onLoad={() => {
         // The body's height, because the document is never shorter than the frame itself.
-        const height = frame.current?.contentDocument?.body.scrollHeight ?? 200;
-        frame.current!.style.height = `${Math.min(height, 600)}px`;
+        // It changes when the column is resized and the text wraps differently.
+        const body = frame.current?.contentDocument?.body;
+        if (!body) return;
+        observer.current?.disconnect();
+        observer.current = new ResizeObserver(() => {
+          if (frame.current) frame.current.style.height = `${body.scrollHeight}px`;
+        });
+        observer.current.observe(body);
       }}
     />
   );

@@ -1,5 +1,6 @@
 import type { Message } from '@tilde/shared';
 import { Button } from '@/components/ui/button';
+import { Clamp } from './Clamp';
 import { MailFrame } from './MailFrame';
 
 const STATE = { queued: 'Waiting to send', sending: 'Sending…', sent: 'Sent', failed: 'Not sent' };
@@ -30,11 +31,13 @@ export function MessageView({ message, author, onRetry }: Props) {
         </span>
         <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString()}</time>
       </div>
-      {message.bodyHtml ? (
-        <MailFrame html={message.bodyHtml} />
-      ) : (
-        <div className="break-words whitespace-pre-wrap">{message.bodyText}</div>
-      )}
+      <Clamp>
+        {message.bodyHtml ? (
+          <MailFrame html={message.bodyHtml} />
+        ) : (
+          <div className="break-words whitespace-pre-wrap">{message.bodyText}</div>
+        )}
+      </Clamp>
       {message.attachments.map((file) => (
         <a
           key={file.id}

@@ -88,4 +88,15 @@ test('shows formatted mail without running anything in it', async ({ page }) => 
 
   await expect(page.frameLocator('iframe[title="Email body"]').locator('b')).toHaveText('there');
   await expect(page).toHaveTitle('Tilde');
+
+  // A long message is cut short until asked for.
+  const message = page.locator('article[data-direction="inbound"]');
+  const height = async () => (await message.boundingBox())!.height;
+  await expect(message.getByRole('button', { name: 'Show more' })).toBeVisible();
+  const short = await height();
+  expect(short).toBeLessThan(220);
+  await message.getByRole('button', { name: 'Show more' }).click();
+  await expect.poll(height).toBeGreaterThan(short + 200);
+  await message.getByRole('button', { name: 'Show less' }).click();
+  await expect.poll(height).toBe(short);
 });

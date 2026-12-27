@@ -12,6 +12,8 @@ middle, the customer on the right (hidden on narrow screens).
 The message box formats bold, italic, underline, strikethrough, lists, quotes and links
 ([Tiptap](https://tiptap.dev)). The usual Ctrl or ⌘ shortcuts work, and `- ` or `1. ` starts a list.
 
+Messages longer than five lines are cut short, with **Show more** to read the rest.
+
 People are shown by their initials. IMAP and SMTP carry no profile pictures.
 
 | Key               | Does                          |
