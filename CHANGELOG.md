@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Mailboxes can use Resend instead of IMAP and SMTP.
+- The setup wizard asks which of the two to connect, or neither yet.
 
 ## 0.1.1 - 2026-12-27
 
