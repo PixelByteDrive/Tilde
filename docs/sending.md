@@ -1,0 +1,23 @@
+# Sending
+
+`queueReply` stores a reply as a `queued` message together with the exact mail to send (in the
+`outbox` storage area). Internal notes (`addNote`) have no send status, so nothing can send them.
+
+`queued` → `sending` → `sent` or `failed`. Every step writes an `events` row.
+
+The database is the record of what to send. The sender checks it every few seconds and adds one
+BullMQ job per queued message, so a lost job or a crash delays mail but does not drop it.
+
+A message is never resent automatically unless the mail server certainly did not take it:
+
+| What happened                                 | Result                                |
+| --------------------------------------------- | ------------------------------------- |
+| Could not connect, or a 4xx answer            | retried with a doubling delay         |
+| A 5xx answer, a bad login or a setup problem  | `failed`, reason `refused`            |
+| Dropped or timed out after connecting         | `failed`, reason `delivery_unknown`   |
+| The process died mid-send                     | `failed`, reason `delivery_unknown`   |
+| Some recipients refused                       | `failed`, reason `partially_refused`  |
+
+The reason is on the `message.failed` event. `retryMessage` sends a failed message again. After a
+partial refusal it goes to the refused recipients only. After `delivery_unknown` it may arrive
+twice, which is why a person has to decide.
