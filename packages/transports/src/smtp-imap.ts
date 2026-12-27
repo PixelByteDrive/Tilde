@@ -1,6 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import nodemailer from 'nodemailer';
-import type { InboundMessage, MailTransport } from './types';
+import type { Folder, InboundMessage, MailTransport } from './types';
 
 export interface ServerConfig {
   host: string;
@@ -14,6 +14,8 @@ export interface SmtpImapConfig {
   imap: ServerConfig & { auth: NonNullable<ServerConfig['auth']> };
   smtp: ServerConfig;
   folder?: string;
+  /** Found by its special use flag or name when not given. */
+  sentFolder?: string;
   batchSize?: number;
   maxMessageBytes?: number;
   pollIntervalMs?: number;
@@ -24,6 +26,7 @@ export function smtpImapTransport(config: SmtpImapConfig): MailTransport {
     imap,
     smtp,
     folder = 'INBOX',
+    sentFolder,
     batchSize = 50,
     maxMessageBytes = 40 * 1024 * 1024,
     pollIntervalMs = 60_000,
@@ -66,6 +69,33 @@ export function smtpImapTransport(config: SmtpImapConfig): MailTransport {
     }
   }
 
+  /** Runs `work` with the folder open, or returns null if the mailbox has no such folder. */
+  function withFolder<T>(name: Folder, work: (client: ImapFlow, validity: string) => Promise<T>) {
+    return withImap(async (client) => {
+      let path: string | undefined = folder;
+      if (name === 'sent') {
+        path = sentFolder ?? (await client.list()).find((f) => f.specialUse === '\\Sent')?.path;
+      }
+      if (!path) return null;
+      const lock = await client.getMailboxLock(path, { readOnly: true });
+      try {
+        if (!client.mailbox) throw new Error(`Cannot open folder ${path}`);
+        return await work(client, String(client.mailbox.uidValidity));
+      } finally {
+        lock.release();
+      }
+    });
+  }
+
+  /** The cursor is "uidValidity:lastUid". */
+  function uidOf(cursor: string | null | undefined, validity: string) {
+    const [seenValidity, seenUid] = cursor?.split(':') ?? [];
+    if (seenValidity !== validity) return null;
+    const uid = Number(seenUid);
+    if (!Number.isSafeInteger(uid)) throw new Error('Invalid mail cursor');
+    return uid;
+  }
+
   async function download(client: ImapFlow, uid: number): Promise<InboundMessage | null> {
     const options = { uid: true } as const;
     const info = await client.fetchOne(uid, { size: true, internalDate: true }, options);
@@ -89,36 +119,38 @@ export function smtpImapTransport(config: SmtpImapConfig): MailTransport {
   return {
     type: 'smtp-imap',
 
-    fetchSince: (cursor) =>
-      withImap(async (client) => {
-        const lock = await client.getMailboxLock(folder, { readOnly: true });
-        try {
-          if (!client.mailbox) throw new Error(`Cannot open folder ${folder}`);
-          const validity = String(client.mailbox.uidValidity);
-          // The cursor is "uidValidity:lastUid". A new validity means the server renumbered
-          // the folder, so start over and let Message-ID dedupe.
-          const [seenValidity, seenUid] = cursor?.split(':') ?? [];
-          let lastUid = seenValidity === validity ? Number(seenUid) : 0;
-          if (!Number.isSafeInteger(lastUid)) throw new Error('Invalid mail cursor');
+    async fetchSince(cursor, { folder: name = 'inbox', upTo } = {}) {
+      const result = await withFolder(name, async (client, validity) => {
+        // A new validity means the server renumbered the folder, so start over and let
+        // Message-ID dedupe.
+        let lastUid = uidOf(cursor, validity) ?? 0;
+        const maxUid = uidOf(upTo, validity) ?? Infinity;
 
-          const found = await client.search({ uid: `${lastUid + 1}:*` }, { uid: true });
-          // "n:*" includes the newest message even when its UID is below n.
-          const uids = (found || [])
-            .filter((uid) => uid > lastUid)
-            .sort((a, b) => a - b)
-            .slice(0, batchSize);
+        const found = await client.search({ uid: `${lastUid + 1}:*` }, { uid: true });
+        // "n:*" includes the newest message even when its UID is below n.
+        const uids = (found || [])
+          .filter((uid) => uid > lastUid && uid <= maxUid)
+          .sort((a, b) => a - b)
+          .slice(0, batchSize);
 
-          const messages: InboundMessage[] = [];
-          for (const uid of uids) {
-            const message = await download(client, uid);
-            if (message) messages.push(message);
-            lastUid = uid;
-          }
-          return { messages, nextCursor: `${validity}:${lastUid}` };
-        } finally {
-          lock.release();
+        const messages: InboundMessage[] = [];
+        for (const uid of uids) {
+          const message = await download(client, uid);
+          if (message) messages.push(message);
+          lastUid = uid;
         }
-      }),
+        return { messages, nextCursor: `${validity}:${lastUid}` };
+      });
+      return result ?? { messages: [], nextCursor: cursor ?? '0:0' };
+    },
+
+    async latestCursor(name = 'inbox') {
+      const latest = await withFolder(name, async (client, validity) => {
+        const uidNext = client.mailbox && client.mailbox.uidNext;
+        return `${validity}:${(uidNext || 1) - 1}`;
+      });
+      return latest ?? '0:0';
+    },
 
     async send({ from, ...message }) {
       const client = smtpClient();

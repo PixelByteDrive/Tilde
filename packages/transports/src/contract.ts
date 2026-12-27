@@ -55,6 +55,23 @@ export function transportContract(name: string, setup: () => ContractHarness) {
       expect(next.messages[0]!.raw.toString()).toContain(later);
     });
 
+    it('can skip everything already there, and stop at that point', async () => {
+      const { transport, deliver } = setup();
+      await deliver(newId());
+      const latest = await transport.latestCursor();
+      await expect(transport.fetchSince(latest)).resolves.toMatchObject({ messages: [] });
+
+      const later = newId();
+      await deliver(later);
+      const after = await transport.fetchSince(latest);
+      expect(after.messages).toHaveLength(1);
+      expect(after.messages[0]!.raw.toString()).toContain(later);
+
+      const before = await transport.fetchSince(null, { upTo: latest });
+      expect(before.messages).toHaveLength(1);
+      expect(before.messages[0]!.raw.toString()).not.toContain(later);
+    });
+
     it('sends with threading headers', async () => {
       const { transport, received } = setup();
       const message: OutboundMessage = {
