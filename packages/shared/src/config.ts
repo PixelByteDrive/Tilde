@@ -1,0 +1,12 @@
+/** Defaults match docker-compose.yml, so local development needs no .env file. */
+export function loadConfig(env: Record<string, string | undefined> = process.env) {
+  const apiPort = Number(env.API_PORT ?? 3300);
+  if (!Number.isInteger(apiPort) || apiPort < 1 || apiPort > 65535) {
+    throw new Error('API_PORT must be a port number');
+  }
+  return {
+    apiHost: env.API_HOST ?? '127.0.0.1',
+    apiPort,
+    redisUrl: env.REDIS_URL ?? 'redis://127.0.0.1:6380',
+  };
+}
