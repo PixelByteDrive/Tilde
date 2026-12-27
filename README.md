@@ -25,7 +25,12 @@ bun run dev
 | GreenMail     | SMTP 3025, IMAP 3143         |
 
 To fetch and send mail, copy `.env.example` to `.env` and set `TILDE_SECRET_KEY`.
-There is no screen for connecting a mailbox yet.
+Then, with `bun run dev` running:
+
+```sh
+bun run admin create-agent you@example.org "Your Name"
+bun run admin add-mailbox support@example.org fresh --imap imap.example.org:993 --smtp smtp.example.org:465
+```
 
 Checks: `bun run lint`, `bun run format:check`, `bun run typecheck`, `bun run test`, and
 `bun run test:integration` (needs `bun run services` first).

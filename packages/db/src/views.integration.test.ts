@@ -107,10 +107,10 @@ describe(`views over ${SEEDED} conversations`, () => {
     const { result, ms } = await timed(() =>
       searchConversations(test.db, 'zeppelin', { agentId: ann }),
     );
-    expect(result.map((i) => i.id)).toEqual([4242]);
+    expect(result.items.map((i) => i.id)).toEqual([4242]);
     expect(ms).toBeLessThan(300);
     const bySubject = await searchConversations(test.db, '"ticket 77"', { agentId: ann });
-    expect(bySubject.map((i) => i.id)).toEqual([77]);
+    expect(bySubject.items.map((i) => i.id)).toEqual([77]);
   });
 
   it('shows shared views and your own, and refuses bad filters', async () => {

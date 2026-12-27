@@ -10,3 +10,4 @@ export * from './views';
 export * from './incoming';
 export * from './replies';
 export * from './webhooks';
+export * from './queries';
