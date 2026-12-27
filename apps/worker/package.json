@@ -8,7 +8,12 @@
     "dev": "bun --env-file=../../.env --watch src/main.ts"
   },
   "dependencies": {
+    "@tilde/core": "workspace:*",
+    "@tilde/db": "workspace:*",
     "@tilde/shared": "workspace:*",
+    "@tilde/storage": "workspace:*",
+    "@tilde/threading": "workspace:*",
+    "@tilde/transports": "workspace:*",
     "bullmq": "^6.9.2",
     "ioredis": "^6.2.0"
   }

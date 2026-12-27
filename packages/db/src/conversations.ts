@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import type { Db } from './client';
+import type { Db, Executor, Tx } from './client';
 import {
   conversationReads,
   conversations,
@@ -10,13 +10,12 @@ import {
   tags,
 } from './schema';
 
-type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type NewMessage = Omit<typeof messages.$inferInsert, 'conversationId'> & { rfcMessageId?: string };
 type NewParticipant = Omit<typeof participants.$inferInsert, 'conversationId'>;
 type NewConversation = typeof conversations.$inferInsert & { participants?: NewParticipant[] };
 
 export function createConversation(
-  db: Db,
+  db: Executor,
   { participants: people = [], ...values }: NewConversation,
 ) {
   return db.transaction(async (tx) => {
@@ -38,7 +37,7 @@ export function createConversation(
 }
 
 /** Locks a conversation, following a merge to the conversation that replaced it. */
-async function lockLive(tx: Tx, id: number): Promise<number> {
+export async function lockLive(tx: Tx, id: number): Promise<number> {
   const [row] = await tx
     .select({ mergedIntoId: conversations.mergedIntoId })
     .from(conversations)
@@ -50,7 +49,7 @@ async function lockLive(tx: Tx, id: number): Promise<number> {
 
 /** A duplicate rfcMessageId throws and stores nothing. */
 export function addMessage(
-  db: Db,
+  db: Executor,
   conversationId: number,
   { rfcMessageId, ...values }: NewMessage,
 ) {

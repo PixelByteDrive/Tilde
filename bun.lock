@@ -43,7 +43,12 @@
       "name": "@tilde/worker",
       "version": "0.0.0",
       "dependencies": {
+        "@tilde/core": "workspace:*",
+        "@tilde/db": "workspace:*",
         "@tilde/shared": "workspace:*",
+        "@tilde/storage": "workspace:*",
+        "@tilde/threading": "workspace:*",
+        "@tilde/transports": "workspace:*",
         "bullmq": "^6.9.2",
         "ioredis": "^6.2.0",
       },
@@ -56,6 +61,7 @@
       "name": "@tilde/db",
       "version": "0.0.0",
       "dependencies": {
+        "@tilde/core": "workspace:*",
         "@tilde/shared": "workspace:*",
         "drizzle-orm": "0.45.4",
         "postgres": "^4.3.0",
@@ -70,6 +76,10 @@
     },
     "packages/shared": {
       "name": "@tilde/shared",
+      "version": "0.0.0",
+    },
+    "packages/storage": {
+      "name": "@tilde/storage",
       "version": "0.0.0",
     },
     "packages/threading": {
@@ -271,6 +281,8 @@
     "@tilde/rules": ["@tilde/rules@workspace:packages/rules"],
 
     "@tilde/shared": ["@tilde/shared@workspace:packages/shared"],
+
+    "@tilde/storage": ["@tilde/storage@workspace:packages/storage"],
 
     "@tilde/threading": ["@tilde/threading@workspace:packages/threading"],
 

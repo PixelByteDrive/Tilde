@@ -49,3 +49,6 @@ next-env.d.ts
 
 # build output
 dist/
+
+# local mail and attachment storage
+/data/
