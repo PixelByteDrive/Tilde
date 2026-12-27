@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/.env*
+data
+deploy/*
+!deploy/Caddyfile
+test-results
+.git
+.github
+backups

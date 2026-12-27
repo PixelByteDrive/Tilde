@@ -6,3 +6,4 @@ fixtures
 packages/db/drizzle
 data
 test-results
+backups

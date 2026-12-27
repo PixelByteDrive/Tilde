@@ -13,6 +13,6 @@ const app = await buildApp(
     secretKey: config.secretKey,
     secureCookies: config.secureCookies,
   },
-  { logger: true },
+  { logger: true, trustProxy: config.trustProxy },
 );
 await app.listen({ host: config.apiHost, port: config.apiPort });
