@@ -1,3 +1,4 @@
+import { Rejected } from '@tilde/core';
 import { deriveKey, type Storage } from '@tilde/storage';
 import { replyHeaders } from '@tilde/threading';
 import type { OutboundMessage } from '@tilde/transports';
@@ -93,7 +94,7 @@ export function queueReply(db: Executor, { storage, secretKey }: Outbox, reply: 
     const to = lower(reply.to ?? [customerEmail]);
     const cc = lower(reply.cc ?? []);
     if (to.length === 0 || [...to, ...cc].some((address) => !address.includes('@'))) {
-      throw new Error('A reply needs valid recipient addresses');
+      throw new Rejected('A reply needs valid recipient addresses', 400);
     }
     const outbound: OutboundMessage = {
       ...headers,

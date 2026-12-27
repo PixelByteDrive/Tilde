@@ -1,3 +1,4 @@
+import { Rejected } from '@tilde/core';
 import { type Action, parseMacroActions } from '@tilde/core';
 import type { Storage } from '@tilde/storage';
 import { and, eq, sql } from 'drizzle-orm';
@@ -151,6 +152,6 @@ export async function runMacro(
   conversationId: number,
 ) {
   const [macro] = await db.select().from(macros).where(eq(macros.id, macroId));
-  if (!macro) throw new Error(`Macro ${macroId} not found`);
+  if (!macro) throw new Rejected(`Macro ${macroId} not found`, 404);
   await runActions(db, context, conversationId, parseMacroActions(macro.actions));
 }
