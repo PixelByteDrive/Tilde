@@ -1,6 +1,20 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Agent } from '@tilde/shared';
-import { useEffect, useState } from 'react';
+import { KeyboardIcon, LogOutIcon } from 'lucide-react';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Kbd } from '@/components/ui/kbd';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarHeader,
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+} from '@/components/ui/sidebar';
+import { useShortcuts } from '@/lib/keys';
 import { api } from './api';
 import { Drawer } from './Drawer';
 import { Ticket } from './Ticket';
@@ -19,6 +33,19 @@ const SHORTCUTS = [
   ['Esc', 'Leave a text box or menu'],
 ];
 
+const open = (id: number) => {
+  location.hash = String(id);
+};
+
+/** Moves through the cards in the order they are on screen, whichever groups are open. */
+function step(by: number) {
+  const cards = [...document.querySelectorAll<HTMLElement>('[data-ticket]')];
+  const at = cards.findIndex((c) => Number(c.dataset.ticket) === fromHash());
+  const card = cards[Math.min(Math.max(at < 0 ? 0 : at + by, 0), cards.length - 1)];
+  card?.scrollIntoView({ block: 'nearest' });
+  if (card) open(Number(card.dataset.ticket));
+}
+
 export function Inbox({ me }: { me: Agent }) {
   const queries = useQueryClient();
   const [selected, setSelected] = useState(fromHash);
@@ -28,10 +55,6 @@ export function Inbox({ me }: { me: Agent }) {
     queryFn: () => api<{ items: Agent[] }>('/agents'),
   });
 
-  const open = (id: number) => {
-    location.hash = String(id);
-  };
-
   useEffect(() => {
     const changed = () => setSelected(fromHash());
     addEventListener('hashchange', changed);
@@ -39,32 +62,19 @@ export function Inbox({ me }: { me: Agent }) {
   }, []);
 
   useEffect(() => {
-    function pressed(event: KeyboardEvent) {
-      const target = event.target as HTMLElement;
-      const typing = target.matches('input, textarea, select');
-      if (event.key === 'Escape') {
-        setHelp(false);
-        target.blur();
-      }
-      if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.key === 'j' || event.key === 'k') {
-        // The order on screen is the order of travel, whichever groups are open.
-        const cards = [...document.querySelectorAll<HTMLElement>('[data-ticket]')];
-        const at = cards.findIndex((c) => Number(c.dataset.ticket) === fromHash());
-        const next = at < 0 ? 0 : at + (event.key === 'j' ? 1 : -1);
-        const card = cards[Math.min(Math.max(next, 0), cards.length - 1)];
-        card?.scrollIntoView({ block: 'nearest' });
-        if (card) open(Number(card.dataset.ticket));
-      } else if (event.key === '/') {
-        event.preventDefault();
-        document.querySelector<HTMLInputElement>('#search')?.focus();
-      } else if (event.key === '?') {
-        setHelp((shown) => !shown);
-      }
-    }
-    addEventListener('keydown', pressed);
-    return () => removeEventListener('keydown', pressed);
+    const leave = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') (event.target as HTMLElement).blur();
+    };
+    addEventListener('keydown', leave);
+    return () => removeEventListener('keydown', leave);
   }, []);
+
+  useShortcuts({
+    j: () => step(1),
+    k: () => step(-1),
+    '/': () => document.querySelector<HTMLInputElement>('#search')?.focus(),
+    '?': () => setHelp(true),
+  });
 
   async function signOut() {
     await api('/auth/logout', {});
@@ -72,42 +82,60 @@ export function Inbox({ me }: { me: Agent }) {
   }
 
   return (
-    <div className="inbox">
-      <aside className="drawer">
-        <header>
+    <SidebarProvider className="h-dvh" style={{ '--sidebar-width': '19rem' } as CSSProperties}>
+      <Sidebar>
+        <SidebarHeader className="flex-row items-center gap-2 px-3 pt-3">
           <strong>Tilde</strong>
-          <span className="muted">
+          <span className="text-xs text-muted-foreground">
             {me.name}
             {me.role === 'admin' && ' · admin'}
           </span>
-          <button className="quiet" onClick={signOut}>
-            Sign out
-          </button>
-        </header>
-        <Drawer selected={selected} onOpen={open} />
-        <button className="quiet" onClick={() => setHelp(!help)}>
-          Keyboard shortcuts (?)
-        </button>
-      </aside>
-      {selected ? (
-        <Ticket key={selected} id={selected} me={me} agents={agents.data?.items ?? []} />
-      ) : (
-        <main className="empty">Pick a ticket, or press j.</main>
-      )}
-      {help && (
-        <div className="overlay" role="dialog" aria-label="Keyboard shortcuts">
-          <dl>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="ml-auto"
+            aria-label="Sign out"
+            onClick={signOut}
+          >
+            <LogOutIcon />
+          </Button>
+        </SidebarHeader>
+        <SidebarContent>
+          <Drawer selected={selected} onOpen={open} />
+        </SidebarContent>
+        <SidebarFooter>
+          <Button variant="ghost" size="sm" onClick={() => setHelp(true)}>
+            <KeyboardIcon />
+            Keyboard shortcuts
+            <Kbd>?</Kbd>
+          </Button>
+        </SidebarFooter>
+      </Sidebar>
+      <SidebarInset className="min-w-0 flex-row overflow-hidden">
+        <SidebarTrigger className="absolute top-2 right-2 z-10 md:hidden" />
+        {selected ? (
+          <Ticket key={selected} id={selected} me={me} agents={agents.data?.items ?? []} />
+        ) : (
+          <p className="m-auto text-muted-foreground">Pick a ticket, or press j.</p>
+        )}
+      </SidebarInset>
+      <Dialog open={help} onOpenChange={setHelp}>
+        <DialogContent aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>Keyboard shortcuts</DialogTitle>
+          </DialogHeader>
+          <dl className="grid gap-2 text-sm">
             {SHORTCUTS.map(([keys, what]) => (
-              <div key={keys}>
-                <dt>
-                  <kbd>{keys}</kbd>
-                </dt>
-                <dd>{what}</dd>
+              <div key={keys} className="flex items-center justify-between gap-4">
+                <dt>{what}</dt>
+                <dd>
+                  <Kbd>{keys}</Kbd>
+                </dd>
               </div>
             ))}
           </dl>
-        </div>
-      )}
-    </div>
+        </DialogContent>
+      </Dialog>
+    </SidebarProvider>
   );
 }

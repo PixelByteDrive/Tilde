@@ -1,11 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Agent, Conversation, Message, Page } from '@tilde/shared';
 import { useEffect } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { useShortcuts } from '@/lib/keys';
 import { api, useChange } from './api';
 import { Composer } from './Composer';
-import { Menu } from './Menu';
 import { MessageView } from './MessageView';
-import { Sidebar } from './Sidebar';
+import { ShortcutMenu } from './ShortcutMenu';
+import { CustomerPanel } from './CustomerPanel';
 
 async function allMessages(id: number) {
   const messages: Message[] = [];
@@ -51,38 +55,40 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
   const claim = () => act.mutate({ type: 'assign', assigneeId: me.id });
   const toggle = () => act.mutate({ type: 'set_status', status: closed ? 'open' : 'closed' });
 
-  useEffect(() => {
-    function pressed(event: KeyboardEvent) {
-      const target = event.target as HTMLElement;
-      if (target.matches('input, textarea, select') || event.metaKey || event.ctrlKey) return;
-      if (event.key === 'c') claim();
-      if (event.key === 'e') toggle();
-    }
-    addEventListener('keydown', pressed);
-    return () => removeEventListener('keydown', pressed);
-  });
+  useShortcuts(ticket ? { c: claim, e: toggle } : {});
 
   if (!ticket) {
-    return <main className="empty">{conversation.error?.message ?? 'Loading…'}</main>;
+    return (
+      <p className="m-auto text-muted-foreground">{conversation.error?.message ?? 'Loading…'}</p>
+    );
   }
   const names = new Map(agents.map((a) => [a.id, a.name]));
   const failure = act.error ?? retry.error;
+  const set = (status: string) => act.mutate({ type: 'set_status', status });
 
   return (
     <>
-      <main className="ticket">
-        <header>
-          <h2>{ticket.subject}</h2>
-          <p className="muted">
-            {ticket.status}
-            {ticket.snoozedUntil && ` until ${new Date(ticket.snoozedUntil).toLocaleString()}`}
-            {' · '}
-            {ticket.assigneeId ? names.get(ticket.assigneeId) : 'unclaimed'}
-            {ticket.needsReview && ' · check this is threaded correctly'}
+      <section className="flex min-w-0 flex-1 flex-col" aria-label="Ticket">
+        <header className="grid gap-2 border-b px-4 py-3">
+          <h2 className="pr-8 text-lg font-semibold">{ticket.subject}</h2>
+          <p
+            className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+            data-testid="ticket-state"
+          >
+            <Badge variant="outline">{ticket.status}</Badge>
+            {ticket.snoozedUntil && (
+              <span>snoozed until {new Date(ticket.snoozedUntil).toLocaleString()}</span>
+            )}
+            <span>{ticket.assigneeId ? names.get(ticket.assigneeId) : 'unclaimed'}</span>
+            {ticket.needsReview && <Badge variant="destructive">check the threading</Badge>}
           </p>
-          <div className="actions">
-            {ticket.assigneeId !== me.id && <button onClick={claim}>Claim</button>}
-            <Menu
+          <div className="flex flex-wrap gap-2">
+            {ticket.assigneeId !== me.id && (
+              <Button size="sm" onClick={claim}>
+                Claim
+              </Button>
+            )}
+            <ShortcutMenu
               label="Assign"
               shortcut="a"
               options={[
@@ -96,7 +102,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                 },
               ]}
             />
-            <Menu
+            <ShortcutMenu
               label="Snooze"
               shortcut="s"
               options={[
@@ -111,20 +117,24 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                 },
               ]}
             />
-            <button onClick={toggle}>{closed ? 'Reopen' : 'Close'}</button>
-            {ticket.status === 'spam' ? (
-              <button onClick={() => act.mutate({ type: 'set_status', status: 'open' })}>
-                Not spam
-              </button>
-            ) : (
-              <button onClick={() => act.mutate({ type: 'set_status', status: 'spam' })}>
-                Spam
-              </button>
-            )}
+            <Button variant="outline" size="sm" onClick={toggle}>
+              {closed ? 'Reopen' : 'Close'}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => set(ticket.status === 'spam' ? 'open' : 'spam')}
+            >
+              {ticket.status === 'spam' ? 'Not spam' : 'Spam'}
+            </Button>
           </div>
-          {failure && <p className="error">{failure.message}</p>}
+          {failure && (
+            <Alert variant="destructive">
+              <AlertDescription>{failure.message}</AlertDescription>
+            </Alert>
+          )}
         </header>
-        <div className="thread">
+        <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
           {messages.data?.map((message) => (
             <MessageView
               key={message.id}
@@ -137,11 +147,11 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
               onRetry={() => retry.mutate(message.id)}
             />
           ))}
-          {messages.error && <p className="error">{messages.error.message}</p>}
+          {messages.error && <p className="text-destructive">{messages.error.message}</p>}
         </div>
         <Composer id={id} to={ticket.customer.primaryEmail} />
-      </main>
-      <Sidebar ticket={ticket} />
+      </section>
+      <CustomerPanel ticket={ticket} />
     </>
   );
 }

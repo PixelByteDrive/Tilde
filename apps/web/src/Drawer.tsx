@@ -1,6 +1,19 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { Card, Page, View } from '@tilde/shared';
+import { ChevronRightIcon } from 'lucide-react';
 import { useState } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import {
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarInput,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from '@/components/ui/sidebar';
 import { ago, api } from './api';
 
 interface Props {
@@ -27,33 +40,49 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
   });
   const cards = list.data?.pages.flatMap((page) => page.items) ?? [];
   return (
-    <>
+    <SidebarMenu>
       {cards.map((card) => (
-        <button
-          key={card.id}
-          data-ticket={card.id}
-          className={`card${card.unread ? ' unread' : ''}`}
-          aria-current={card.id === selected}
-          onClick={() => onOpen(card.id)}
-        >
-          <span className="line muted">
-            <span>{card.customerName ?? card.customerEmail}</span>
-            <span>{ago(card.activity)}</span>
-          </span>
-          <span className="subject">
-            {card.unread && <span className="dot" role="img" aria-label="Unread" />}
-            {card.subject}
-          </span>
-          <span className="line muted">{card.assigneeName ?? 'unclaimed'}</span>
-        </button>
+        <SidebarMenuItem key={card.id}>
+          <SidebarMenuButton
+            data-ticket={card.id}
+            isActive={card.id === selected}
+            aria-current={card.id === selected}
+            className="h-auto flex-col items-stretch gap-0.5 py-2"
+            onClick={() => onOpen(card.id)}
+          >
+            <span className="flex justify-between gap-2 text-xs text-muted-foreground">
+              <span className="truncate">{card.customerName ?? card.customerEmail}</span>
+              <span>{ago(card.activity)}</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              {card.unread && (
+                <span
+                  className="size-2 shrink-0 rounded-full bg-blue-500"
+                  role="img"
+                  aria-label="Unread"
+                />
+              )}
+              <span className={`truncate ${card.unread ? 'font-semibold' : ''}`}>
+                {card.subject}
+              </span>
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {card.assigneeName ?? 'unclaimed'}
+            </span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
       ))}
-      {list.isSuccess && cards.length === 0 && <p className="muted pad">Nothing here.</p>}
-      {list.hasNextPage && (
-        <button className="quiet" onClick={() => list.fetchNextPage()}>
-          Load more
-        </button>
+      {list.isSuccess && cards.length === 0 && (
+        <li className="px-2 py-1 text-xs text-muted-foreground">Nothing here.</li>
       )}
-    </>
+      {list.hasNextPage && (
+        <li>
+          <Button variant="ghost" size="sm" onClick={() => list.fetchNextPage()}>
+            Load more
+          </Button>
+        </li>
+      )}
+    </SidebarMenu>
   );
 }
 
@@ -74,16 +103,20 @@ export function Drawer(props: Props) {
 
   return (
     <nav>
-      <input
-        id="search"
-        type="search"
-        placeholder="Search"
-        aria-label="Search tickets"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-      />
+      <div className="px-2 pb-1">
+        <SidebarInput
+          id="search"
+          type="search"
+          placeholder="Search"
+          aria-label="Search tickets"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </div>
       {search.trim() ? (
-        <Cards path={`/search?q=${encodeURIComponent(search)}`} {...props} />
+        <SidebarGroup>
+          <Cards path={`/search?q=${encodeURIComponent(search)}`} {...props} />
+        </SidebarGroup>
       ) : (
         views.data?.items.map((view) => {
           const key = view.id === null ? view.name : `saved-${view.id}`;
@@ -92,16 +125,25 @@ export function Drawer(props: Props) {
             ? `/conversations?viewId=${view.id}`
             : `/conversations?view=${encodeURIComponent(view.name)}`;
           return (
-            <section key={key} aria-label={view.name}>
-              <button className="group" aria-expanded={shown} onClick={() => toggle(key, !shown)}>
-                <span>{view.name}</span>
-                <span>
-                  {view.count}
-                  {view.capped && '+'} {shown ? '⌄' : '›'}
-                </span>
-              </button>
-              {shown && <Cards path={path} {...props} />}
-            </section>
+            <Collapsible key={key} open={shown} onOpenChange={(value) => toggle(key, value)}>
+              <SidebarGroup className="py-0" role="region" aria-label={view.name}>
+                <SidebarGroupLabel asChild>
+                  <CollapsibleTrigger className="group/trigger w-full gap-1 hover:bg-sidebar-accent">
+                    <ChevronRightIcon className="transition-transform group-data-[state=open]/trigger:rotate-90" />
+                    {view.name}
+                    <Badge variant="secondary" className="ml-auto">
+                      {view.count}
+                      {view.capped && '+'}
+                    </Badge>
+                  </CollapsibleTrigger>
+                </SidebarGroupLabel>
+                <CollapsibleContent>
+                  <SidebarGroupContent>
+                    <Cards path={path} {...props} />
+                  </SidebarGroupContent>
+                </CollapsibleContent>
+              </SidebarGroup>
+            </Collapsible>
           );
         })
       )}

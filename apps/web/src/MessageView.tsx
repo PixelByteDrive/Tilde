@@ -1,4 +1,5 @@
 import type { Message } from '@tilde/shared';
+import { Button } from '@/components/ui/button';
 
 /**
  * Mail is written by strangers. It is sanitized on the server, and shown here in a frame
@@ -11,6 +12,7 @@ function MailFrame({ html }: { html: string }) {
   return (
     <iframe
       title="Email body"
+      className="w-full rounded-md border-0 bg-white"
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       srcDoc={document}
       onLoad={(event) => {
@@ -30,10 +32,20 @@ interface Props {
   onRetry: () => void;
 }
 
+const LOOK = {
+  inbound: 'bg-card',
+  outbound: 'ml-[8%] bg-muted/50',
+  note: 'border-amber-500/30 bg-amber-500/10',
+};
+
 export function MessageView({ message, author, onRetry }: Props) {
+  const failed = message.sentStatus === 'failed';
   return (
-    <article className={message.direction}>
-      <div className="line muted">
+    <article
+      data-direction={message.direction}
+      className={`grid gap-2 rounded-xl border p-3 text-sm ${LOOK[message.direction]}`}
+    >
+      <div className="flex justify-between gap-2 text-xs text-muted-foreground">
         <span>
           {author}
           {message.direction === 'note' && ' · internal note'}
@@ -43,17 +55,30 @@ export function MessageView({ message, author, onRetry }: Props) {
       {message.bodyHtml ? (
         <MailFrame html={message.bodyHtml} />
       ) : (
-        <div className="text">{message.bodyText}</div>
+        <div className="break-words whitespace-pre-wrap">{message.bodyText}</div>
       )}
       {message.attachments.map((file) => (
-        <a key={file.id} className="file" href={`/api/attachments/${file.id}`} download>
+        <a
+          key={file.id}
+          className="underline underline-offset-4"
+          href={`/api/attachments/${file.id}`}
+          download
+        >
           {file.filename} ({Math.ceil(file.size / 1024)} KB)
         </a>
       ))}
       {message.sentStatus && (
-        <div className={`state ${message.sentStatus}`}>
-          {STATE[message.sentStatus]}
-          {message.sentStatus === 'failed' && <button onClick={onRetry}>Send again</button>}
+        <div
+          className={`flex items-center justify-end gap-2 text-xs ${
+            failed ? 'text-destructive' : 'text-muted-foreground'
+          }`}
+        >
+          <span>{STATE[message.sentStatus]}</span>
+          {failed && (
+            <Button variant="outline" size="xs" onClick={onRetry}>
+              Send again
+            </Button>
+          )}
         </div>
       )}
     </article>

@@ -1,6 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Agent } from '@tilde/shared';
 import { useState, type FormEvent } from 'react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { api, ApiError } from './api';
 import { Inbox } from './Inbox';
 
@@ -20,19 +25,44 @@ function Login() {
   }
 
   return (
-    <form className="login" onSubmit={submit}>
-      <h1>Tilde</h1>
-      <label>
-        Email
-        <input name="email" type="email" autoComplete="username" required autoFocus />
-      </label>
-      <label>
-        Password
-        <input name="password" type="password" autoComplete="current-password" required />
-      </label>
-      <button className="primary">Sign in</button>
-      {error && <p className="error">{error}</p>}
-    </form>
+    <main className="grid min-h-dvh place-items-center p-4">
+      <Card className="w-full max-w-sm">
+        <CardHeader>
+          <CardTitle className="text-2xl">Tilde</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form className="grid gap-4" onSubmit={submit}>
+            <div className="grid gap-2">
+              <Label htmlFor="email">Email</Label>
+              <Input
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="username"
+                required
+                autoFocus
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+              />
+            </div>
+            <Button type="submit">Sign in</Button>
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+          </form>
+        </CardContent>
+      </Card>
+    </main>
   );
 }
 
@@ -44,5 +74,9 @@ export function App() {
   });
   if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
   if (me.data) return <Inbox me={me.data.agent} />;
-  return <p className="empty">{me.error ? 'Cannot reach Tilde.' : 'Loading…'}</p>;
+  return (
+    <p className="grid min-h-dvh place-items-center text-muted-foreground">
+      {me.error ? 'Cannot reach Tilde.' : 'Loading…'}
+    </p>
+  );
 }

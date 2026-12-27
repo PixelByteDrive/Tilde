@@ -36,22 +36,34 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   await page.keyboard.press('n');
   await page.keyboard.type('Told them on the phone too.');
   await page.keyboard.press('Control+Enter');
-  await expect(page.locator('article.note')).toContainText('Told them on the phone');
+  await expect(page.locator('article[data-direction="note"]')).toContainText(
+    'Told them on the phone',
+  );
 
   // Assign to a teammate from the menu.
   await page.keyboard.press('Escape');
   await page.keyboard.press('a');
+  const bob = page.getByRole('menuitem', { name: 'Bob' });
+  await expect(page.getByRole('menuitem', { name: 'Ann' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
+  await expect(bob).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.locator('.ticket header p')).toContainText('Bob');
+  await expect(page.getByTestId('ticket-state')).toContainText('Bob');
 
+  await expect(page.getByRole('menu')).toBeHidden();
   await page.keyboard.press('s');
+  await expect(page.getByRole('menuitem', { name: '3 hours' })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.locator('.ticket header p')).toContainText('snoozed until');
+  await expect(page.getByTestId('ticket-state')).toContainText('snoozed until');
 
+  await expect(page.getByRole('menu')).toBeHidden();
   await page.keyboard.press('e');
-  await expect(page.locator('.ticket header p')).toContainText('closed');
-  await page.screenshot({ path: 'test-results/inbox.png' });
+  await expect(page.getByTestId('ticket-state')).toContainText('closed');
+  await page.screenshot({ path: 'test-results/inbox-dark.png' });
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.waitForTimeout(600); // Let the colour transitions finish.
+  await page.screenshot({ path: 'test-results/inbox-light.png' });
 
   await page.keyboard.press('/');
   await page.keyboard.type('reset');

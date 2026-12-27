@@ -1,7 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { useShortcuts } from '@/lib/keys';
 import { api, useChange } from './api';
-import { Menu } from './Menu';
+import { ShortcutMenu } from './ShortcutMenu';
 
 type Mode = 'reply' | 'note';
 
@@ -43,17 +46,11 @@ export function Composer({ id, to }: { id: number; to: string }) {
     setText(drafts.get(`${id}:${next}`) ?? '');
   }
 
-  useEffect(() => {
-    function pressed(event: globalThis.KeyboardEvent) {
-      if ((event.target as HTMLElement).matches('input, textarea, select')) return;
-      if ((event.key !== 'r' && event.key !== 'n') || event.metaKey || event.ctrlKey) return;
-      event.preventDefault();
-      change(event.key === 'r' ? 'reply' : 'note');
-      box.current?.focus();
-    }
-    addEventListener('keydown', pressed);
-    return () => removeEventListener('keydown', pressed);
-  });
+  function focus(next: Mode) {
+    change(next);
+    box.current?.focus();
+  }
+  useShortcuts({ r: () => focus('reply'), n: () => focus('note') });
 
   const ready = text.trim() !== '' && !send.isPending;
   function keys(event: KeyboardEvent) {
@@ -61,16 +58,26 @@ export function Composer({ id, to }: { id: number; to: string }) {
   }
 
   return (
-    <div className={`composer ${mode}`}>
-      <div className="actions">
-        <button aria-pressed={mode === 'reply'} onClick={() => change('reply')}>
+    <div className={`grid gap-2 border-t p-4 ${mode === 'note' ? 'bg-amber-500/10' : ''}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant={mode === 'reply' ? 'secondary' : 'ghost'}
+          size="sm"
+          aria-pressed={mode === 'reply'}
+          onClick={() => change('reply')}
+        >
           Reply
-        </button>
-        <button aria-pressed={mode === 'note'} onClick={() => change('note')}>
+        </Button>
+        <Button
+          variant={mode === 'note' ? 'secondary' : 'ghost'}
+          size="sm"
+          aria-pressed={mode === 'note'}
+          onClick={() => change('note')}
+        >
           Internal note
-        </button>
+        </Button>
         {!!macros.data?.items.length && (
-          <Menu
+          <ShortcutMenu
             label="Macros"
             options={macros.data.items.map((m) => ({
               label: m.name,
@@ -78,22 +85,24 @@ export function Composer({ id, to }: { id: number; to: string }) {
             }))}
           />
         )}
-        <span className="muted">{mode === 'reply' ? `To ${to}` : 'Only your team sees this'}</span>
+        <span className="text-xs text-muted-foreground">
+          {mode === 'reply' ? `To ${to}` : 'Only your team sees this'}
+        </span>
       </div>
-      <textarea
+      <Textarea
         ref={box}
         aria-label={mode === 'reply' ? 'Reply' : 'Internal note'}
-        rows={5}
+        className="min-h-28 bg-background"
         value={text}
         onChange={(event) => write(event.target.value)}
         onKeyDown={keys}
       />
-      <div className="actions">
-        <button className="primary" disabled={!ready} onClick={() => send.mutate()}>
+      <div className="flex items-center gap-3">
+        <Button size="sm" disabled={!ready} onClick={() => send.mutate()}>
           {mode === 'reply' ? 'Send reply' : 'Add note'}
-        </button>
+        </Button>
         {(send.error ?? macro.error) && (
-          <span className="error">{(send.error ?? macro.error)!.message}</span>
+          <span className="text-sm text-destructive">{(send.error ?? macro.error)!.message}</span>
         )}
       </div>
     </div>
