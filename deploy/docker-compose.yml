@@ -5,8 +5,11 @@ x-logging: &logging
   driver: json-file
   options: { max-size: 10m, max-file: '5' }
 
+# One image runs everything of Tilde's. TILDE_VERSION in deploy/.env picks the release.
+x-image: &image ghcr.io/pixelbytedrive/tilde:${TILDE_VERSION:?set it in deploy/.env}
+
 x-app: &app
-  image: tilde-app
+  image: *image
   environment:
     DATABASE_URL: postgres://tilde:${POSTGRES_PASSWORD:?set it in deploy/.env}@postgres:5432/tilde
     REDIS_URL: redis://redis:6379
@@ -46,7 +49,6 @@ services:
   # Runs on every start and exits. The API and worker wait for it to succeed.
   migrate:
     <<: *app
-    build: { context: .., target: app }
     command: ['bun', 'packages/db/src/migrate-cli.ts']
     depends_on:
       postgres: { condition: service_healthy }
@@ -72,8 +74,10 @@ services:
       redis: { condition: service_healthy }
 
   web:
-    build: { context: .., target: web }
-    image: tilde-web
+    image: *image
+    command: ['caddy', 'run', '--config', '/etc/caddy/Caddyfile', '--adapter', 'caddyfile']
+    # Binds ports 80 and 443 and owns the certificate volume.
+    user: root
     restart: unless-stopped
     environment:
       TILDE_DOMAIN: ${TILDE_DOMAIN:?set it in deploy/.env}
