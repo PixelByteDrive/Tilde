@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 - 2026-12-27
 
-First release, to be 0.1.0.
+First release.
 
 - A shared inbox for one support address or several, over IMAP and SMTP, with optional import of
   history.
 - Email threading by message headers and signed reply addresses.
+- Writing new mail, rich text formatting, and sending a reply and snoozing in one step.
+- Assigning several people to a ticket, ticket states (new, response, follow up) and list filters.
 - Assignment, snooze, merge and split, internal notes, and per-person unread markers.
 - Macros and rules, saved views and full-text search.
 - A web app with keyboard shortcuts, and admin and agent roles.
