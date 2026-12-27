@@ -118,7 +118,8 @@ export function storeIncoming(db: Db, mail: IncomingMail) {
         subject: mail.subject,
         mailboxId: mail.mailboxId,
         customerId,
-        status: imported ? 'closed' : 'open',
+        // History, and mail the team started elsewhere, is not waiting on anyone.
+        status: imported || mail.direction === 'outbound' ? 'closed' : 'open',
         ...dates,
       }));
     } else {

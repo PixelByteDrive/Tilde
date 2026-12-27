@@ -11,6 +11,7 @@ export interface ParsedEmail {
   from: string | null;
   to: string[];
   cc: string[];
+  replyTo: string[];
   /** Where the server says it put the message, which survives a rewritten To. */
   deliveredTo: string[];
   subject: string;
@@ -56,6 +57,7 @@ export async function parseEmail(raw: Buffer): Promise<ParsedEmail> {
     from,
     to: addresses(mail.to),
     cc: addresses(mail.cc),
+    replyTo: addresses(mail.replyTo),
     deliveredTo: (headerValue(mail, 'delivered-to').match(/[^\s<>,]+@[^\s<>,]+/g) ?? []).map(
       (address) => address.toLowerCase(),
     ),

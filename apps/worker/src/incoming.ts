@@ -19,7 +19,7 @@ export interface IngestDeps {
   secretKey: string | undefined;
 }
 
-export type Source = 'live' | 'import-inbox' | 'import-sent';
+export type Source = 'live' | 'live-sent' | 'import-inbox' | 'import-sent';
 
 const UNKNOWN_SENDER = 'unknown-sender@invalid';
 /** Longer ids do not fit in the database index. */
@@ -46,7 +46,7 @@ export async function ingestMessage(
   const secret = deriveKey(deps.secretKey, 'threading').toString('hex');
   const rawMimeRef = await storage.put('mime', message.raw);
   const hashId = `<${createHash('sha256').update(message.raw).digest('hex')}@synthesized.invalid>`;
-  const importedAt = source === 'live' ? null : message.receivedAt;
+  const importedAt = source.startsWith('import') ? message.receivedAt : null;
   const stored = { rawMimeRef, providerMessageId: message.providerMessageId };
 
   async function file() {
@@ -63,7 +63,10 @@ export async function ingestMessage(
     const fromOwn = email.from !== null && isOwn(email.from);
     // In history, our own address in the inbox is a copy of something we sent. In new mail
     // the From line is no proof of that, so it is shown as incoming and nothing reacts to it.
-    const outbound = source === 'import-sent' || (source === 'import-inbox' && fromOwn);
+    const outbound = source.endsWith('sent') || (source === 'import-inbox' && fromOwn);
+    // Our own reply, filed in Sent by the provider, perhaps under a new Message-ID.
+    const ours = email.replyTo.some((a) => verifyReplyAddress(a, own, secret) !== null);
+    if (source === 'live-sent' && ours) return null;
     const other = outbound
       ? ([...email.to, ...email.cc].find((a) => validAddress(a) && !isOwn(a)) ?? own)
       : email.from;
@@ -112,8 +115,9 @@ export async function ingestMessage(
       attachments: files,
       importedAt,
       // An out-of-office answer is not the customer coming back.
-      reopens: !importedAt && !fromOwn && email.automated !== 'auto-reply',
-      event: importedAt || fromOwn ? null : { automated: email.automated },
+      reopens: !outbound && !importedAt && !fromOwn && email.automated !== 'auto-reply',
+      // No rule should answer someone the team has just written to.
+      event: outbound || importedAt || fromOwn ? null : { automated: email.automated },
     });
   }
 
