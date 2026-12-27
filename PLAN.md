@@ -150,6 +150,11 @@ work.
 - Assignment, snooze with wake-up job, merge and split as first-class operations (merge re-points
   message IDs, split creates a new conversation).
 
+- Connecting a mailbox offers **Import history** or **Start fresh** (only mail from then on).
+  Imported conversations arrive closed and read for everyone, and no rules or auto-replies run on
+  them. A later customer reply reopens the conversation as usual.
+- History import reads the Sent folder as well as the inbox, so threads include the team's replies.
+
 **Done when:** a conversation can go through every transition in a test suite, and a failed send can
 be retried without duplicating mail.
 
