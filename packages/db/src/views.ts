@@ -18,6 +18,21 @@ import {
 const activity = sql`coalesce(${conversations.lastMessageAt}, ${conversations.createdAt})`;
 const COUNT_CAP = 1000;
 
+/** Mail that reached, or is on its way to, the other side. */
+const exchanged = sql`${messages.conversationId} = ${conversations.id}
+  and ${messages.direction} <> 'note' and ${messages.sentStatus} is distinct from 'failed'`;
+
+/**
+ * Where the exchange stands: `new` until someone replies, then `responded`, or `followup`
+ * once the customer writes again.
+ */
+export const stage = sql<'new' | 'responded' | 'followup'>`case
+  when not exists (select 1 from ${messages}
+    where ${exchanged} and ${messages.direction} = 'outbound') then 'new'
+  when (select ${messages.direction} from ${messages} where ${exchanged}
+    order by ${messages.createdAt} desc, ${messages.id} desc limit 1) = 'inbound' then 'followup'
+  else 'responded' end`;
+
 function where(filters: ViewFilters, agentId: number) {
   const { status, assignee, teamId, mailboxId, customerId, channel, language } = filters;
   return and(
@@ -54,6 +69,7 @@ async function cards(
       id: conversations.id,
       subject: conversations.subject,
       status: conversations.status,
+      stage,
       assigneeName: agents.name,
       customerName: customers.name,
       customerEmail: customers.primaryEmail,
@@ -119,7 +135,12 @@ export async function countView(db: Executor, filters: ViewFilters, agentId: num
 }
 
 /** Finds words in subjects, messages and notes. Spam and trash are left out. */
-export function searchConversations(db: Executor, query: string, options: PageOptions) {
+export function searchConversations(
+  db: Executor,
+  query: string,
+  options: PageOptions,
+  filters: ViewFilters = {},
+) {
   const words = sql`websearch_to_tsquery('simple', ${query.slice(0, 500)})`;
   const matching = sql`${conversations.id} in (
     select ${conversations.id} from ${conversations}
@@ -130,8 +151,9 @@ export function searchConversations(db: Executor, query: string, options: PageOp
   return paged(
     db,
     and(
-      isNull(conversations.mergedIntoId),
-      notInArray(conversations.status, ['spam', 'trash']),
+      where(filters, options.agentId),
+      // Unless asked for by status.
+      filters.status ? undefined : notInArray(conversations.status, ['spam', 'trash']),
       matching,
     ),
     options,

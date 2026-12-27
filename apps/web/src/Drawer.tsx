@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { Card, Page, View } from '@tilde/shared';
-import { ChevronRightIcon } from 'lucide-react';
+import { ChevronRightIcon, SearchIcon, SquarePenIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -8,12 +8,15 @@ import {
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
-  SidebarInput,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { ago, api } from './api';
+import { CardActions } from './CardActions';
+import { Compose } from './Compose';
+import { filtering, filterQuery, FilterMenu, NO_FILTERS } from './Filters';
+import { StageBadge } from './stage';
 
 interface Props {
   selected: number | null;
@@ -21,7 +24,11 @@ interface Props {
 }
 
 /** What the built-in views are called here. The API keeps its own names for them. */
-const TITLES: Record<string, string> = { Mine: 'My tickets', Teammates: 'Other tickets' };
+const TITLES: Record<string, string> = {
+  Mine: 'My tickets',
+  Teammates: 'Other tickets',
+  Closed: 'Resolved',
+};
 
 /** Which groups are open is remembered on this device only, and is fine to lose. */
 function remembered(): Record<string, boolean> {
@@ -76,10 +83,12 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
                 {card.subject}
               </span>
             </span>
-            <span className="text-xs text-muted-foreground">
-              {card.assigneeName ?? 'Unclaimed'}
+            <span className="flex justify-between gap-2 text-xs text-muted-foreground">
+              <span className="truncate">{card.assigneeName ?? 'Unclaimed'}</span>
+              <StageBadge status={card.status} stage={card.stage} />
             </span>
           </SidebarMenuButton>
+          <CardActions card={card} />
         </SidebarMenuItem>
       ))}
       {list.isSuccess && cards.length === 0 && (
@@ -98,6 +107,8 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
 
 export function Drawer(props: Props) {
   const [search, setSearch] = useState('');
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [composing, setComposing] = useState(false);
   const [open, setOpen] = useState(remembered);
   const views = useQuery({ queryKey: ['views'], queryFn: () => api<{ items: View[] }>('/views') });
 
@@ -113,19 +124,42 @@ export function Drawer(props: Props) {
 
   return (
     <nav>
-      <div className="px-2 pb-1">
-        <SidebarInput
-          id="search"
-          type="search"
-          placeholder="Search"
-          aria-label="Search tickets"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
+      <div className="flex items-center gap-1 px-2 pb-1">
+        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-muted-foreground focus-within:bg-sidebar-accent">
+          <SearchIcon className="size-4 shrink-0" />
+          <input
+            id="search"
+            type="search"
+            placeholder="Search"
+            aria-label="Search tickets"
+            className="h-8 w-full bg-transparent text-sm text-foreground outline-none"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </label>
+        <FilterMenu value={filters} onChange={setFilters} />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Compose"
+          title="Compose"
+          onClick={() => setComposing(true)}
+        >
+          <SquarePenIcon />
+        </Button>
       </div>
-      {search.trim() ? (
-        <SidebarGroup>
-          <Cards path={`/search?q=${encodeURIComponent(search)}`} {...props} />
+      {composing && <Compose onClose={() => setComposing(false)} />}
+      {/* Searching or filtering shows one flat list in place of the groups. */}
+      {search.trim() || filtering(filters) ? (
+        <SidebarGroup role="region" aria-label="Results">
+          <Cards
+            path={
+              search.trim()
+                ? `/search?q=${encodeURIComponent(search)}&${filterQuery(filters)}`
+                : `/conversations?${filterQuery(filters)}`
+            }
+            {...props}
+          />
         </SidebarGroup>
       ) : (
         views.data?.items.map((view) => {

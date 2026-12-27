@@ -78,7 +78,7 @@ export async function conversationExists(db: Db, id: number) {
   return rows.length > 0;
 }
 
-async function findOrCreateCustomer(tx: Tx, { email, name }: IncomingMail['customer']) {
+export async function findOrCreateCustomer(tx: Tx, { email, name }: IncomingMail['customer']) {
   const find = async () => {
     let [row] = await tx.select().from(customers).where(eq(customers.primaryEmail, email));
     if (!row) {

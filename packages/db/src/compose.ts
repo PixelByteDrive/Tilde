@@ -1,0 +1,63 @@
+import { Rejected } from '@tilde/core';
+import type { Storage } from '@tilde/storage';
+import type { Executor } from './client';
+import { createConversation } from './conversations';
+import { findOrCreateCustomer } from './incoming';
+import { listMailboxes } from './queries';
+import { queueReply } from './replies';
+
+export interface Compose {
+  agentId: number | null;
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+  /** May be left out when there is only one. */
+  mailboxId?: number;
+  requestId?: string;
+  automatic?: boolean;
+}
+
+class AlreadySent {
+  constructor(readonly conversationId: number) {}
+}
+
+/**
+ * A ticket the team starts. It belongs to whoever writes it. No `conversation.created`
+ * event is written, so that rules meant for customers' mail do not answer it.
+ */
+export async function composeConversation(
+  db: Executor,
+  outbox: { storage: Storage; secretKey: string | undefined },
+  { to, mailboxId, subject, ...message }: Compose,
+): Promise<number> {
+  const email = to.trim().toLowerCase();
+  try {
+    return await db.transaction(async (tx) => {
+      let from = mailboxId;
+      if (!from) {
+        const [only, another] = await listMailboxes(tx);
+        if (!only || another) throw new Rejected('Choose the mailbox to send from', 400);
+        from = only.id;
+      }
+      const conversation = await createConversation(tx, {
+        subject,
+        mailboxId: from,
+        customerId: await findOrCreateCustomer(tx, { email, name: null }),
+        assigneeId: message.agentId,
+      });
+      const sent = await queueReply(tx, outbox, {
+        ...message,
+        conversationId: conversation.id,
+        to: [email],
+        opening: true,
+      });
+      // The same request was made before, so undo this second ticket.
+      if (sent.conversationId !== conversation.id) throw new AlreadySent(sent.conversationId);
+      return conversation.id;
+    });
+  } catch (error) {
+    if (error instanceof AlreadySent) return error.conversationId;
+    throw error;
+  }
+}

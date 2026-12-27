@@ -1,6 +1,14 @@
-import { createAgent, createApiKey, createConversation, revokeApiKey } from '@tilde/db';
+import {
+  addMessage,
+  createAgent,
+  createApiKey,
+  createConversation,
+  messages,
+  revokeApiKey,
+} from '@tilde/db';
 import { loadConfig } from '@tilde/shared/config';
 import { diskStorage } from '@tilde/storage';
+import { eq } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -130,6 +138,76 @@ it('works a ticket: list, reply, note, act, read', async () => {
   const views = (await get('/views')).json().items;
   expect(views.find((v: { name: string }) => v.name === 'Mine').count).toBe(1);
   expect((await get('/search?q=unplug')).json().items).toHaveLength(1);
+});
+
+it('says where each ticket stands, and filters and searches together', async () => {
+  const { mailboxId, customerId } = await test.seed();
+  const ticket = await createConversation(test.db, { subject: 'Staging', mailboxId, customerId });
+  const url = `/conversations/${ticket.id}`;
+  const stage = async () => (await get(url)).json().stage;
+  const write = (direction: 'inbound' | 'outbound' | 'note', sentStatus?: 'sent' | 'failed') =>
+    addMessage(test.db, ticket.id, {
+      direction,
+      bodyText: 'zebra',
+      sentStatus,
+      authorCustomerId: direction === 'inbound' ? customerId : null,
+    });
+
+  await write('inbound');
+  await write('note');
+  expect(await stage()).toBe('new');
+  await write('outbound', 'failed');
+  expect(await stage()).toBe('new');
+  await write('outbound', 'sent');
+  expect(await stage()).toBe('responded');
+  await write('inbound');
+  await write('note');
+  expect(await stage()).toBe('followup');
+
+  const listed = (await get(`/conversations?customerId=${customerId}`)).json();
+  expect(listed.items[0]).toMatchObject({ id: ticket.id, stage: 'followup' });
+  const found = async (filter: string) => (await get(`/search?q=zebra${filter}`)).json().items;
+  expect(await found('&status=open')).toHaveLength(1);
+  expect(await found('&status=closed')).toHaveLength(0);
+  expect(await found('&assignee=me')).toHaveLength(0);
+});
+
+it('starts a new ticket by writing to someone, once', async () => {
+  const { mailboxId } = await test.seed();
+  const mail = {
+    mailboxId,
+    to: 'Grace@Example.org',
+    subject: 'Your order',
+    html: '<p>It <b>shipped</b>.</p>',
+    requestId: 'compose-1',
+  };
+  const first = await post('/conversations', mail);
+  expect(first.statusCode).toBe(201);
+  expect((await post('/conversations', mail)).json()).toEqual(first.json());
+
+  const url = `/conversations/${first.json().id}`;
+  expect((await get(url)).json()).toMatchObject({
+    subject: 'Your order',
+    status: 'open',
+    stage: 'responded',
+    assigneeId: agentId,
+    customer: { primaryEmail: 'grace@example.org' },
+  });
+  const { items } = (await get(`${url}/messages`)).json();
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({ direction: 'outbound', sentStatus: 'queued' });
+  const [row] = await test.db.select().from(messages).where(eq(messages.id, items[0].id));
+  const outbox = JSON.parse((await diskStorage(root).get(row!.rawMimeRef!)).toString());
+  expect(outbox).toMatchObject({ to: ['grace@example.org'], subject: 'Your order' });
+
+  // Several mailboxes, so which one to send from has to be said.
+  const vague = await post('/conversations', { ...mail, mailboxId: undefined, requestId: 'two' });
+  expect(vague.statusCode).toBe(400);
+  const listed = (await get('/mailboxes')).json().items;
+  expect(listed.find((m: { id: number }) => m.id === mailboxId)).toEqual({
+    id: mailboxId,
+    address: expect.stringContaining('@'),
+  });
 });
 
 it('says what was wrong without saying more than it should', async () => {

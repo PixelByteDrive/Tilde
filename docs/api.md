@@ -18,6 +18,13 @@ can create them.
 Replies and notes take `text`, or `html` for formatting. HTML is reduced to the same safe tags as
 incoming mail, and the plain-text version sent beside it is made from it.
 
+`POST /conversations` starts a ticket by writing to someone: `to`, `subject`, `text` or `html`, and
+`mailboxId` when there is more than one mailbox. It is assigned to the writer, and rules do not run
+on it. `GET /search` takes the same filters as `GET /conversations`.
+
+Tickets carry a `stage`: `new` until someone replies, `responded`, or `followup` when the customer
+has written since.
+
 Lists take `limit` (up to 200) and return `nextCursor`; pass it back as `cursor`. Over the limit
 (120 requests a minute for a key, 600 for a signed-in agent, 10 login tries per email) the answer
 is 429 with `Retry-After`.

@@ -17,6 +17,8 @@ import { api, useChange } from './api';
 import { Composer } from './Composer';
 import { MessageView } from './MessageView';
 import { ShortcutMenu } from './ShortcutMenu';
+import { SNOOZES } from './snooze';
+import { StageBadge } from './stage';
 import { CustomerPanel } from './CustomerPanel';
 
 async function allMessages(id: number) {
@@ -30,14 +32,6 @@ async function allMessages(id: number) {
     cursor = page.nextCursor;
   } while (cursor);
   return messages;
-}
-
-/** Minutes from now until 9 in the morning, `days` from today. */
-function untilMorning(days: number) {
-  const then = new Date();
-  then.setDate(then.getDate() + days);
-  then.setHours(9, 0, 0, 0);
-  return Math.ceil((then.getTime() - Date.now()) / 60_000);
 }
 
 export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agent[] }) {
@@ -84,9 +78,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
               className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
               data-testid="ticket-state"
             >
-              <Badge variant="outline" className="capitalize">
-                {ticket.status}
-              </Badge>
+              <StageBadge status={ticket.status} stage={ticket.stage} />
               {ticket.snoozedUntil && (
                 <span>snoozed until {new Date(ticket.snoozedUntil).toLocaleString()}</span>
               )}
@@ -116,21 +108,18 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
               <ShortcutMenu
                 label="Snooze"
                 shortcut="s"
-                options={[
-                  { label: '3 hours', choose: () => act.mutate({ type: 'snooze', minutes: 180 }) },
-                  {
-                    label: 'Tomorrow',
-                    choose: () => act.mutate({ type: 'snooze', minutes: untilMorning(1) }),
-                  },
-                  {
-                    label: 'Next week',
-                    choose: () => act.mutate({ type: 'snooze', minutes: untilMorning(7) }),
-                  },
-                ]}
+                options={SNOOZES.map(({ label, minutes }) => ({
+                  label,
+                  choose: () => act.mutate({ type: 'snooze', minutes: minutes() }),
+                }))}
               />
               <ButtonGroup>
                 <Button variant="outline" size="sm" onClick={toggle}>
-                  {closed ? <RotateCcwIcon /> : <CheckIcon />}
+                  {closed ? (
+                    <RotateCcwIcon data-icon="inline-start" />
+                  ) : (
+                    <CheckIcon data-icon="inline-start" />
+                  )}
                   {closed ? 'Reopen' : 'Resolve'}
                 </Button>
                 <DropdownMenu>

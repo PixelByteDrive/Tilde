@@ -12,10 +12,14 @@ export interface Agent {
   role: 'admin' | 'agent';
 }
 
+/** Where the exchange with the customer stands. */
+export type Stage = 'new' | 'responded' | 'followup';
+
 export interface Card {
   id: number;
   subject: string;
   status: Status;
+  stage: Stage;
   assigneeName: string | null;
   customerName: string | null;
   customerEmail: string;
@@ -46,6 +50,7 @@ export interface Conversation {
   id: number;
   subject: string;
   status: Status;
+  stage: Stage;
   assigneeId: number | null;
   snoozedUntil: string | null;
   mergedIntoId: number | null;

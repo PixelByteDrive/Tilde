@@ -63,7 +63,7 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
 
   await expect(page.getByRole('menu')).toBeHidden();
   await page.keyboard.press('e');
-  await expect(page.getByTestId('ticket-state')).toContainText('closed');
+  await expect(page.getByTestId('ticket-state')).toContainText('Resolved');
   await expect(page.getByRole('button', { name: 'Reopen' })).toBeVisible();
 
   // Spam lives in the menu beside Resolve.
@@ -88,6 +88,43 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   await page.keyboard.press('/');
   await page.keyboard.type('reset');
   await expect(page.getByRole('navigation').locator('[data-ticket]')).toHaveCount(1);
+  await page.getByRole('searchbox').fill('');
+
+  // Filtering shows one list across the groups.
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Open' }).click();
+  await page.keyboard.press('Escape');
+  const results = page.getByRole('region', { name: 'Results' }).locator('[data-ticket]');
+  await expect(results).toHaveCount(2);
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.getByRole('menuitem', { name: 'Clear filters' }).click();
+
+  // Write to someone new.
+  await page.getByRole('button', { name: 'Compose' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('To').fill('grace@example.org');
+  await dialog.getByLabel('Subject').fill('Your order');
+  await dialog.getByRole('textbox', { name: 'Message' }).fill('It shipped.');
+  await dialog.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText('Your order');
+  await expect(page.getByTestId('ticket-state')).toContainText('Response');
+
+  // Reply and put it away in one go.
+  await page.getByRole('textbox', { name: 'Reply' }).fill('Any questions, just ask.');
+  await page.getByRole('button', { name: 'Send and snooze' }).click();
+  await page.getByRole('menuitem', { name: 'Tomorrow' }).click();
+  await expect(page.getByTestId('ticket-state')).toContainText('snoozed until');
+
+  // Close the drawer and bring it back.
+  await page.getByRole('button', { name: 'Close drawer' }).click();
+  await page.getByRole('button', { name: 'Open drawer' }).click();
+
+  // Resolve from the list, without opening the ticket.
+  const other = unclaimed.locator('li').filter({ hasText: 'Hostile formatting' });
+  await expect(other).toContainText('New ticket');
+  await other.hover();
+  await other.getByRole('button', { name: 'Resolve ticket' }).click();
+  await expect(other).toBeHidden();
 });
 
 test('shows formatted mail without running anything in it', async ({ page }) => {
@@ -95,6 +132,10 @@ test('shows formatted mail without running anything in it', async ({ page }) => 
   await page.getByLabel('Email').fill('bob@example.com');
   await page.getByLabel('Password').fill('correct horse battery');
   await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Resolved' }).click();
+  await page.keyboard.press('Escape');
+  // Its subject is in the button's name; the hover actions have names of their own.
   await page.getByRole('button', { name: /Hostile formatting/ }).click();
 
   await expect(page.frameLocator('iframe[title="Email body"]').locator('b')).toHaveText('there');
