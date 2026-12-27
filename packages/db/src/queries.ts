@@ -8,6 +8,7 @@ import {
   conversationTags,
   customers,
   events,
+  mailboxes,
   macros,
   messages,
   participants,
@@ -15,6 +16,7 @@ import {
   teams,
   views,
 } from './schema';
+import { stage } from './views';
 
 /** A page of rows ordered by id, given one row more than asked for. */
 function page<T extends { id: number }>(rows: T[], size: number) {
@@ -23,7 +25,11 @@ function page<T extends { id: number }>(rows: T[], size: number) {
 }
 
 export async function conversationDetail(db: Executor, id: number) {
-  const [conversation] = await db.select().from(conversations).where(eq(conversations.id, id));
+  const [row] = await db
+    .select({ conversation: conversations, stage })
+    .from(conversations)
+    .where(eq(conversations.id, id));
+  const conversation = row?.conversation;
   if (!conversation) throw new Rejected(`Conversation ${id} not found`, 404);
   const [[customer], people, tagged] = await Promise.all([
     db.select().from(customers).where(eq(customers.id, conversation.customerId)),
@@ -37,6 +43,7 @@ export async function conversationDetail(db: Executor, id: number) {
   ]);
   return {
     ...conversation,
+    stage: row!.stage,
     customer: customer!,
     participants: people.map(({ address, role }) => ({ address, role })),
     tags: tagged.map((t) => t.name),
@@ -162,6 +169,9 @@ export const listAgents = (db: Executor) =>
     .select({ id: agents.id, name: agents.name, email: agents.email, role: agents.role })
     .from(agents)
     .orderBy(agents.id);
+
+export const listMailboxes = (db: Executor) =>
+  db.select({ id: mailboxes.id, address: mailboxes.address }).from(mailboxes).orderBy(mailboxes.id);
 
 export const listTeams = (db: Executor) => db.select().from(teams).orderBy(teams.id);
 

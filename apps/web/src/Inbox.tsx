@@ -4,7 +4,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Kbd } from '@/components/ui/kbd';
 import { CommandIcon } from 'lucide-react';
-import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
 import { useShortcuts } from '@/lib/keys';
 import { api } from './api';
 import { AppSidebar } from './AppSidebar';
@@ -41,6 +41,13 @@ function step(by: number) {
   const card = cards[Math.min(Math.max(at < 0 ? 0 : at + by, 0), cards.length - 1)];
   card?.scrollIntoView({ block: 'nearest' });
   if (card) open(Number(card.dataset.ticket));
+}
+
+/** Brings the drawer back: after closing it, and on a phone. */
+function OpenDrawer() {
+  const { open, isMobile } = useSidebar();
+  if (open && !isMobile) return null;
+  return <SidebarTrigger className="absolute top-2.5 left-2 z-10" aria-label="Open drawer" />;
 }
 
 /** How wide the drawer was left on this device. */
@@ -105,8 +112,9 @@ export function Inbox({ me }: { me: Agent }) {
         width={width}
         onResize={resize}
       />
-      <SidebarInset className="min-w-0 flex-row overflow-hidden">
-        <SidebarTrigger className="absolute top-2 right-2 z-10 md:hidden" />
+      {/* Makes room for the button that opens the drawer. */}
+      <SidebarInset className="min-w-0 flex-row overflow-hidden max-md:[&_header]:pl-12 md:peer-data-[state=collapsed]:[&_header]:pl-12">
+        <OpenDrawer />
         {selected ? (
           <Ticket key={selected} id={selected} me={me} agents={agents.data?.items ?? []} />
         ) : (

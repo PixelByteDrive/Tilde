@@ -8,6 +8,7 @@ import {
 } from '@tilde/core';
 import {
   addNote,
+  composeConversation,
   conversationDetail,
   getAttachment,
   listMessages,
@@ -111,14 +112,34 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
     return queryView(db, await filtersFor(request), options);
   });
 
-  const search = z.object({
-    q: z.string().min(1).max(500),
-    cursor: z.string().max(100).optional(),
-    limit,
-  });
-  app.get('/search', { schema: { querystring: search } }, (request) => {
+  const search = listQuery.extend({ q: z.string().min(1).max(500) });
+  app.get('/search', { schema: { querystring: search } }, async (request) => {
     const { q, cursor, limit } = request.query as z.infer<typeof search>;
-    return searchConversations(db, q, { agentId: viewer(request), cursor, limit });
+    const options = { agentId: viewer(request), cursor, limit };
+    return searchConversations(db, q, options, await filtersFor(request));
+  });
+
+  const compose = z.object({
+    ...body,
+    to: z.email().max(320),
+    subject: z.string().trim().min(1).max(500),
+    mailboxId: id.optional(),
+    requestId: z.string().max(100).optional(),
+  });
+  app.post('/conversations', { schema: { body: compose } }, async (request, response) => {
+    if (!secretKey) return response.code(503).send({ error: 'Mail is not configured' });
+    const { agentId } = request.principal;
+    const created = await composeConversation(
+      db,
+      { storage, secretKey },
+      {
+        ...(request.body as z.infer<typeof compose>),
+        ...written(request.body as z.infer<typeof compose>),
+        agentId,
+        automatic: agentId === null,
+      },
+    );
+    return response.code(201).send({ id: created });
   });
 
   app.get('/conversations/:id', { schema: { params: idParams } }, (request) =>

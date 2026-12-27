@@ -1,9 +1,20 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { Agent } from '@tilde/shared';
-import { KeyboardIcon, LogOutIcon } from 'lucide-react';
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  KeyboardIcon,
+  LogOutIcon,
+  PanelLeftCloseIcon,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Kbd } from '@/components/ui/kbd';
-import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader } from '@/components/ui/sidebar';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarHeader,
+  useSidebar,
+} from '@/components/ui/sidebar';
 import { api } from './api';
 import { Drawer } from './Drawer';
 import { PersonAvatar } from './PersonAvatar';
@@ -21,6 +32,7 @@ interface Props {
 /** The drawer of tickets, with whoever is signed in at the bottom. */
 export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Props) {
   const queries = useQueryClient();
+  const { toggleSidebar } = useSidebar();
 
   async function signOut() {
     await api('/auth/logout', {});
@@ -29,19 +41,28 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
 
   return (
     <Sidebar>
-      <SidebarHeader className="px-3 pt-3">
-        <strong>Tilde</strong>
+      <SidebarHeader className="flex-row items-center gap-1 px-3 pt-3">
+        <strong className="mr-auto">Tilde</strong>
+        <Button variant="ghost" size="icon-sm" aria-label="Back" onClick={() => history.back()}>
+          <ArrowLeftIcon />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Forward"
+          onClick={() => history.forward()}
+        >
+          <ArrowRightIcon />
+        </Button>
+        <Button variant="ghost" size="icon-sm" aria-label="Close drawer" onClick={toggleSidebar}>
+          <PanelLeftCloseIcon />
+        </Button>
       </SidebarHeader>
       <SidebarContent>
         <Drawer selected={selected} onOpen={onOpen} />
       </SidebarContent>
       <SidebarFooter>
-        <Button variant="ghost" size="sm" onClick={onHelp}>
-          <KeyboardIcon />
-          Keyboard shortcuts
-          <Kbd>?</Kbd>
-        </Button>
-        <div className="flex items-center gap-2 border-t px-1 pt-2">
+        <div className="flex items-center gap-2 border-t px-2 py-3">
           <PersonAvatar name={me.name} />
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-sm font-medium">{me.name}</p>
@@ -49,6 +70,15 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
               {me.role === 'admin' ? 'Admin' : 'Agent'}
             </p>
           </div>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts (?)"
+            onClick={onHelp}
+          >
+            <KeyboardIcon />
+          </Button>
           <Button variant="ghost" size="icon-sm" aria-label="Sign out" onClick={signOut}>
             <LogOutIcon />
           </Button>

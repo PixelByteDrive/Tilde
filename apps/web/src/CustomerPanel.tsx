@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { ago, api, useChange } from './api';
 import { PersonAvatar } from './PersonAvatar';
+import { StageBadge } from './stage';
 
 /** Reads a small form's fields and empties it. */
 function fields(event: FormEvent<HTMLFormElement>) {
@@ -98,7 +99,7 @@ export function CustomerPanel({ ticket }: { ticket: Conversation }) {
           <a key={card.id} className="rounded-md p-1 hover:bg-accent" href={`#${card.id}`}>
             <span className="block">{card.subject}</span>
             <span className="text-xs text-muted-foreground">
-              <span className="capitalize">{card.status}</span> · {ago(card.activity)}
+              <StageBadge status={card.status} stage={card.stage} /> · {ago(card.activity)}
             </span>
           </a>
         ))}

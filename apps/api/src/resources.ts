@@ -10,6 +10,7 @@ import {
   listAgents,
   listCustomers,
   listMacros,
+  listMailboxes,
   listTags,
   listTeams,
   listViews,
@@ -75,6 +76,7 @@ export function resourceRoutes(app: FastifyInstance, { db }: Deps) {
       return setRole(db, idOf(request), (request.body as { role: z.infer<typeof role> }).role);
     },
   );
+  app.get('/mailboxes', async () => ({ items: await listMailboxes(db) }));
   app.get('/teams', async () => ({ items: await listTeams(db) }));
 
   app.get('/macros', async () => ({ items: await listMacros(db) }));

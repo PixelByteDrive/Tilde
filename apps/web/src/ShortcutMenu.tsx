@@ -24,7 +24,7 @@ export function ShortcutMenu({ label, shortcut, options }: Props) {
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm">
           {label}
-          <ChevronDownIcon />
+          <ChevronDownIcon data-icon="inline-end" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-44">

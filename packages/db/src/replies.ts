@@ -28,6 +28,8 @@ export interface Reply {
   /** Defaults to the conversation's customer. */
   to?: string[];
   cc?: string[];
+  /** For the first message of a ticket, whose subject gets no "Re:". */
+  opening?: boolean;
   /** Repeating a request (a double click, a client retry) returns the first message. */
   requestId?: string;
 }
@@ -103,7 +105,7 @@ export function queueReply(db: Executor, { storage, secretKey }: Outbox, reply: 
       from: { address: mailbox.address, name: mailbox.fromName ?? undefined },
       to,
       cc,
-      subject: /^re:/i.test(subject) ? subject : `Re: ${subject}`,
+      subject: reply.opening || /^re:/i.test(subject) ? subject : `Re: ${subject}`,
       text: reply.text,
       html: reply.html,
       autoSubmitted: reply.automatic,
