@@ -1,0 +1,80 @@
+import { randomUUID } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import type { MailTransport, OutboundMessage } from './types';
+
+export interface ContractHarness {
+  /** A transport for a new, empty mailbox. */
+  transport: MailTransport;
+  /** Puts a message into that mailbox, from outside. */
+  deliver(messageId: string): Promise<void>;
+  /** The raw MIME of a sent message, once it arrives. */
+  received(message: OutboundMessage): Promise<string>;
+}
+
+const newId = () => `<${randomUUID()}@example.org>`;
+
+/** Behaviour every adapter must have. */
+export function transportContract(name: string, setup: () => ContractHarness) {
+  describe(`${name} contract`, () => {
+    it('passes verification', async () => {
+      await expect(setup().transport.verify()).resolves.toBeUndefined();
+    });
+
+    it('returns nothing for an empty mailbox', async () => {
+      await expect(setup().transport.fetchSince(null)).resolves.toMatchObject({ messages: [] });
+    });
+
+    it('fetches delivered mail as raw MIME, repeatably', async () => {
+      const { transport, deliver } = setup();
+      const id = newId();
+      await deliver(id);
+
+      const first = await transport.fetchSince(null);
+      expect(first.messages).toHaveLength(1);
+      expect(first.messages[0]!.raw.toString()).toContain(id);
+      expect(first.messages[0]!.oversized).toBe(false);
+
+      const again = await transport.fetchSince(null);
+      expect(again.messages.map((m) => m.raw)).toEqual(first.messages.map((m) => m.raw));
+      expect(again.nextCursor).toBe(first.nextCursor);
+    });
+
+    it('returns only newer mail after the cursor', async () => {
+      const { transport, deliver } = setup();
+      await deliver(newId());
+      const { nextCursor } = await transport.fetchSince(null);
+      await expect(transport.fetchSince(nextCursor)).resolves.toEqual({
+        messages: [],
+        nextCursor,
+      });
+
+      const later = newId();
+      await deliver(later);
+      const next = await transport.fetchSince(nextCursor);
+      expect(next.messages).toHaveLength(1);
+      expect(next.messages[0]!.raw.toString()).toContain(later);
+    });
+
+    it('sends with threading headers', async () => {
+      const { transport, received } = setup();
+      const message: OutboundMessage = {
+        from: { address: 'support@example.com', name: 'Support' },
+        to: ['ada@example.org'],
+        replyTo: 'support+t-1-abc@example.com',
+        subject: `Reply ${randomUUID()}`,
+        text: 'Have you tried turning it off and on?',
+        messageId: newId(),
+        inReplyTo: '<question@example.org>',
+        references: ['<first@example.org>', '<question@example.org>'],
+      };
+
+      await expect(transport.send(message)).resolves.toMatchObject({ rejected: [] });
+
+      const raw = (await received(message)).replace(/\r?\n[ \t]+/g, ' ');
+      expect(raw).toContain(`Message-ID: ${message.messageId}`);
+      expect(raw).toContain('In-Reply-To: <question@example.org>');
+      expect(raw).toContain('References: <first@example.org> <question@example.org>');
+      expect(raw).toContain('Reply-To: support+t-1-abc@example.com');
+    });
+  });
+}
