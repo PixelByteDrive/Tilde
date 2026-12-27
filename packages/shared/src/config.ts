@@ -9,6 +9,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   return {
     apiHost: env.API_HOST ?? '127.0.0.1',
     apiPort,
+    secureCookies: env.NODE_ENV === 'production',
     redisUrl: env.REDIS_URL ?? 'redis://127.0.0.1:6380',
     /** Unset until an operator connects a mailbox. */
     secretKey: env.TILDE_SECRET_KEY,

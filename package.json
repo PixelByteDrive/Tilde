@@ -17,6 +17,7 @@
     "build": "bun run --filter @tilde/web build",
     "test": "bun --bun vitest run --project unit",
     "test:integration": "bun --bun vitest run --project integration",
+    "admin": "bun --env-file=.env apps/worker/src/admin.ts",
     "db:generate": "bun run --filter @tilde/db generate",
     "db:migrate": "bun run --filter @tilde/db migrate"
   },

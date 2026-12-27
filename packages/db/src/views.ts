@@ -75,22 +75,34 @@ async function cards(
   return rows.map((row) => ({ ...row, unread: unread.has(row.id) }));
 }
 
-export async function queryView(
+interface PageOptions {
+  agentId: number;
+  limit?: number;
+  cursor?: string;
+}
+
+async function paged(
   db: Executor,
-  filters: ViewFilters,
-  { agentId, limit = 50, cursor }: { agentId: number; limit?: number; cursor?: string },
+  condition: ReturnType<typeof and>,
+  { agentId, limit = 50, cursor }: PageOptions,
 ) {
   let after;
   if (cursor) {
     const [at, id] = cursor.split('|');
-    if (!at || !Number.isSafeInteger(Number(id))) throw new Rejected('Invalid cursor', 400);
+    if (!at || Number.isNaN(Date.parse(at)) || !Number.isSafeInteger(Number(id))) {
+      throw new Rejected('Invalid cursor', 400);
+    }
     after = sql`(${activity}, ${conversations.id}) < (${at}::timestamptz, ${Number(id)})`;
   }
   const size = Math.min(Math.max(limit, 1), 200);
-  const found = await cards(db, agentId, and(where(filters, agentId), after), size + 1);
+  const found = await cards(db, agentId, and(condition, after), size + 1);
   const items = found.slice(0, size);
   const last = items.at(-1);
   return { items, nextCursor: found.length > size ? `${last!.activity}|${last!.id}` : null };
+}
+
+export function queryView(db: Executor, filters: ViewFilters, options: PageOptions) {
+  return paged(db, where(filters, options.agentId), options);
 }
 
 /** Counting stops at 1000, so that a huge view costs no more than a busy one. */
@@ -106,11 +118,7 @@ export async function countView(db: Executor, filters: ViewFilters, agentId: num
 }
 
 /** Finds words in subjects, messages and notes. Spam and trash are left out. */
-export function searchConversations(
-  db: Executor,
-  query: string,
-  { agentId, limit = 50 }: { agentId: number; limit?: number },
-) {
+export function searchConversations(db: Executor, query: string, options: PageOptions) {
   const words = sql`websearch_to_tsquery('simple', ${query.slice(0, 500)})`;
   const matching = sql`${conversations.id} in (
     select ${conversations.id} from ${conversations}
@@ -118,15 +126,14 @@ export function searchConversations(
     union
     select ${messages.conversationId} from ${messages}
       where ${searchable(messages.bodyText)} @@ ${words})`;
-  return cards(
+  return paged(
     db,
-    agentId,
     and(
       isNull(conversations.mergedIntoId),
       notInArray(conversations.status, ['spam', 'trash']),
       matching,
     ),
-    Math.min(Math.max(limit, 1), 200),
+    options,
   );
 }
 

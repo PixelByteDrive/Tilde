@@ -1,0 +1,221 @@
+import {
+  type Action,
+  DEFAULT_VIEWS,
+  parseMacroActions as parseActions,
+  parseViewFilters,
+  Rejected,
+  type ViewFilters,
+} from '@tilde/core';
+import {
+  addNote,
+  conversationDetail,
+  getAttachment,
+  listMessages,
+  listViews,
+  markRead,
+  queryView,
+  queueReply,
+  retryMessage,
+  runActions,
+  runMacro,
+  searchConversations,
+  splitConversation,
+} from '@tilde/db';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { agentOf, type Deps, id, idParams, limit } from './http';
+
+const oneOrMany = <T extends z.ZodType>(item: T) =>
+  z.preprocess((v) => (v === undefined || Array.isArray(v) ? v : [v]), z.array(item).optional());
+
+const listQuery = z.object({
+  view: z.string().max(100).optional(),
+  viewId: id.optional(),
+  status: oneOrMany(z.string()),
+  assignee: z.string().optional(),
+  teamId: id.optional(),
+  mailboxId: id.optional(),
+  channel: z.string().optional(),
+  language: z.string().optional(),
+  tag: oneOrMany(z.string()),
+  cursor: z.string().max(100).optional(),
+  limit,
+});
+
+const addresses = z.array(z.email()).max(50).optional();
+const text = z.string().trim().min(1).max(100_000);
+const reply = z.object({
+  text,
+  to: addresses,
+  cc: addresses,
+  requestId: z.string().max(100).optional(),
+});
+const actions = z.object({ actions: z.array(z.record(z.string(), z.unknown())).min(1).max(50) });
+
+export function conversationRoutes(app: FastifyInstance, { db, storage, secretKey }: Deps) {
+  /** Integrations have no unread markers or "mine", which agent 0 gives them. */
+  const viewer = (request: FastifyRequest) => request.principal.agentId ?? 0;
+  const context = (request: FastifyRequest) => ({
+    storage,
+    secretKey,
+    agentId: request.principal.agentId,
+  });
+  const idOf = (request: FastifyRequest) => (request.params as { id: number }).id;
+
+  async function filtersFor(request: FastifyRequest): Promise<ViewFilters> {
+    const q = request.query as z.infer<typeof listQuery>;
+    if (q.view) {
+      const found = DEFAULT_VIEWS.find((v) => v.name === q.view);
+      if (!found) throw new Rejected(`View ${q.view} not found`, 404);
+      return found.filters;
+    }
+    if (q.viewId) {
+      const found = (await listViews(db, viewer(request))).find((v) => v.id === q.viewId);
+      if (!found) throw new Rejected(`View ${q.viewId} not found`, 404);
+      return parseViewFilters(found.filters);
+    }
+    const { status, teamId, mailboxId, channel, language, tag, assignee } = q;
+    return parseViewFilters(
+      JSON.parse(
+        JSON.stringify({
+          status,
+          teamId,
+          mailboxId,
+          channel,
+          language,
+          tags: tag,
+          assignee: assignee && /^\d+$/.test(assignee) ? Number(assignee) : assignee,
+        }),
+      ),
+    );
+  }
+
+  app.get('/conversations', { schema: { querystring: listQuery } }, async (request) => {
+    const { cursor, limit } = request.query as z.infer<typeof listQuery>;
+    const options = { agentId: viewer(request), cursor, limit };
+    return queryView(db, await filtersFor(request), options);
+  });
+
+  const search = z.object({
+    q: z.string().min(1).max(500),
+    cursor: z.string().max(100).optional(),
+    limit,
+  });
+  app.get('/search', { schema: { querystring: search } }, (request) => {
+    const { q, cursor, limit } = request.query as z.infer<typeof search>;
+    return searchConversations(db, q, { agentId: viewer(request), cursor, limit });
+  });
+
+  app.get('/conversations/:id', { schema: { params: idParams } }, (request) =>
+    conversationDetail(db, idOf(request)),
+  );
+
+  const messagePage = z.object({ cursor: id.optional(), limit });
+  app.get(
+    '/conversations/:id/messages',
+    { schema: { params: idParams, querystring: messagePage } },
+    async (request) => {
+      const { cursor, limit } = request.query as z.infer<typeof messagePage>;
+      await conversationDetail(db, idOf(request));
+      return listMessages(db, idOf(request), { after: cursor, limit });
+    },
+  );
+
+  app.post(
+    '/conversations/:id/replies',
+    { schema: { params: idParams, body: reply } },
+    async (request, response) => {
+      if (!secretKey) return response.code(503).send({ error: 'Mail is not configured' });
+      const message = await queueReply(
+        db,
+        { storage, secretKey },
+        {
+          ...(request.body as z.infer<typeof reply>),
+          conversationId: idOf(request),
+          agentId: request.principal.agentId,
+          automatic: request.principal.agentId === null,
+        },
+      );
+      return response.code(202).send({ id: message.id, sentStatus: message.sentStatus });
+    },
+  );
+
+  const note = z.object({ text });
+  app.post(
+    '/conversations/:id/notes',
+    { schema: { params: idParams, body: note } },
+    async (request, response) => {
+      const message = await addNote(db, {
+        conversationId: idOf(request),
+        agentId: request.principal.agentId,
+        text: (request.body as z.infer<typeof note>).text,
+      });
+      return response.code(201).send({ id: message.id });
+    },
+  );
+
+  app.post(
+    '/conversations/:id/actions',
+    { schema: { params: idParams, body: actions } },
+    async (request, response) => {
+      const list: Action[] = parseActions((request.body as z.infer<typeof actions>).actions);
+      await runActions(db, context(request), idOf(request), list);
+      return response.code(204).send();
+    },
+  );
+
+  app.post(
+    '/conversations/:id/macros/:macroId',
+    { schema: { params: z.object({ id, macroId: id }) } },
+    async (request, response) => {
+      const { id: conversationId, macroId } = request.params as { id: number; macroId: number };
+      await runMacro(db, context(request), macroId, conversationId);
+      return response.code(204).send();
+    },
+  );
+
+  const split = z.object({
+    messageIds: z.array(id).min(1).max(500),
+    subject: z.string().max(500).optional(),
+  });
+  app.post(
+    '/conversations/:id/split',
+    { schema: { params: idParams, body: split } },
+    async (request, response) => {
+      const { messageIds, subject } = request.body as z.infer<typeof split>;
+      const created = await splitConversation(db, idOf(request), messageIds, { subject });
+      return response.code(201).send({ id: created.id });
+    },
+  );
+
+  const read = z.object({ messageId: id });
+  app.post(
+    '/conversations/:id/read',
+    { schema: { params: idParams, body: read } },
+    async (request, response) => {
+      const { messageId } = request.body as z.infer<typeof read>;
+      await markRead(db, agentOf(request), idOf(request), messageId);
+      return response.code(204).send();
+    },
+  );
+
+  app.post('/messages/:id/retry', { schema: { params: idParams } }, async (request, response) => {
+    if (!(await retryMessage(db, idOf(request)))) {
+      throw new Rejected('Only a failed message can be sent again');
+    }
+    return response.code(202).send();
+  });
+
+  app.get('/attachments/:id', { schema: { params: idParams } }, async (request, response) => {
+    const file = await getAttachment(db, idOf(request));
+    // Always a download: a stranger's file must never render on this origin.
+    return response
+      .header('Content-Type', 'application/octet-stream')
+      .header('X-Content-Type-Options', 'nosniff')
+      .header(
+        'Content-Disposition',
+        `attachment; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      )
+      .send(await storage.get(file.storageKey));
+  });
+}
