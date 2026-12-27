@@ -192,7 +192,9 @@ from the receiver's point of view (using an event ID).
 ## Phase 8: web UI
 
 - Unread markers per agent in the conversation list.
-- Inbox with views on the left, conversation list in the middle, thread and composer on the right.
+- Tickets are listed in a narrow left-hand drawer, grouped into collapsible categories with a count
+  on each (for example Unclaimed, Mine, Snoozed, Closed). Thread and composer sit to the right.
+- Each ticket in the drawer is a compact card: customer, age, subject, assignee, unread marker.
 - Composer with macros, internal note toggle, and a visible send state per message.
 - Customer sidebar with history and custom fields.
 - Keyboard shortcuts for next, assign, snooze, and close.
