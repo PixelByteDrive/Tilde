@@ -70,7 +70,7 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
             data-ticket={card.id}
             isActive={card.id === selected}
             aria-current={card.id === selected}
-            className="h-auto flex-col items-stretch gap-0.5 py-2"
+            className="h-auto flex-col items-stretch gap-0.5 rounded-lg py-2 leading-[1.45]"
             onClick={() => onOpen(card.id)}
           >
             <span className="flex justify-between gap-2 text-xs text-muted-foreground">
@@ -147,8 +147,8 @@ export function Drawer(props: Props) {
   }
 
   return (
-    <nav>
-      <div className="flex items-center gap-1 px-2 pb-1">
+    <nav className="flex min-h-0 flex-1 flex-col gap-1.5">
+      <div className="flex shrink-0 items-center gap-1 rounded-lg bg-muted/50 px-1 text-muted-foreground">
         <InputGroup variant="ghost">
           <InputGroupAddon>
             <SearchIcon className="stroke-[1.5]" />
@@ -175,60 +175,64 @@ export function Drawer(props: Props) {
         </Button>
       </div>
       {composing && <Compose onClose={() => setComposing(false)} />}
-      {(views.isPending || (!views.data && views.error)) && (
-        <SidebarGroup>
-          {views.isPending ? (
-            <SidebarMenu>
-              <Waiting />
-            </SidebarMenu>
-          ) : (
-            <Problem error={views.error} />
-          )}
-        </SidebarGroup>
-      )}
-      {/* Searching or filtering shows one flat list in place of the groups. */}
-      {search.trim() || filtering(filters) ? (
-        <SidebarGroup role="region" aria-label="Results">
-          <Cards
-            path={
-              search.trim()
-                ? `/search?q=${encodeURIComponent(search)}&${filterQuery(filters)}`
-                : `/conversations?${filterQuery(filters)}`
-            }
-            {...props}
-          />
-        </SidebarGroup>
-      ) : (
-        views.data?.items.map((view) => {
-          const key = view.id === null ? view.name : `saved-${view.id}`;
-          const title = view.id === null ? (TITLES[view.name] ?? view.name) : view.name;
-          const shown = open[key] ?? (view.name === 'Unclaimed' || view.name === 'Mine');
-          const path = view.id
-            ? `/conversations?viewId=${view.id}`
-            : `/conversations?view=${encodeURIComponent(view.name)}`;
-          return (
-            <Collapsible key={key} open={shown} onOpenChange={(value) => toggle(key, value)}>
-              <SidebarGroup className="py-0" role="region" aria-label={title}>
-                <SidebarGroupLabel asChild>
-                  <CollapsibleTrigger className="group/trigger w-full gap-1.5 hover:bg-sidebar-accent">
-                    {title}
-                    <span className="tabular-nums">
-                      {view.count}
-                      {view.capped && '+'}
-                    </span>
-                    <ChevronRightIcon className="ml-auto stroke-[1.5] transition-transform group-data-[state=open]/trigger:rotate-90" />
-                  </CollapsibleTrigger>
-                </SidebarGroupLabel>
-                <CollapsibleContent>
-                  <SidebarGroupContent>
-                    <Cards path={path} {...props} />
-                  </SidebarGroupContent>
-                </CollapsibleContent>
-              </SidebarGroup>
-            </Collapsible>
-          );
-        })
-      )}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [&>*]:shrink-0">
+        {(views.isPending || (!views.data && views.error)) && (
+          <SidebarGroup>
+            {views.isPending ? (
+              <SidebarMenu>
+                <Waiting />
+              </SidebarMenu>
+            ) : (
+              <Problem error={views.error} />
+            )}
+          </SidebarGroup>
+        )}
+        {/* Searching or filtering shows one flat list in place of the groups. */}
+        {search.trim() || filtering(filters) ? (
+          <SidebarGroup role="region" aria-label="Results">
+            <Cards
+              path={
+                search.trim()
+                  ? `/search?q=${encodeURIComponent(search)}&${filterQuery(filters)}`
+                  : `/conversations?${filterQuery(filters)}`
+              }
+              {...props}
+            />
+          </SidebarGroup>
+        ) : (
+          views.data?.items.map((view) => {
+            const key = view.id === null ? view.name : `saved-${view.id}`;
+            const title = view.id === null ? (TITLES[view.name] ?? view.name) : view.name;
+            const shown = open[key] ?? (view.name === 'Unclaimed' || view.name === 'Mine');
+            const path = view.id
+              ? `/conversations?viewId=${view.id}`
+              : `/conversations?view=${encodeURIComponent(view.name)}`;
+            return (
+              <Collapsible key={key} open={shown} onOpenChange={(value) => toggle(key, value)}>
+                <SidebarGroup className="p-0" role="region" aria-label={title}>
+                  <SidebarGroupLabel asChild>
+                    <CollapsibleTrigger className="group/trigger w-full gap-1.5 text-muted-foreground hover:bg-sidebar-accent">
+                      {title}
+                      {(view.count > 0 || view.capped) && (
+                        <span className="tabular-nums">
+                          ({view.count}
+                          {view.capped && '+'})
+                        </span>
+                      )}
+                      <ChevronRightIcon className="ml-auto stroke-[1.5] transition-transform group-data-[state=open]/trigger:rotate-90" />
+                    </CollapsibleTrigger>
+                  </SidebarGroupLabel>
+                  <CollapsibleContent>
+                    <SidebarGroupContent>
+                      <Cards path={path} {...props} />
+                    </SidebarGroupContent>
+                  </CollapsibleContent>
+                </SidebarGroup>
+              </Collapsible>
+            );
+          })
+        )}
+      </div>
     </nav>
   );
 }

@@ -19,7 +19,7 @@ export function ResizeHandle({
       aria-valuemax={DRAWER.max}
       aria-valuenow={width}
       tabIndex={0}
-      className="absolute inset-y-0 -right-px z-20 hidden w-1.5 cursor-col-resize touch-none outline-none hover:bg-ring/50 focus-visible:bg-ring active:bg-ring md:block"
+      className="absolute inset-y-0 -right-px z-20 hidden w-1.5 translate-x-1/2 cursor-col-resize touch-none outline-none hover:bg-ring/50 focus-visible:bg-ring active:bg-ring after:absolute after:top-1/2 after:left-1/2 after:h-8 after:w-[5px] after:-translate-1/2 after:rounded-full after:border after:bg-muted md:block"
       onPointerDown={(event) => {
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);

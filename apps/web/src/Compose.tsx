@@ -44,7 +44,7 @@ export function Compose({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-xl" aria-describedby={undefined}>
+      <DialogContent className="gap-3 p-4 sm:max-w-xl" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>New message</DialogTitle>
         </DialogHeader>

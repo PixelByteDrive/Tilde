@@ -30,7 +30,7 @@ export function ShortcutMenu({ label, shortcut, options }: Props) {
           <ChevronDownIcon data-icon="inline-end" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-44">
+      <DropdownMenuContent align="start" className="min-w-48 rounded-[10px]">
         <DropdownMenuGroup>
           {options.map(({ label, choose, checked }) =>
             checked === undefined ? (
