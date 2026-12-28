@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 - 2026-12-27
+
+- The login screen no longer flickers to "Loading…" and wipes what you typed.
+- A failed sign-in clears its message when you try again.
+
 ## 0.2.0 - 2026-12-27
 
 - Mailboxes can use Resend instead of IMAP and SMTP.

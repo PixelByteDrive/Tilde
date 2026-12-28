@@ -16,6 +16,7 @@ function Login() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = Object.fromEntries(new FormData(event.currentTarget));
+    setError('');
     try {
       await api('/auth/login', form);
       await queries.resetQueries();
@@ -69,10 +70,16 @@ function Login() {
 export function App() {
   const me = useQuery({
     queryKey: ['me'],
-    queryFn: () => api<{ agent: Agent }>('/me'),
+    // Signed out is data, not an error: a refetch of a failed query drops back to loading,
+    // which would unmount the login form and whatever was typed in it.
+    queryFn: () =>
+      api<{ agent: Agent }>('/me').catch((cause) => {
+        if (cause instanceof ApiError && cause.status === 401) return null;
+        throw cause;
+      }),
     retry: false,
   });
-  if (me.error instanceof ApiError && me.error.status === 401) return <Login />;
+  if (me.data === null) return <Login />;
   if (me.data) return <Inbox me={me.data.agent} />;
   return (
     <p className="grid min-h-dvh place-items-center text-muted-foreground">
