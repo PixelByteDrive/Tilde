@@ -5,10 +5,10 @@ import type { Executor } from './client';
 import { createConversation } from './conversations';
 import { findOrCreateCustomer } from './incoming';
 import { listMailboxes } from './queries';
-import { queueReply } from './replies';
+import { type Outgoing, queueReply } from './replies';
 import { assignConversation } from './tickets';
 
-export interface Compose {
+export interface Compose extends Outgoing {
   agentId: number | null;
   /** The ticket is with the first of these. */
   to: string[];
@@ -21,6 +21,8 @@ export interface Compose {
   mailboxId?: number;
   requestId?: string;
   automatic?: boolean;
+  /** False leaves the writer's signature out. */
+  signature?: boolean;
 }
 
 class AlreadySent {

@@ -8,10 +8,12 @@ import { strings } from '@tilde/shared/strings';
 import { ruleRoutes } from './automation';
 import { authRoutes, SESSION_COOKIE } from './auth';
 import { conversationRoutes } from './conversations';
+import { draftRoutes } from './drafts';
 import { type Deps, handleErrors, withinLimit } from './http';
 import { inboundRoutes } from './inbound';
 import { mailboxRoutes } from './mailboxes';
 import { resourceRoutes } from './resources';
+import { uploadRoutes } from './uploads';
 
 const SESSION_LIMIT = 600;
 
@@ -56,7 +58,7 @@ export async function buildApp(deps: Deps, options: FastifyServerOptions = {}) {
       if (key) {
         const { agentId, rateLimit: limit } = key;
         const admin = key.role === 'admin';
-        request.principal = { agentId, admin, bucket: `key:${key.id}`, limit };
+        request.principal = { agentId, keyId: key.id, admin, bucket: `key:${key.id}`, limit };
       }
     } else if (token) {
       const session = await findSession(deps.db, token);
@@ -76,6 +78,8 @@ export async function buildApp(deps: Deps, options: FastifyServerOptions = {}) {
   app.get('/openapi.json', { config: { public: true } }, () => app.swagger());
   authRoutes(app, deps);
   conversationRoutes(app, deps);
+  draftRoutes(app, deps);
+  uploadRoutes(app, deps);
   mailboxRoutes(app, deps);
   inboundRoutes(app, deps);
   resourceRoutes(app, deps);

@@ -621,6 +621,30 @@ export const strings = {
     },
   },
 
+  /** About files on messages, said by the web app before an upload and by the API after it. */
+  files: {
+    attach: 'Attach files',
+    attached: 'Attached files',
+    drop: 'Drop files to attach them',
+    size: (bytes: number) =>
+      bytes < 1024 * 1024
+        ? `${Math.ceil(bytes / 1024)} KB`
+        : `${(bytes / 1024 / 1024).toFixed(1)} MB`,
+    uploading: (percent: number) => `Uploading, ${percent}%`,
+    progress: (filename: string) => `Uploading ${filename}`,
+    remove: (filename: string) => `Remove ${filename}`,
+    added: (filename: string) => `Attached ${filename}`,
+    removed: (filename: string) => `Removed ${filename}`,
+    refused: (filename: string, reason: string) => `${filename} is not attached. ${reason}`,
+    again: (filename: string) => `Try ${filename} again`,
+    tooLarge: 'It is larger than 25 MB.',
+    tooLargeTogether: 'The files on one message can be 25 MB together.',
+    tooMany: 'A message can have 50 files.',
+    folder: 'It is a folder. Attach the files in it, or a zip.',
+    interrupted: 'The upload was interrupted.',
+    gone: 'A file is no longer there. Attach it again.',
+  },
+
   /** What the API and the command line answer when they turn a request down. */
   errors: {
     badSignature: 'The signature does not match',
@@ -636,6 +660,7 @@ export const strings = {
     mailNotConfigured: 'Mail is not configured',
     emptyMessage: 'A message needs some text',
     onlyFailedRetried: 'Only a failed message can be sent again',
+    draftChanged: 'This draft was changed, sent or discarded somewhere else',
     badRecipients: 'A message needs valid recipient addresses',
     chooseMailbox: 'Choose the mailbox to send from',
     nothingToAssign: 'Nothing to assign',

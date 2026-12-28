@@ -14,7 +14,10 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
+  uuid,
 } from 'drizzle-orm/pg-core';
+import type { DraftRecipients } from '@tilde/shared';
 
 const id = () => bigint({ mode: 'number' }).primaryKey().generatedAlwaysAsIdentity();
 const ref = () => bigint({ mode: 'number' });
@@ -42,6 +45,7 @@ export const messageDirection = pgEnum('message_direction', ['inbound', 'outboun
 export const sentStatus = pgEnum('sent_status', ['queued', 'sending', 'sent', 'failed']);
 export const participantRole = pgEnum('participant_role', ['from', 'to', 'cc']);
 
+export const draftKind = pgEnum('draft_kind', ['reply', 'note', 'new']);
 export const agentRole = pgEnum('agent_role', ['admin', 'agent']);
 
 export const agents = pgTable(
@@ -52,6 +56,8 @@ export const agents = pgTable(
     name: text().notNull(),
     passwordHash: text(),
     role: agentRole().notNull().default('agent'),
+    /** Sanitized. Goes under the replies and new messages they send. */
+    signatureHtml: text(),
     createdAt: createdAt(),
   },
   (t) => [lowercase('agents_email_lowercase', t.email)],
@@ -254,6 +260,64 @@ export const attachments = pgTable(
     storageKey: text().notNull(),
   },
   (t) => [index().on(t.messageId)],
+);
+
+/**
+ * What someone is writing and has not sent. Only its writer ever sees it, and nothing in the
+ * background may send one.
+ */
+export const drafts = pgTable(
+  'drafts',
+  {
+    /** Chosen by the web app for a new message, so that saving it twice makes one draft. */
+    id: uuid().primaryKey().defaultRandom(),
+    agentId: ref()
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    kind: draftKind().notNull(),
+    /** Null for a new message, which has no ticket yet. */
+    conversationId: ref().references(() => conversations.id, { onDelete: 'cascade' }),
+    bodyHtml: text().notNull().default(''),
+    /** Null for a reply that goes to whoever the ticket suggests. */
+    recipients: jsonb().$type<DraftRecipients>(),
+    subject: text().notNull().default(''),
+    mailboxId: ref().references(() => mailboxes.id, { onDelete: 'set null' }),
+    leaveOutSignature: boolean().notNull().default(false),
+    /** New on every save. A save has to name the one it started from. */
+    version: uuid().notNull().defaultRandom(),
+    updatedAt: createdAt(),
+  },
+  (t) => [
+    check('drafts_conversation', sql`(${t.kind} = 'new') = (${t.conversationId} is null)`),
+    uniqueIndex('drafts_one_per_ticket').on(t.agentId, t.conversationId, t.kind),
+    index().on(t.conversationId),
+  ],
+);
+
+/** Files waiting to be sent. Sending one turns it into an attachment. */
+export const uploads = pgTable(
+  'uploads',
+  {
+    id: id(),
+    /** Whoever uploaded it: a person, or a key that belongs to nobody. Only they can use it. */
+    agentId: ref().references(() => agents.id, { onDelete: 'cascade' }),
+    apiKeyId: ref().references(() => apiKeys.id, { onDelete: 'cascade' }),
+    /** A draft keeps its files. Without one they are removed after a day. */
+    draftId: uuid().references(() => drafts.id, { onDelete: 'set null' }),
+    filename: text().notNull(),
+    contentType: text().notNull(),
+    size: bigint({ mode: 'number' }).notNull(),
+    storageKey: text().notNull(),
+    /** When it was uploaded, or last taken out of a draft. */
+    lastUsedAt: createdAt(),
+  },
+  (t) => [
+    check('uploads_owner', sql`(${t.agentId} is null) <> (${t.apiKeyId} is null)`),
+    index().on(t.draftId),
+    index('uploads_unused')
+      .on(t.lastUsedAt)
+      .where(sql`${t.draftId} is null`),
+  ],
 );
 
 export const tags = pgTable('tags', {

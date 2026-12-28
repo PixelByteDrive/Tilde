@@ -1,14 +1,23 @@
-import { listAgents, login, logout, requestPasswordReset, resetPassword } from '@tilde/db';
+import {
+  getSignature,
+  listAgents,
+  login,
+  logout,
+  requestPasswordReset,
+  resetPassword,
+  setSignature,
+} from '@tilde/db';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { strings } from '@tilde/shared/strings';
 import { sendPasswordLink } from './account-mail';
-import { type Deps, password, withinLimit } from './http';
+import { agentOf, type Deps, password, withinLimit } from './http';
 
 export const SESSION_COOKIE = 'tilde_session';
 
 const credentials = z.object({ email: z.email().max(320), password: z.string().min(1).max(200) });
 const forgotten = z.object({ email: z.email().max(320) });
+const profile = z.strictObject({ signature: z.string().max(20_000).nullable() });
 const choice = z.object({ token: z.string().min(1).max(100), password });
 
 export function authRoutes(app: FastifyInstance, deps: Deps) {
@@ -71,6 +80,13 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
 
   app.get('/me', async (request) => {
     const agent = (await listAgents(db)).find((a) => a.id === request.principal.agentId);
-    return { agent: agent ?? null };
+    if (!agent) return { agent: null };
+    return { agent: { ...agent, signature: await getSignature(db, agent.id) } };
+  });
+
+  /** What people can change about themselves. */
+  app.patch('/me', { schema: { body: profile } }, async (request) => {
+    const { signature } = request.body as z.infer<typeof profile>;
+    return { signature: await setSignature(db, agentOf(request), signature) };
   });
 }

@@ -22,12 +22,12 @@ import {
   searchConversations,
   splitConversation,
 } from '@tilde/db';
-import { isAddress } from '@tilde/shared/addresses';
+import { MAX_FILES } from '@tilde/shared/files';
 import { htmlToText, sanitizeHtml } from '@tilde/shared/html';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { strings } from '@tilde/shared/strings';
-import { agentOf, type Deps, id, idParams, limit } from './http';
+import { address, addresses, agentOf, type Deps, id, idParams, limit, uploaderOf } from './http';
 
 const oneOrMany = <T extends z.ZodType>(item: T) =>
   z.preprocess((v) => (v === undefined || Array.isArray(v) ? v : [v]), z.array(item).optional());
@@ -47,29 +47,36 @@ const listQuery = z.object({
   limit,
 });
 
-const address = z
-  .string()
-  .refine(isAddress, strings.errors.badRecipients)
-  .meta({ format: 'email' });
-const addresses = z.array(address).max(500);
 const text = z.string().trim().min(1).max(100_000);
 /** Plain `text`, or formatted `html`, from which the plain version is made. */
-const body = { text: text.optional(), html: z.string().max(200_000).optional() };
+const body = {
+  text: text.optional(),
+  html: z.string().max(200_000).optional(),
+  /** Files from `POST /uploads`, in the order they are listed. */
+  uploadIds: z.array(id).max(MAX_FILES).optional(),
+  /** The version of the draft this was written in, which is removed when this is sent. */
+  draftVersion: z.uuid().optional(),
+};
+/** False leaves the writer's signature out. */
+const signature = z.boolean().optional();
 const reply = z.object({
   ...body,
   to: addresses.optional(),
   cc: addresses.optional(),
   bcc: addresses.optional(),
+  signature,
   requestId: z.string().max(100).optional(),
 });
 const note = z.object(body);
 
 /** What gets stored and sent. Whatever a client formats is cleaned here first. */
-function written({ text, html }: z.infer<typeof note>) {
+function written(request: FastifyRequest) {
+  const { text, html, uploadIds, draftVersion } = request.body as z.infer<typeof note>;
   const clean = html === undefined ? undefined : sanitizeHtml(html);
   const plain = clean === undefined ? text : htmlToText(clean);
   if (!plain) throw new Rejected(strings.errors.emptyMessage, 400);
-  return { text: plain, html: clean };
+  const uploads = uploadIds && { owner: uploaderOf(request), ids: uploadIds };
+  return { text: plain, html: clean, uploads, draftVersion };
 }
 
 const actions = z.object({ actions: z.array(z.record(z.string(), z.unknown())).min(1).max(50) });
@@ -131,6 +138,7 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
     to: z.union([address, addresses.min(1)]),
     cc: addresses.optional(),
     bcc: addresses.optional(),
+    signature,
     subject: z.string().trim().min(1).max(500),
     mailboxId: id.optional(),
     requestId: z.string().max(100).optional(),
@@ -144,7 +152,7 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
       { storage, secretKey },
       {
         ...mail,
-        ...written(mail),
+        ...written(request),
         to: [mail.to].flat(),
         agentId,
         automatic: agentId === null,
@@ -178,7 +186,7 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
         { storage, secretKey },
         {
           ...(request.body as z.infer<typeof reply>),
-          ...written(request.body as z.infer<typeof reply>),
+          ...written(request),
           conversationId: idOf(request),
           agentId: request.principal.agentId,
           automatic: request.principal.agentId === null,
@@ -195,7 +203,7 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
       const message = await addNote(db, {
         conversationId: idOf(request),
         agentId: request.principal.agentId,
-        ...written(request.body as z.infer<typeof note>),
+        ...written(request),
       });
       return response.code(201).send({ id: message.id });
     },

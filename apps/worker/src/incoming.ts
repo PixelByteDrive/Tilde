@@ -7,12 +7,13 @@ import {
   ownAddresses,
   storeIncoming,
 } from '@tilde/db';
+import { clean } from '@tilde/shared/files';
 import { deriveKey, type Storage } from '@tilde/storage';
 import { accountMark, decideThread, parseEmail, verifyReplyAddress } from '@tilde/threading';
 import type { InboundMessage } from '@tilde/transports';
 import { createHash } from 'node:crypto';
 import { strings } from '@tilde/shared/strings';
-import { clean, extractContent, validAddress } from './content';
+import { extractContent, validAddress } from './content';
 import type { Mailbox } from '@tilde/mailboxes';
 
 export interface IngestDeps {

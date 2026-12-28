@@ -15,3 +15,6 @@ export * from './recipients';
 export * from './replies';
 export * from './webhooks';
 export * from './queries';
+export * from './drafts';
+export * from './files';
+export * from './signatures';

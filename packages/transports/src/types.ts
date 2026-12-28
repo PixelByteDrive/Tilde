@@ -18,6 +18,7 @@ export interface OutboundMessage {
   subject: string;
   text: string;
   html?: string;
+  attachments?: { filename: string; contentType: string; content: Buffer }[];
   messageId: string;
   inReplyTo?: string;
   references?: string[];

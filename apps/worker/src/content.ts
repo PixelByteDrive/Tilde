@@ -1,35 +1,18 @@
 import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser';
+import {
+  clean,
+  cleanLine,
+  MAX_FILE_BYTES,
+  MAX_FILES,
+  safeContentType,
+  safeFilename,
+} from '@tilde/shared/files';
 import { sanitizeHtml as sanitizeEmailHtml } from '@tilde/shared/html';
 import { strings } from '@tilde/shared/strings';
 
 // Everything here works on text written by strangers.
 
 const MAX_BODY_CHARS = 1024 * 1024;
-const MAX_ATTACHMENTS = 50;
-const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
-
-/** Cuts to length and removes what Postgres refuses: NUL and lone surrogates. */
-export function clean(value: string, max: number) {
-  return value
-    .slice(0, max)
-    .replaceAll('\0', '')
-    .replace(/\p{Surrogate}/gu, '\uFFFD');
-}
-
-/** A single line, without control or text direction characters. */
-export function cleanLine(value: string, max: number) {
-  return clean(value.replace(/[\p{Cc}\p{Bidi_Control}]+/gu, ' ').trim(), max);
-}
-
-export function safeFilename(name: string | undefined) {
-  const base = cleanLine((name ?? '').split(/[/\\]/).at(-1)!, 1000).replace(/[<>:"|?*]/g, '_');
-  const trimmed = base.replace(/^[. ]+/, '');
-  // Keep the end, which holds the extension.
-  return clean(trimmed.slice(-200), 200) || strings.mail.unnamedAttachment;
-}
-
-const safeContentType = (type: string) =>
-  /^[\w.+-]{1,100}\/[\w.+-]{1,100}$/.test(type) ? type.toLowerCase() : 'application/octet-stream';
 
 export function validAddress(address: string | null | undefined): address is string {
   return (
@@ -65,7 +48,7 @@ export async function extractContent(raw: Buffer, oversized: boolean) {
   const files: { filename: string; contentType: string; content: Buffer }[] = [];
   for (const attachment of mail.attachments) {
     const filename = safeFilename(attachment.filename);
-    if (files.length >= MAX_ATTACHMENTS || attachment.content.length > MAX_ATTACHMENT_BYTES) {
+    if (files.length >= MAX_FILES || attachment.content.length > MAX_FILE_BYTES) {
       notes.push(strings.mail.attachmentLeft(filename));
     } else {
       files.push({

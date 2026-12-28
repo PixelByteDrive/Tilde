@@ -1,6 +1,13 @@
-import { type Db, mailboxes, messages, setSendStatus } from '@tilde/db';
+import {
+  type Db,
+  mailboxes,
+  messages,
+  setSendStatus,
+  type StoredFile,
+  type StoredOutbound,
+} from '@tilde/db';
 import type { Storage } from '@tilde/storage';
-import { type OutboundMessage, sendOutcome, type SendResult } from '@tilde/transports';
+import { sendOutcome, type SendResult } from '@tilde/transports';
 import { Queue, UnrecoverableError, Worker, type ConnectionOptions } from 'bullmq';
 import { eq, sql } from 'drizzle-orm';
 import { openTransport } from '@tilde/mailboxes';
@@ -29,6 +36,17 @@ async function whileLocked(db: Db, messageId: number, work: () => Promise<void>)
   });
 }
 
+/** Read only now, so that a queued message is small and a retry sends the same bytes. */
+function readFiles(storage: Storage, files: StoredFile[] = []) {
+  return Promise.all(
+    files.map(async ({ filename, contentType, storageKey }) => ({
+      filename,
+      contentType,
+      content: await storage.get(storageKey),
+    })),
+  );
+}
+
 /**
  * Sends one queued message. Safe to call any number of times, from any number of workers:
  * only the call that moves it from queued to sending touches the mail server.
@@ -41,19 +59,20 @@ export async function deliver(deps: SenderDeps, messageId: number, lastAttempt =
     const claimed = await setSendStatus(db, messageId, ['queued'], 'sending', 'message.sending');
     if (!claimed) return;
 
-    let outbound: OutboundMessage;
+    let outbound: StoredOutbound;
     let result: SendResult;
     let attempted = false;
     try {
-      outbound = JSON.parse((await storage.get(claimed.rawMimeRef!)).toString()) as OutboundMessage;
+      outbound = JSON.parse((await storage.get(claimed.rawMimeRef!)).toString()) as StoredOutbound;
       // By its From address: a merge may have moved the message to another mailbox's conversation.
       const [mailbox] = await db
         .select()
         .from(mailboxes)
         .where(eq(mailboxes.address, outbound.from.address));
       const transport = await openTransport(mailbox!, storage, deps.secretKey);
+      const mail = { ...outbound, attachments: await readFiles(storage, outbound.attachments) };
       attempted = true;
-      result = await transport.send(outbound);
+      result = await transport.send(mail);
     } catch (error) {
       // Nothing can have left if we never got as far as sending.
       const outcome = attempted ? sendOutcome(error) : 'permanent';
