@@ -1,14 +1,18 @@
-import { listAgents, login, logout } from '@tilde/db';
+import { listAgents, login, logout, requestPasswordReset, resetPassword } from '@tilde/db';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { strings } from '@tilde/shared/strings';
-import { type Deps, withinLimit } from './http';
+import { sendPasswordLink } from './account-mail';
+import { type Deps, password, withinLimit } from './http';
 
 export const SESSION_COOKIE = 'tilde_session';
 
 const credentials = z.object({ email: z.email().max(320), password: z.string().min(1).max(200) });
+const forgotten = z.object({ email: z.email().max(320) });
+const choice = z.object({ token: z.string().min(1).max(100), password });
 
-export function authRoutes(app: FastifyInstance, { db, redis, secureCookies }: Deps) {
+export function authRoutes(app: FastifyInstance, deps: Deps) {
+  const { db, redis, secureCookies } = deps;
   const cookie = {
     path: '/',
     httpOnly: true,
@@ -29,6 +33,33 @@ export function authRoutes(app: FastifyInstance, { db, redis, secureCookies }: D
         .setCookie(SESSION_COOKIE, token, { ...cookie, maxAge: 14 * 86_400 })
         .code(204)
         .send();
+    },
+  );
+
+  app.post(
+    '/auth/forgot-password',
+    { config: { public: true }, schema: { body: forgotten } },
+    async (request, reply) => {
+      const { email } = request.body as z.infer<typeof forgotten>;
+      if (!(await withinLimit(redis, reply, `forgot-ip:${request.ip}`, 10))) return reply;
+      // Not waited for, so the answer says nothing about whether the account exists.
+      void requestPasswordReset(db, email)
+        .then((agent) => agent && sendPasswordLink(deps, agent, agent.token, 'reset'))
+        .catch((error: Error) =>
+          request.log.warn({ name: error.name }, 'Cannot send a reset link'),
+        );
+      return reply.code(204).send();
+    },
+  );
+
+  app.post(
+    '/auth/reset-password',
+    { config: { public: true }, schema: { body: choice } },
+    async (request, reply) => {
+      const { token, password } = request.body as z.infer<typeof choice>;
+      if (!(await withinLimit(redis, reply, `reset-ip:${request.ip}`, 30))) return reply;
+      await resetPassword(db, token, password);
+      return reply.code(204).send();
     },
   );
 

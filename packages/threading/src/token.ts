@@ -28,3 +28,9 @@ export function verifyReplyAddress(address: string, mailbox: string, secret: str
   const id = Number(match[1]);
   return timingSafeEqual(Buffer.from(match[2]!), Buffer.from(sign(id, secret))) ? id : null;
 }
+
+/** Proof, in a header, that Tilde sent an account email to this address. */
+export function accountMark(recipient: string, secret: string): string {
+  if (!secret) throw new Error('A threading secret is required');
+  return createHmac('sha256', secret).update(`account:${recipient.toLowerCase()}`).digest('hex');
+}

@@ -1,11 +1,19 @@
 import { Rejected } from '@tilde/core';
-import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { strings } from '@tilde/shared/strings';
 import type { Executor } from './client';
-import { agents, apiKeys, sessions } from './schema';
+import { agents, apiKeys, passwordResets, sessions } from './schema';
 
 const SESSION_DAYS = 14;
+const RESET_HOURS = 24;
+/** How soon the sign-in screen may send the same person another link. */
+const RESET_PAUSE_MINUTES = 5;
+/**
+ * The hash of someone who has access but has not chosen a password yet. No password matches
+ * it. No hash at all means that their access was taken away.
+ */
+export const UNSET_PASSWORD = `${'0'.repeat(32)}:${'0'.repeat(128)}`;
 const newToken = () => randomBytes(32).toString('base64url');
 /** Tokens are long and random, so a plain hash is enough. Passwords are not. */
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -27,9 +35,9 @@ async function hashPassword(password: string) {
 
 export async function createAgent(
   db: Executor,
-  { email, name, password, role }: { email: string; name: string; password: string; role?: Role },
+  { email, name, password, role }: { email: string; name: string; password?: string; role?: Role },
 ) {
-  const passwordHash = await hashPassword(password);
+  const passwordHash = password === undefined ? UNSET_PASSWORD : await hashPassword(password);
   const [agent] = await db
     .insert(agents)
     .values({ email: email.trim().toLowerCase(), name, passwordHash, role })
@@ -56,7 +64,70 @@ export async function setPassword(db: Executor, who: string | number, password: 
         404,
       );
     await tx.delete(sessions).where(eq(sessions.agentId, agent.id));
+    await tx.delete(passwordResets).where(eq(passwordResets.agentId, agent.id));
   });
+}
+
+/** A new link's token, which replaces any earlier one. */
+export function createPasswordReset(db: Executor, agentId: number) {
+  const token = newToken();
+  return db.transaction(async (tx) => {
+    await tx.delete(passwordResets).where(eq(passwordResets.agentId, agentId));
+    await tx.insert(passwordResets).values({
+      tokenHash: hash(token),
+      agentId,
+      expiresAt: new Date(Date.now() + RESET_HOURS * 3_600_000),
+    });
+    return token;
+  });
+}
+
+/**
+ * For the sign-in screen, where anyone can ask. Null for an unknown address, for someone whose
+ * access was taken away, and for someone who was sent a link a moment ago.
+ */
+export async function requestPasswordReset(db: Executor, email: string) {
+  const [agent] = await db
+    .select({ id: agents.id, name: agents.name, email: agents.email })
+    .from(agents)
+    .where(and(eq(agents.email, email.trim().toLowerCase()), isNotNull(agents.passwordHash)));
+  if (!agent) return null;
+  const age = `${RESET_HOURS * 60 - RESET_PAUSE_MINUTES} minutes`;
+  const [recent] = await db
+    .select({ id: passwordResets.agentId })
+    .from(passwordResets)
+    .where(
+      and(
+        eq(passwordResets.agentId, agent.id),
+        gt(passwordResets.expiresAt, sql`now() + ${age}::interval`),
+      ),
+    );
+  return recent ? null : { ...agent, token: await createPasswordReset(db, agent.id) };
+}
+
+/** Sets the password a link was sent for, and signs them out everywhere. */
+export async function resetPassword(db: Executor, token: string, password: string) {
+  const passwordHash = await hashPassword(password);
+  await db.transaction(async (tx) => {
+    // Deleting is what claims the link, so it cannot be used twice at once.
+    const [link] = await tx
+      .delete(passwordResets)
+      .where(
+        and(eq(passwordResets.tokenHash, hash(token)), gt(passwordResets.expiresAt, sql`now()`)),
+      )
+      .returning({ agentId: passwordResets.agentId });
+    if (!link) throw new Rejected(strings.errors.badResetLink, 400);
+    await tx.update(agents).set({ passwordHash }).where(eq(agents.id, link.agentId));
+    await tx.delete(sessions).where(eq(sessions.agentId, link.agentId));
+  });
+}
+
+/** Lets someone back in. They still have to choose a password. */
+export async function restoreAccess(db: Executor, agentId: number) {
+  await db
+    .update(agents)
+    .set({ passwordHash: UNSET_PASSWORD })
+    .where(and(eq(agents.id, agentId), isNull(agents.passwordHash)));
 }
 
 /** Returns a session token, or null. Takes as long for an unknown email as for a wrong password. */
@@ -65,9 +136,7 @@ export async function login(db: Executor, email: string, password: string) {
     .select()
     .from(agents)
     .where(eq(agents.email, email.trim().toLowerCase()));
-  const [salt, expected] = (agent?.passwordHash ?? `${'0'.repeat(32)}:${'0'.repeat(128)}`).split(
-    ':',
-  );
+  const [salt, expected] = (agent?.passwordHash ?? UNSET_PASSWORD).split(':');
   const actual = await derive(password, Buffer.from(salt!, 'hex'));
   if (!timingSafeEqual(actual, Buffer.from(expected!, 'hex')) || !agent) return null;
 
@@ -134,7 +203,8 @@ async function isLastAdmin(tx: Executor, agentId: number) {
   const admins = await tx
     .select({ id: agents.id })
     .from(agents)
-    .where(and(eq(agents.role, 'admin'), isNotNull(agents.passwordHash)))
+    // An invited admin cannot sign in yet, so does not count.
+    .where(and(eq(agents.role, 'admin'), ne(agents.passwordHash, UNSET_PASSWORD)))
     .for('update');
   return admins.length === 1 && admins[0]!.id === agentId;
 }
@@ -153,6 +223,7 @@ export function removeAccess(db: Executor, agentId: number) {
       .returning({ id: agents.id });
     if (!row) throw new Rejected(strings.errors.agentNotFound(agentId), 404);
     await tx.delete(sessions).where(eq(sessions.agentId, agentId));
+    await tx.delete(passwordResets).where(eq(passwordResets.agentId, agentId));
     await tx
       .update(apiKeys)
       .set({ revokedAt: sql`now()` })

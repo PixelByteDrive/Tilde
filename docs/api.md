@@ -8,8 +8,9 @@ nobody: its replies are marked automatic, and it has no "mine" or unread markers
 session can see and work every ticket.
 
 Agents have a role. An **admin** can also connect mailboxes (`POST /mailboxes`), add agents
-(`POST /agents`), change a role or password (`PATCH /agents/:id`; a `null` password removes access,
-ending their sessions and revoking their keys), create and delete macros, and create and delete shared
+(`POST /agents`, which emails them a link to choose a password), send a password reset or restore
+access (`POST /agents/:id/password-reset`), change a role or remove access (`PATCH /agents/:id`;
+`{"password": null}` removes access, ending their sessions and revoking their keys), create and delete macros, and create and delete shared
 views. An **agent** manages only their own views. Integration keys are never admins. Make the first
 admin with `bun run admin create-agent <email> <name> --admin`.
 

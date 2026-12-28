@@ -1,16 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Agent } from '@tilde/shared';
 import { EllipsisIcon, PlusIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,7 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
   Item,
@@ -31,9 +24,9 @@ import {
 } from '@/components/ui/item';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Spinner } from '@/components/ui/spinner';
 import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
+import { Ask } from './Ask';
 import { PersonAvatar } from './PersonAvatar';
 import { Problem } from './Problem';
 import { PageTitle } from './Settings';
@@ -47,85 +40,7 @@ function RoleOptions() {
   );
 }
 
-/** Not hidden, because whoever types it has to pass it on. */
-function PasswordField() {
-  return (
-    <Field>
-      <FieldLabel htmlFor="password">{strings.common.password}</FieldLabel>
-      <Input
-        id="password"
-        name="password"
-        minLength={12}
-        maxLength={200}
-        autoComplete="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        required
-      />
-      <FieldDescription>{strings.accounts.passwordHint}</FieldDescription>
-    </Field>
-  );
-}
-
-/** A question with one answer to send. It closes once that worked. */
-function Ask({
-  title,
-  description,
-  submit,
-  destructive,
-  work,
-  onClose,
-  children,
-}: {
-  title: string;
-  description: string;
-  submit: string;
-  destructive?: boolean;
-  work: (form: Record<string, FormDataEntryValue>) => Promise<unknown>;
-  onClose: () => void;
-  children?: ReactNode;
-}) {
-  const change = useChange(async (form: Record<string, FormDataEntryValue>) => {
-    await work(form);
-    onClose();
-  });
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            change.mutate(Object.fromEntries(new FormData(event.currentTarget)));
-          }}
-        >
-          <FieldGroup className="gap-4">
-            {children}
-            <Problem error={change.error} />
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={onClose}>
-                {strings.common.cancel}
-              </Button>
-              <Button
-                type="submit"
-                variant={destructive ? 'destructive' : 'default'}
-                disabled={change.isPending}
-              >
-                {change.isPending && <Spinner data-icon="inline-start" />}
-                {submit}
-              </Button>
-            </div>
-          </FieldGroup>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-type Asking = { what: 'add' } | { what: 'password' | 'remove'; agent: Agent };
+type Asking = { what: 'add' } | { what: 'reset' | 'remove'; agent: Agent };
 
 function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: Asking) => void }) {
   const setRole = useChange(
@@ -154,6 +69,9 @@ function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: As
       <ItemActions>
         {agent.hasAccess ? (
           <>
+            {agent.invited && (
+              <span className="text-sm text-muted-foreground">{strings.accounts.invited}</span>
+            )}
             <NativeSelect
               size="sm"
               aria-label={strings.accounts.roleOf(agent.name)}
@@ -176,8 +94,8 @@ function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: As
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-44">
                 <DropdownMenuGroup>
-                  <DropdownMenuItem onSelect={() => ask({ what: 'password', agent })}>
-                    {strings.accounts.setNewPassword}
+                  <DropdownMenuItem onSelect={() => ask({ what: 'reset', agent })}>
+                    {strings.accounts.sendReset}
                   </DropdownMenuItem>
                   {agent.id !== me.id && (
                     <DropdownMenuItem
@@ -198,7 +116,7 @@ function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: As
               variant="outline"
               size="sm"
               aria-label={strings.accounts.restoreFor(agent.name)}
-              onClick={() => ask({ what: 'password', agent })}
+              onClick={() => ask({ what: 'reset', agent })}
             >
               {strings.accounts.restore}
             </Button>
@@ -243,7 +161,14 @@ export function Accounts({ me }: { me: Agent }) {
           title={strings.accounts.addTitle}
           description={strings.accounts.addDescription}
           submit={strings.accounts.add}
-          work={(form) => api('/agents', form)}
+          work={async (form) => {
+            const added = await api<{ email: string; emailed: boolean }>('/agents', form);
+            if (added.emailed) toast.success(strings.accounts.added(added.email));
+            else
+              toast.error(strings.accounts.addedNoEmail, {
+                description: strings.accounts.addedNoEmailHint,
+              });
+          }}
           onClose={close}
         >
           <Field>
@@ -254,7 +179,6 @@ export function Accounts({ me }: { me: Agent }) {
             <FieldLabel htmlFor="email">{strings.common.email}</FieldLabel>
             <Input id="email" name="email" type="email" autoComplete="off" required />
           </Field>
-          <PasswordField />
           <Field>
             <FieldLabel htmlFor="role">{strings.accounts.role}</FieldLabel>
             <NativeSelect id="role" name="role">
@@ -263,28 +187,27 @@ export function Accounts({ me }: { me: Agent }) {
           </Field>
         </Ask>
       )}
-      {asking?.what === 'password' && (
+      {asking?.what === 'reset' && (
         <Ask
           title={
             asking.agent.hasAccess
-              ? strings.accounts.newPasswordFor(asking.agent.name)
+              ? strings.accounts.resetTitle(asking.agent.name)
               : strings.accounts.restoreFor(asking.agent.name)
           }
           description={
-            asking.agent.id === me.id
-              ? strings.accounts.signsYouOut
-              : asking.agent.hasAccess
-                ? strings.accounts.signsThemOut
-                : strings.accounts.letsThemIn
+            asking.agent.hasAccess
+              ? strings.accounts.resetDescription
+              : strings.accounts.restoreDescription
           }
           submit={
-            asking.agent.hasAccess ? strings.accounts.setPassword : strings.accounts.restoreAccess
+            asking.agent.hasAccess ? strings.accounts.sendLink : strings.accounts.restoreAccess
           }
-          work={({ password }) => api(`/agents/${asking.agent.id}`, { password }, 'PATCH')}
+          work={async () => {
+            await api(`/agents/${asking.agent.id}/password-reset`, {});
+            toast.success(strings.accounts.linkSent(asking.agent.email));
+          }}
           onClose={close}
-        >
-          <PasswordField />
-        </Ask>
+        />
       )}
       {asking?.what === 'remove' && (
         <Ask

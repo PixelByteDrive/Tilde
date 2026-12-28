@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Agent } from '@tilde/shared';
 import { UnplugIcon } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -21,19 +22,41 @@ import { useHash } from './lib/hash';
 import { Problem } from './Problem';
 import { Settings } from './Settings';
 
-function Login() {
-  const queries = useQueryClient();
+/** The card that signing in and choosing a password happen on. */
+function Gate({ intro, children }: { intro: string; children: ReactNode }) {
+  return (
+    <main className="grid min-h-dvh place-items-center p-4">
+      <Card className="w-full max-w-sm gap-4 [--card-spacing:1.25rem]">
+        <CardHeader className="gap-1">
+          <CardTitle className="text-base font-medium">{strings.appName}</CardTitle>
+          <CardDescription>{intro}</CardDescription>
+        </CardHeader>
+        <CardContent>{children}</CardContent>
+      </Card>
+    </main>
+  );
+}
+
+/** A form on the card, with its button, and what went wrong under it. */
+function GateForm({
+  submit,
+  work,
+  children,
+}: {
+  submit: string;
+  work: (form: Record<string, FormDataEntryValue>) => Promise<unknown>;
+  children: ReactNode;
+}) {
   const [error, setError] = useState<Error>();
   const [pending, setPending] = useState(false);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = Object.fromEntries(new FormData(event.currentTarget));
     setError(undefined);
     setPending(true);
     try {
-      await api('/auth/login', form);
-      await queries.resetQueries();
+      await work(form);
     } catch (cause) {
       setError(cause as Error);
     } finally {
@@ -42,46 +65,132 @@ function Login() {
   }
 
   return (
-    <main className="grid min-h-dvh place-items-center p-4">
-      <Card className="w-full max-w-sm gap-4 [--card-spacing:1.25rem]">
-        <CardHeader className="gap-1">
-          <CardTitle className="text-base font-medium">{strings.appName}</CardTitle>
-          <CardDescription>{strings.login.intro}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={submit}>
-            <FieldGroup className="gap-4">
-              <Field className="gap-2">
-                <FieldLabel htmlFor="email">{strings.common.email}</FieldLabel>
-                <Input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="username"
-                  required
-                  autoFocus
-                />
-              </Field>
-              <Field className="gap-2">
-                <FieldLabel htmlFor="password">{strings.common.password}</FieldLabel>
-                <Input
-                  id="password"
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                />
-              </Field>
-              <Button type="submit" size="sm" disabled={pending}>
-                {pending && <Spinner data-icon="inline-start" />}
-                {strings.login.signIn}
-              </Button>
-              <Problem error={error} />
-            </FieldGroup>
-          </form>
-        </CardContent>
-      </Card>
-    </main>
+    <form onSubmit={send}>
+      <FieldGroup className="gap-4">
+        {children}
+        <Button type="submit" size="sm" disabled={pending}>
+          {pending && <Spinner data-icon="inline-start" />}
+          {submit}
+        </Button>
+        <Problem error={error} />
+      </FieldGroup>
+    </form>
+  );
+}
+
+function EmailField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <Field className="gap-2">
+      <FieldLabel htmlFor="email">{strings.common.email}</FieldLabel>
+      <Input
+        id="email"
+        name="email"
+        type="email"
+        autoComplete="username"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        required
+        autoFocus
+      />
+    </Field>
+  );
+}
+
+function PasswordField({ name, label, isNew }: { name: string; label: string; isNew?: boolean }) {
+  return (
+    <Field className="gap-2">
+      <FieldLabel htmlFor={name}>{label}</FieldLabel>
+      <Input
+        id={name}
+        name={name}
+        type="password"
+        autoComplete={isNew ? 'new-password' : 'current-password'}
+        minLength={isNew ? 12 : undefined}
+        maxLength={200}
+        required
+      />
+    </Field>
+  );
+}
+
+function Login() {
+  const queries = useQueryClient();
+  const [email, setEmail] = useState('');
+  const [forgot, setForgot] = useState(false);
+  const [sent, setSent] = useState(false);
+  const switchTo = (next: boolean) => {
+    setForgot(next);
+    setSent(false);
+  };
+
+  return (
+    <Gate intro={forgot ? strings.login.resetIntro : strings.login.intro}>
+      <div className="grid gap-3">
+        {!forgot && (
+          <GateForm
+            key="sign-in"
+            submit={strings.login.signIn}
+            work={async (form) => {
+              await api('/auth/login', form);
+              await queries.resetQueries();
+            }}
+          >
+            <EmailField value={email} onChange={setEmail} />
+            <PasswordField name="password" label={strings.common.password} />
+          </GateForm>
+        )}
+        {forgot && !sent && (
+          <GateForm
+            key="forgot"
+            submit={strings.login.sendLink}
+            work={async (form) => {
+              await api('/auth/forgot-password', form);
+              setSent(true);
+            }}
+          >
+            <EmailField value={email} onChange={setEmail} />
+          </GateForm>
+        )}
+        {sent && (
+          <p role="status" className="text-sm">
+            {strings.login.linkSent}
+          </p>
+        )}
+        <Button variant="link" size="sm" onClick={() => switchTo(!forgot)}>
+          {forgot ? strings.login.backToSignIn : strings.login.reset}
+        </Button>
+      </div>
+    </Gate>
+  );
+}
+
+/** Where an emailed link leads, signed in or not. */
+function ChoosePassword({ token }: { token: string }) {
+  const queries = useQueryClient();
+  const leave = () => {
+    location.hash = '';
+  };
+  return (
+    <Gate intro={strings.login.chooseIntro}>
+      <div className="grid gap-3">
+        <GateForm
+          submit={strings.login.setPassword}
+          work={async ({ password, repeat }) => {
+            if (password !== repeat) throw new Error(strings.login.mismatch);
+            await api('/auth/reset-password', { token, password });
+            toast.success(strings.login.passwordSet);
+            leave();
+            await queries.resetQueries();
+          }}
+        >
+          <PasswordField name="password" label={strings.login.newPassword} isNew />
+          <PasswordField name="repeat" label={strings.login.repeatPassword} isNew />
+        </GateForm>
+        <Button variant="link" size="sm" onClick={leave}>
+          {strings.login.backToSignIn}
+        </Button>
+      </div>
+    </Gate>
   );
 }
 
@@ -98,6 +207,7 @@ export function App() {
       }),
     retry: false,
   });
+  if (hash.startsWith('reset/')) return <ChoosePassword token={hash.slice(6)} />;
   if (me.data === null) return <Login />;
   if (me.data) {
     const { agent } = me.data;

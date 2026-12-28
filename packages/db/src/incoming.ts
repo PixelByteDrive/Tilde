@@ -195,6 +195,16 @@ export async function setCredentials(db: Db, id: number, credentialsRef: string)
   await db.update(mailboxes).set({ credentialsRef }).where(eq(mailboxes.id, id));
 }
 
+/** The name shown as the sender of mail from this address. Null shows the address alone. */
+export async function setFromName(db: Db, id: number, fromName: string | null) {
+  const rows = await db
+    .update(mailboxes)
+    .set({ fromName })
+    .where(eq(mailboxes.id, id))
+    .returning({ id: mailboxes.id });
+  if (rows.length === 0) throw new Rejected(strings.errors.mailboxNotFound(id), 404);
+}
+
 /** Mailboxes that have been given credentials. */
 export function connectedMailboxes(db: Db) {
   return db.select().from(mailboxes).where(isNotNull(mailboxes.credentialsRef));

@@ -12,6 +12,7 @@ const app = await buildApp(
     redis: new Redis(config.redisUrl),
     secretKey: config.secretKey,
     secureCookies: config.secureCookies,
+    publicUrl: config.publicUrl,
   },
   { logger: true, trustProxy: config.trustProxy },
 );

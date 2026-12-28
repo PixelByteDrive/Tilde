@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Mailbox } from '@tilde/shared';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
   Item,
@@ -11,9 +12,12 @@ import {
   ItemMedia,
   ItemTitle,
 } from '@/components/ui/item';
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { strings } from '@tilde/shared/strings';
 import { ago, api } from './api';
+import { Ask } from './Ask';
 import { Problem } from './Problem';
 import { iconOf, serviceOf, SERVICES } from './services';
 import { PageTitle } from './Settings';
@@ -58,7 +62,41 @@ function about({ transportType, lastActivity }: Mailbox) {
     : strings.integrations.noTickets(service);
 }
 
+/** The name people see on mail from a mailbox. */
+function SenderName({ mailbox, onClose }: { mailbox: Mailbox; onClose: () => void }) {
+  const [name, setName] = useState(mailbox.fromName ?? '');
+  return (
+    <Ask
+      title={strings.integrations.senderTitle}
+      description={strings.integrations.senderDescription(mailbox.address)}
+      submit={strings.common.save}
+      work={async () => {
+        await api(`/mailboxes/${mailbox.id}`, { fromName: name }, 'PATCH');
+        toast.success(strings.integrations.senderSaved);
+      }}
+      onClose={onClose}
+    >
+      <Field>
+        <FieldLabel htmlFor="from-name">{strings.integrations.senderLabel}</FieldLabel>
+        <Input
+          id="from-name"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder={strings.integrations.senderPlaceholder}
+          maxLength={100}
+          autoComplete="off"
+        />
+        <p className="truncate rounded-md bg-muted px-3 py-2 text-sm">
+          {strings.integrations.senderPreview(name.trim(), mailbox.address)}
+        </p>
+        <FieldDescription>{strings.integrations.senderHint}</FieldDescription>
+      </Field>
+    </Ask>
+  );
+}
+
 export function Integrations() {
+  const [naming, setNaming] = useState<Mailbox>();
   const mailboxes = useQuery({
     queryKey: ['mailboxes'],
     queryFn: () => api<{ items: Mailbox[] }>('/mailboxes'),
@@ -91,6 +129,14 @@ export function Integrations() {
                     {strings.integrations.importing}
                   </span>
                 )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={strings.integrations.senderFor(mailbox.address)}
+                  onClick={() => setNaming(mailbox)}
+                >
+                  {strings.integrations.sender}
+                </Button>
                 {mailbox.transportType === 'resend' && (
                   <Button variant="outline" size="sm" asChild>
                     <a
@@ -131,6 +177,7 @@ export function Integrations() {
           ))}
         </ItemGroup>
       </section>
+      {naming && <SenderName mailbox={naming} onClose={() => setNaming(undefined)} />}
     </div>
   );
 }

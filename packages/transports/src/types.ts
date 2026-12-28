@@ -23,6 +23,7 @@ export interface OutboundMessage {
   envelopeTo?: string[];
   /** Sets `Auto-Submitted`, for mail no person wrote. */
   autoSubmitted?: boolean;
+  headers?: Record<string, string>;
 }
 
 export interface SendResult {

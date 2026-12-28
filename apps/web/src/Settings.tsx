@@ -1,59 +1,143 @@
-import type { Agent } from '@tilde/shared';
-import { ArrowLeftIcon } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import type { Agent, Mailbox } from '@tilde/shared';
+import { ArrowLeftIcon, PlugIcon, UsersIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+  useSidebar,
+} from '@/components/ui/sidebar';
 import { strings } from '@tilde/shared/strings';
 import { Accounts } from './Accounts';
+import { api } from './api';
 import { ConnectMailbox } from './ConnectMailbox';
 import { Integrations } from './Integrations';
 import { ReceivingSetup } from './ReceivingSetup';
 
 const PAGES = [
-  { path: 'integrations', name: strings.settings.integrations },
-  { path: 'accounts', name: strings.settings.accounts },
+  { path: 'integrations', name: strings.settings.integrations, Icon: PlugIcon },
+  { path: 'accounts', name: strings.settings.accounts, Icon: UsersIcon },
 ];
 
 /** `path` is what follows `#settings/` in the address. For admins only. */
 export function Settings({ me, path }: { me: Agent; path: string[] }) {
   const [page = 'integrations', item] = path;
+  const mailboxes = useQuery({
+    queryKey: ['mailboxes'],
+    queryFn: () => api<{ items: Mailbox[] }>('/mailboxes'),
+  });
+  const current = PAGES.find((p) => p.path === page) ?? PAGES[0]!;
 
   let content: ReactNode = <Integrations />;
-  if (page === 'accounts') content = <Accounts me={me} />;
-  else if (item === 'resend' || item === 'smtp-imap')
+  /** What is open below the current page, if anything. */
+  let step: string | undefined;
+  if (current.path === 'accounts') content = <Accounts me={me} />;
+  else if (item === 'resend' || item === 'smtp-imap') {
     content = <ConnectMailbox key={item} type={item} />;
-  else if (Number(item)) content = <ReceivingSetup key={item} mailboxId={Number(item)} />;
+    step = item === 'resend' ? strings.connect.resendTitle : strings.connect.smtpImapTitle;
+  } else if (Number(item)) {
+    content = <ReceivingSetup key={item} mailboxId={Number(item)} />;
+    step =
+      mailboxes.data?.items.find((m) => m.id === Number(item))?.address ??
+      strings.integrations.dnsRecord;
+  }
 
   return (
-    <>
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b px-4 py-3 sm:min-h-14 sm:px-6">
-        <Button variant="ghost" size="sm" quiet asChild>
+    <SidebarProvider>
+      <SettingsNav current={current.path} />
+      <SidebarInset className="min-w-0">
+        <header className="flex min-h-14 items-center gap-2 border-b px-4">
+          <SidebarTrigger aria-label={strings.sidebar.toggle} />
+          <Breadcrumb>
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <BreadcrumbLink href="#settings">{strings.settings.title}</BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              <BreadcrumbItem>
+                {step ? (
+                  <BreadcrumbLink href={`#settings/${current.path}`}>{current.name}</BreadcrumbLink>
+                ) : (
+                  <BreadcrumbPage>{current.name}</BreadcrumbPage>
+                )}
+              </BreadcrumbItem>
+              {step && (
+                <>
+                  <BreadcrumbSeparator />
+                  <BreadcrumbItem>
+                    <BreadcrumbPage>{step}</BreadcrumbPage>
+                  </BreadcrumbItem>
+                </>
+              )}
+            </BreadcrumbList>
+          </Breadcrumb>
+        </header>
+        <div className="mx-auto w-full max-w-[672px] px-4 py-8">{content}</div>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
+
+/** The drawer on the left: the way back to the inbox, and the settings pages. */
+function SettingsNav({ current }: { current: string }) {
+  const { setOpenMobile } = useSidebar();
+  // On a narrow window the drawer covers the page, so choosing something closes it.
+  const close = () => setOpenMobile(false);
+  return (
+    <Sidebar>
+      <SidebarHeader>
+        <Button variant="ghost" size="sm" quiet className="w-fit" asChild>
           <a href="#">
             <ArrowLeftIcon data-icon="inline-start" />
             {strings.settings.inbox}
           </a>
         </Button>
-        <h1 className="text-sm font-semibold">{strings.settings.title}</h1>
-        <nav aria-label={strings.settings.title} className="flex gap-1">
-          {PAGES.map(({ path, name }) => {
-            const current = path === (page === 'accounts' ? 'accounts' : 'integrations');
-            return (
-              <Button
-                key={path}
-                variant={current ? 'secondary' : 'ghost'}
-                size="sm"
-                quiet={!current}
-                asChild
-              >
-                <a href={`#settings/${path}`} aria-current={current ? 'page' : undefined}>
-                  {name}
-                </a>
-              </Button>
-            );
-          })}
-        </nav>
-      </header>
-      <main className="mx-auto w-full max-w-[672px] px-4 py-8">{content}</main>
-    </>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel>{strings.settings.title}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <nav aria-label={strings.settings.title}>
+              <SidebarMenu>
+                {PAGES.map(({ path, name, Icon }) => (
+                  <SidebarMenuItem key={path}>
+                    <SidebarMenuButton isActive={path === current} asChild>
+                      <a
+                        href={`#settings/${path}`}
+                        aria-current={path === current ? 'page' : undefined}
+                        onClick={close}
+                      >
+                        <Icon />
+                        <span>{name}</span>
+                      </a>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </nav>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+    </Sidebar>
   );
 }
 

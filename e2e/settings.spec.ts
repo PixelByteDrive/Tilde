@@ -1,5 +1,25 @@
 import { expect, type Page, test } from '@playwright/test';
 
+/** The newest password link Mailpit holds for an address. */
+async function linkSentTo(address: string) {
+  const api = 'http://127.0.0.1:8026/api/v1';
+  let link: string | undefined;
+  await expect
+    .poll(async () => {
+      const found = (await (await fetch(`${api}/search?query=to:${address}`)).json()) as {
+        messages: { ID: string }[];
+      };
+      const [newest] = found.messages;
+      if (!newest) return undefined;
+      const { Text } = (await (await fetch(`${api}/message/${newest.ID}`)).json()) as {
+        Text: string;
+      };
+      return (link = /http:\/\/localhost:5199\/#reset\/[\w-]+/.exec(Text)?.[0]);
+    })
+    .toBeDefined();
+  return link!;
+}
+
 async function signIn(page: Page, email: string, password = 'correct horse battery') {
   await page.goto('/');
   await page.getByLabel('Email').fill(email);
@@ -14,6 +34,13 @@ test('an admin manages mailboxes and accounts', async ({ page, browser }) => {
   await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Connected' })).toContainText('IMAP and SMTP');
   await page.screenshot({ path: 'test-results/settings-integrations.png' });
+
+  await page.getByRole('button', { name: /^Sender name for/ }).click();
+  await page.getByRole('textbox', { name: 'Sender name' }).fill('Acme Support');
+  await expect(page.getByRole('dialog')).toContainText('Acme Support <');
+  await page.screenshot({ path: 'test-results/settings-sender.png' });
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
 
   await page.getByRole('link', { name: 'Connect IMAP and SMTP' }).click();
   await page.getByLabel('Support address').fill('sales@example.com');
@@ -47,16 +74,27 @@ test('an admin manages mailboxes and accounts', async ({ page, browser }) => {
   await page.getByRole('link', { name: 'Accounts' }).click();
   await page.getByRole('button', { name: 'Add account' }).click();
   await page.getByLabel('Name').fill('Cleo');
-  await page.getByLabel('Email').fill('cleo@example.com');
-  await page.getByLabel('Password').fill('first long password');
+  // Its own address each run, since Mailpit keeps earlier mail.
+  const email = `cleo-${Date.now()}@example.com`;
+  await page.getByLabel('Email').fill(email);
   await page.screenshot({ path: 'test-results/settings-add-account.png' });
   await page.getByRole('dialog').getByRole('button', { name: 'Add account' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
   const cleo = page.getByRole('listitem', { name: 'Cleo' });
-  await expect(cleo).toContainText('cleo@example.com');
+  await expect(cleo).toContainText(email);
+
+  await expect(cleo).toContainText('Invited');
 
   const theirs = await (await browser.newContext()).newPage();
-  await signIn(theirs, 'cleo@example.com', 'first long password');
+  await theirs.goto(await linkSentTo(email));
+  await theirs.getByLabel('New password').fill('first long password');
+  await theirs.getByLabel('Repeat it').fill('first long password');
+  await theirs.screenshot({ path: 'test-results/choose-password.png' });
+  await theirs.getByRole('button', { name: 'Set password' }).click();
+  await theirs.getByRole('button', { name: 'Reset password' }).click();
+  await theirs.screenshot({ path: 'test-results/forgot-password.png' });
+  await theirs.getByRole('button', { name: 'Back to sign in' }).click();
+  await signIn(theirs, email, 'first long password');
   await expect(theirs.getByRole('link', { name: 'Settings' })).toBeHidden();
   await theirs.goto('/#settings/accounts');
   await expect(theirs.getByRole('heading', { name: 'Accounts' })).toBeHidden();
@@ -79,6 +117,7 @@ test('an admin manages mailboxes and accounts', async ({ page, browser }) => {
 
   await page.setViewportSize({ width: 390, height: 800 });
   await page.screenshot({ path: 'test-results/settings-phone.png' });
+  await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
   await page.getByRole('link', { name: 'Inbox' }).click();
   await expect(page.getByText('No ticket open')).toBeVisible();
 });

@@ -361,6 +361,20 @@ export const sessions = pgTable('sessions', {
   expiresAt: time().notNull(),
 });
 
+/** A link emailed to someone so they can choose a password. It works once. */
+export const passwordResets = pgTable(
+  'password_resets',
+  {
+    /** SHA-256 of the token. The token is only ever in the email. */
+    tokenHash: text().primaryKey(),
+    agentId: ref()
+      .notNull()
+      .references(() => agents.id, { onDelete: 'cascade' }),
+    expiresAt: time().notNull(),
+  },
+  (t) => [index().on(t.agentId)],
+);
+
 export const webhooks = pgTable('webhooks', {
   id: id(),
   url: text().notNull(),

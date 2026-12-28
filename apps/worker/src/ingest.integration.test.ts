@@ -12,7 +12,7 @@ import {
   agents,
 } from '@tilde/db';
 import { deriveKey, diskStorage } from '@tilde/storage';
-import { replyAddress } from '@tilde/threading';
+import { accountMark, replyAddress } from '@tilde/threading';
 import type { InboundMessage } from '@tilde/transports';
 import { eq } from 'drizzle-orm';
 import { ImapFlow } from 'imapflow';
@@ -77,6 +77,29 @@ const conversationsOf = (mailboxId: number) =>
     .orderBy(conversations.id);
 
 describe('ingestMessage', () => {
+  it('never files a password link as a ticket', async () => {
+    const mailbox = await createMailbox();
+    const to = person();
+    const secret = deriveKey(secretKey, 'threading').toString('hex');
+    const mail = (mark: string) =>
+      inbound(
+        mime({
+          From: mailbox.address,
+          To: to,
+          Subject: 'Reset your Tilde password',
+          'Message-ID': newId(),
+          'X-Tilde-Account': mark,
+        }),
+      );
+
+    const copy = mail(accountMark(to, secret));
+    await expect(ingestMessage(deps(), mailbox, copy, 'live-sent')).resolves.toBeNull();
+    expect(await conversationsOf(mailbox.id)).toEqual([]);
+    // A made-up mark hides nothing.
+    await ingestMessage(deps(), mailbox, mail('forged'), 'live-sent');
+    expect(await conversationsOf(mailbox.id)).toHaveLength(1);
+  });
+
   it('opens a ticket once, and reopens it for a reply', async () => {
     const mailbox = await createMailbox();
     const from = person();

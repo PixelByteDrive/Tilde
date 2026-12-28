@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0 - 2026-12-28
+
+- Nobody sets another person's password any more. New accounts, resets and restored access are
+  emailed a link to choose one, which works once and for 24 hours. This needs a connected mailbox.
+  The API no longer takes a password in `POST /agents` or `PATCH /agents/:id`; use
+  `POST /agents/:id/password-reset`.
+- "Reset password" on the sign-in screen.
+- Admins can set the sender name of each mailbox, under Settings, Integrations.
+- Settings has a drawer on the left, and breadcrumbs showing where you are.
+- A new `PUBLIC_URL` setting is where links in email point. The provided Compose file sets it from
+  `TILDE_DOMAIN`.
+
 ## 0.4.1 - 2026-12-28
 
 - Tilde can answer to more than one hostname. The installer asks on a new install; on an existing

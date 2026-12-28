@@ -27,10 +27,21 @@ Above the list are search, filters (status, assignee, tags) and compose, which w
 new and starts a ticket. A reply can be sent and the ticket snoozed in one step.
 
 Admins have a settings button beside their name. **Integrations** connects mailboxes: the settings
-are tried against the mail servers and nothing is saved unless they work. **Accounts** adds people,
-changes roles, sets passwords and removes access. Someone without access cannot sign in and their
-API keys are revoked, but what they wrote stays. A new password lets them back in. The last admin
-cannot be removed or made an agent.
+are tried against the mail servers and nothing is saved unless they work. **Sender name** is what
+people see beside a mailbox's address. The picture next to it is chosen by the reader's mail app:
+Gmail, for one, uses the photo of the sending address's Google account.
+
+**Accounts** adds people, changes roles, sends password resets and removes access. Someone without
+access cannot sign in and their API keys are revoked, but what they wrote stays. **Restore** lets
+them back in. The last admin cannot be removed or made an agent.
+
+## Passwords
+
+Admins never see or set anyone's password. A new account, and a reset, is emailed a link that works
+once, for 24 hours. **Reset password** on the sign-in screen sends the same link. The email goes out
+from the mailbox connected first. Tilde never files it as a ticket, but anyone who can read that
+mailbox directly can see it in the Sent folder, if your provider keeps one. If no email can be
+sent, whoever runs the server can use `tilde reset-password`.
 
 Messages longer than five lines are cut short, with **Show more** to read the rest.
 

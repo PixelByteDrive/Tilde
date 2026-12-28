@@ -27,6 +27,7 @@ const env = {
   STORAGE_DIR: storageDir,
   TILDE_SECRET_KEY: 'end-to-end-secret-that-is-long-enough',
   API_PORT: '3399',
+  PUBLIC_URL: 'http://localhost:5199',
 };
 
 const db = createDb(url.href);

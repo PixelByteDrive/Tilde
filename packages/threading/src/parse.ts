@@ -16,6 +16,8 @@ export interface ParsedEmail {
   deliveredTo: string[];
   subject: string;
   automated: Automated;
+  /** What `accountMark` wrote, on an account email Tilde sent. */
+  accountMark: string;
 }
 
 function headerValue(mail: ParsedMail, key: string): string {
@@ -63,5 +65,6 @@ export async function parseEmail(raw: Buffer): Promise<ParsedEmail> {
     ),
     subject: mail.subject ?? '',
     automated: automated(mail, from),
+    accountMark: headerValue(mail, 'x-tilde-account'),
   };
 }
