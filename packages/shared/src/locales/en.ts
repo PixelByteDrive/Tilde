@@ -94,6 +94,8 @@ export const strings = {
       Teammates: 'Other tickets',
       Snoozed: 'Snoozed',
       Closed: 'Resolved',
+      Spam: 'Spam',
+      Trash: 'Trash',
     },
     search: 'Search',
     searchTickets: 'Search tickets',
@@ -137,7 +139,7 @@ export const strings = {
     share: 'Share with the team',
     shareHint: 'Everyone sees it in their list, and any admin can rename or delete it.',
     save: 'Save view',
-    saved: (name: string) => `Saved “${name}”. It is at the bottom of the list.`,
+    saved: (name: string) => `Saved “${name}”. It is in the list, below Resolved.`,
     change: (name: string) => `Change the view ${name}`,
     rename: 'Rename',
     delete: 'Delete',
@@ -167,8 +169,12 @@ export const strings = {
     assign: 'Assign',
     snooze: 'Snooze',
     resolve: 'Resolve or reopen',
+    forward: 'Forward the last message',
+    unread: 'Mark as unread',
+    trash: 'Move to trash, or restore',
+    select: 'Select / select up to here',
+    clearSelection: 'Clear the selection, or leave a text box or menu',
     search: 'Search',
-    leave: 'Leave a text box or menu',
   },
 
   ticket: {
@@ -187,6 +193,15 @@ export const strings = {
     moreActions: 'More actions',
     spam: 'Spam',
     notSpam: 'Not spam',
+    trash: 'Move to trash',
+    restore: 'Restore',
+    markRead: 'Mark as read',
+    markUnread: 'Mark as unread',
+    /** Beside a ticket that is there. */
+    staysAway: {
+      spam: 'New messages on it stay in spam, and nobody is told.',
+      trash: 'New messages on it stay in the trash, and nobody is told.',
+    },
     unknownAuthor: 'Automatic or other mail app',
     merge: 'Merge into another ticket…',
     split: 'Split into a new ticket…',
@@ -226,12 +241,15 @@ export const strings = {
     resolveTicket: 'Resolve ticket',
     reopenTicket: 'Reopen ticket',
     openInNewTab: 'Open in new tab',
+    select: 'Select',
+    selectTicket: (subject: string) => `Select ${subject}`,
     changeFailed: (subject: string) => `Could not change “${subject}”`,
   },
 
   message: {
     state: { queued: 'Waiting to send', sending: 'Sending…', sent: 'Sent', failed: 'Not sent' },
     internalNote: 'internal note',
+    actions: 'Message actions',
     download: (filename: string) => `Download ${filename}`,
     sendAgain: 'Send again',
     emailBody: 'Email body',
@@ -326,6 +344,7 @@ export const strings = {
     rules: 'Rules',
     macros: 'Macros',
     signature: 'Signature',
+    notifications: 'Notifications',
     team: 'Team',
     personal: 'Personal',
     location: 'You are here',
@@ -659,6 +678,107 @@ export const strings = {
     yours: 'Your signature',
     leaveOut: 'Leave out signature',
     add: 'Add signature',
+  },
+
+  notifications: {
+    /** The title of the tab. */
+    title: (unread: number) => (unread > 0 ? `(${unread > 99 ? '99+' : unread}) Tilde` : 'Tilde'),
+    intro:
+      'Hear about tickets while Tilde is open in a tab. These settings are for this browser on this device.',
+    turnOn: 'Show notifications',
+    turnOnHint: 'Your browser asks whether you allow it.',
+    asking: 'Waiting for your answer to the browser…',
+    unanswered: 'The browser got no answer, so they are still off. Turn them on to be asked again.',
+    works: 'Notifications are on',
+    worksDetail: 'This is what they look like.',
+    about: 'Tell me about',
+    kinds: {
+      new: { name: 'New tickets', hint: 'That nobody has claimed yet.' },
+      answer: { name: 'Answers', hint: 'When a customer writes on a ticket assigned to you.' },
+      assigned: { name: 'Assignments', hint: 'When someone else, or a rule, gives you a ticket.' },
+    },
+    sound: 'Play a sound',
+    soundHint: 'Browsers keep it silent until you have clicked something in Tilde.',
+    limits:
+      'Notifications show who wrote and the subject, never the message. Once every tab with Tilde is closed, nothing is shown.',
+    problems: {
+      blocked: {
+        title: 'Your browser blocks notifications from Tilde',
+        detail:
+          'Tilde cannot ask again. Allow notifications in the site settings, which open from the icon beside the address, then come back here.',
+      },
+      insecure: {
+        title: 'Notifications need a secure address',
+        detail: 'Browsers only show them for pages opened over HTTPS. Ask whoever runs Tilde.',
+      },
+      unsupported: {
+        title: 'This browser cannot show notifications',
+        detail:
+          'Browsers on phones do not show them for an open page. Use one on a computer instead.',
+      },
+    },
+    new: (customer: string) => `New ticket from ${customer}`,
+    answer: (customer: string) => `${customer} answered`,
+    assigned: (by: string | null) =>
+      by ? `${by} assigned you a ticket` : 'A rule assigned you a ticket',
+    many: (count: number) => `${count} tickets need a look`,
+    counts: (fresh: number, answers: number, assigned: number) =>
+      [
+        fresh > 0 && `${fresh} new`,
+        answers > 0 && (answers === 1 ? '1 answer' : `${answers} answers`),
+        assigned > 0 && `${assigned} assigned to you`,
+      ]
+        .filter(Boolean)
+        .join(', '),
+  },
+
+  /** Changing several tickets at once. Also used where one is changed, for the message after it. */
+  bulk: {
+    label: 'Selected tickets',
+    actions: 'What to do with them',
+    selected: (count: number) => `${count} selected`,
+    selectAll: (count: number) => `Select all ${count}`,
+    clear: 'Clear selection',
+    tag: 'Add or remove a tag',
+    readOrUnread: 'Mark as read or unread',
+    /** “5 tickets”, or “4 of 5 tickets” when some could not be changed. */
+    tickets: (count: number, of: number) =>
+      `${count === of ? count : `${count} of ${of}`} ${of === 1 ? 'ticket' : 'tickets'}`,
+    did: {
+      open: (tickets: string) => `Reopened ${tickets}`,
+      closed: (tickets: string) => `Resolved ${tickets}`,
+      spam: (tickets: string) => `Moved ${tickets} to spam`,
+      trash: (tickets: string) => `Moved ${tickets} to the trash`,
+      snoozed: (tickets: string) => `Snoozed ${tickets}`,
+      assigned: (tickets: string) => `Assigned ${tickets}`,
+      unassigned: (tickets: string) => `Unassigned ${tickets}`,
+      tagged: (tickets: string) => `Tagged ${tickets}`,
+      untagged: (tickets: string) => `Took the tag off ${tickets}`,
+      read: (tickets: string) => `Marked ${tickets} as read`,
+      unread: (tickets: string) => `Marked ${tickets} as unread`,
+    },
+    stays: {
+      spam: 'New messages there stay in spam too.',
+      trash: 'New messages there stay in the trash too.',
+    },
+    failed: 'Nothing was changed',
+    because: (subjects: string[], reason: string) => {
+      const named = subjects.slice(0, 3).map((subject) => `“${subject}”`);
+      const more = subjects.length - named.length;
+      return `${listed(more > 0 ? [...named, `${more} more`] : named)}: ${reason}.`;
+    },
+    undone: 'Undone',
+    notAllUndone: 'Not everything could be undone',
+    tagging: {
+      title: (count: number) => `Tag ${count === 1 ? '1 ticket' : `${count} tickets`}`,
+      description: 'Tickets that already have the tag, or do not have it, stay as they are.',
+      what: 'What to do with the tag',
+      addShort: 'Add',
+      removeShort: 'Remove',
+      tag: 'Tag',
+      add: 'Add tag',
+      remove: 'Remove tag',
+    },
   },
 
   drafts: {

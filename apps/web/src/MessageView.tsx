@@ -1,6 +1,6 @@
 import type { Message } from '@tilde/shared';
 import { cn } from 'cn';
-import { FileIcon } from 'lucide-react';
+import { EllipsisIcon, FileIcon } from 'lucide-react';
 import {
   Attachment,
   AttachmentContent,
@@ -12,6 +12,13 @@ import {
 } from '@/components/ui/attachment';
 import { Button } from '@/components/ui/button';
 import { ContextMenuGroup, ContextMenuItem } from '@/components/ui/context-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { strings } from '@tilde/shared/strings';
 import { Clamp } from './Clamp';
 import { copy } from './lib/copy';
@@ -23,6 +30,8 @@ interface Props {
   onRetry: () => void;
   /** Left out where the message cannot leave the ticket. */
   onSplit?: () => void;
+  /** Left out for what stays with the team. */
+  onForward?: () => void;
 }
 
 const LOOK = {
@@ -31,23 +40,28 @@ const LOOK = {
   note: 'bg-note',
 };
 
-export function MessageView({ message, onRetry, onSplit }: Props) {
+export function MessageView({ message, onRetry, onSplit, onForward }: Props) {
   const failed = message.sentStatus === 'failed';
+  const actions = [
+    {
+      label: strings.copy.text,
+      run: () => void copy(message.bodyText),
+      disabled: !message.bodyText,
+    },
+    onForward && { label: strings.forward.message, run: onForward },
+    failed && { label: strings.message.sendAgain, run: onRetry },
+    onSplit && { label: strings.ticket.split, run: onSplit },
+  ].filter((action) => !!action);
   const { author } = message;
   return (
     <RightClick
       menu={
         <ContextMenuGroup>
-          <ContextMenuItem
-            disabled={!message.bodyText}
-            onSelect={() => void copy(message.bodyText)}
-          >
-            {strings.copy.text}
-          </ContextMenuItem>
-          {failed && (
-            <ContextMenuItem onSelect={onRetry}>{strings.message.sendAgain}</ContextMenuItem>
-          )}
-          {onSplit && <ContextMenuItem onSelect={onSplit}>{strings.ticket.split}</ContextMenuItem>}
+          {actions.map(({ label, run, disabled }) => (
+            <ContextMenuItem key={label} disabled={disabled} onSelect={run}>
+              {label}
+            </ContextMenuItem>
+          ))}
         </ContextMenuGroup>
       }
     >
@@ -67,7 +81,32 @@ export function MessageView({ message, onRetry, onSplit }: Props) {
             )}
             {message.direction === 'note' && ` · ${strings.message.internalNote}`}
           </span>
-          <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString()}</time>
+          <span className="flex shrink-0 items-start gap-1">
+            <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString()}</time>
+            {/* The same menu for the keyboard, and for a phone, where a long press selects text. */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  quiet
+                  className="-my-1 -mr-1"
+                  aria-label={strings.message.actions}
+                >
+                  <EllipsisIcon />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-auto min-w-44">
+                <DropdownMenuGroup>
+                  {actions.map(({ label, run, disabled }) => (
+                    <DropdownMenuItem key={label} disabled={disabled} onSelect={run}>
+                      {label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </span>
         </div>
         <Clamp>
           {message.bodyHtml ? (

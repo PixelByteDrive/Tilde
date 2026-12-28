@@ -82,7 +82,7 @@ export function useFilterChoices(shown = true) {
   };
 }
 
-const STATUSES = (['open', 'snoozed', 'closed', 'spam'] as const).map(
+const STATUSES = (['open', 'snoozed', 'closed', 'spam', 'trash'] as const).map(
   (status) => [status, strings.status[status]] as const,
 );
 

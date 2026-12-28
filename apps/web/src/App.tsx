@@ -19,6 +19,7 @@ import { api } from './api';
 import { Inbox } from './Inbox';
 import { useHash } from './lib/hash';
 import { useMe } from './me';
+import { Notifier } from './Notifier';
 import { Problem } from './Problem';
 import { Settings } from './Settings';
 
@@ -202,8 +203,12 @@ export function App() {
   if (me.data) {
     const { agent } = me.data;
     const [screen, ...path] = hash.split('/');
-    if (screen === 'settings') return <Settings me={agent} path={path} />;
-    return <Inbox me={agent} />;
+    return (
+      <>
+        <Notifier key={agent.id} me={agent} />
+        {screen === 'settings' ? <Settings me={agent} path={path} /> : <Inbox me={agent} />}
+      </>
+    );
   }
   return (
     <main className="grid min-h-dvh place-items-center text-muted-foreground">

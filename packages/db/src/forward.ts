@@ -173,7 +173,7 @@ export async function prepareForward(
       !!envelope?.cc.length && `${words.cc}: ${envelope.cc.join(', ')}`,
     ].filter((line) => typeof line === 'string');
     const heading = `<p>${lines.map(escape).join('<br>')}</p>`;
-    return unsigned(`<p>${words.marker}</p>${heading}${bodyOf(message, room)}`);
+    return unsigned(`<p>${words.marker}</p>${heading}<p></p>${bodyOf(message, room)}`);
   }
 
   // The latest are kept when they do not all fit.
@@ -212,7 +212,7 @@ export async function prepareForward(
 
   return {
     subject: /^fwd?:/i.test(subject) ? subject : words.subject(subject).slice(0, 500),
-    html: blocks.join(''),
+    html: blocks.join('<p></p>'),
     mailboxId: mailbox.id,
     files: uploads,
     leftOut,

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { Agent, Mailbox } from '@tilde/shared';
 import {
   ArrowLeftIcon,
+  BellIcon,
   ListChecksIcon,
   PlugIcon,
   SignatureIcon,
@@ -39,6 +40,7 @@ import { api } from './api';
 import { ConnectMailbox } from './ConnectMailbox';
 import { Integrations } from './Integrations';
 import { Macros } from './Macros';
+import { NotificationsPage } from './NotificationsPage';
 import { ReceivingSetup } from './ReceivingSetup';
 import { Rules } from './Rules';
 import { SignaturePage } from './SignaturePage';
@@ -50,7 +52,10 @@ const ADMIN_PAGES = [
   { path: 'macros', name: strings.settings.macros, Icon: ZapIcon },
 ];
 /** What everyone sets for themselves. */
-const OWN_PAGES = [{ path: 'signature', name: strings.settings.signature, Icon: SignatureIcon }];
+const OWN_PAGES = [
+  { path: 'signature', name: strings.settings.signature, Icon: SignatureIcon },
+  { path: 'notifications', name: strings.settings.notifications, Icon: BellIcon },
+];
 
 /** The groups of pages someone can open. The API refuses the rest too. */
 const groupsFor = ({ role }: Agent) => [
@@ -73,6 +78,7 @@ export function Settings({ me, path }: { me: Agent; path: string[] }) {
   /** What is open below the current page, if anything. */
   let step: string | undefined;
   if (current.path === 'signature') content = <SignaturePage />;
+  else if (current.path === 'notifications') content = <NotificationsPage />;
   else if (current.path === 'accounts') content = <Accounts me={me} />;
   else if (current.path === 'rules' || current.path === 'macros') {
     const rules = current.path === 'rules';
