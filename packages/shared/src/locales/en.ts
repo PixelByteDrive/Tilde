@@ -1,3 +1,6 @@
+/** “one”, “two” and “three”. */
+const listed = (items: string[]) => new Intl.ListFormat('en').format(items);
+
 /**
  * Every English string Tilde shows to a person. Server logs, errors that only a bug can
  * cause, and the shell scripts in deploy/ are not here.
@@ -421,6 +424,35 @@ export const strings = {
     messageNotInConversation: (message: number, conversation: number) =>
       `Message ${message} is not in conversation ${conversation}`,
     snoozeInPast: 'Snooze time must be in the future',
+    ruleNotFound: (id: number) => `Rule ${id} not found`,
+    rulesChanged: 'The rules changed in the meantime. Look at the list again, then move the rule.',
+    macroNameTaken: (name: string) =>
+      `There already is a macro called “${name}”. Choose another name.`,
+    macroInUse: (rules: string[]) =>
+      `${rules.length === 1 ? 'The rule' : 'The rules'} ${listed(rules.map((r) => `“${r}”`))} still ${rules.length === 1 ? 'runs' : 'run'} this macro. Change or delete ${rules.length === 1 ? 'it' : 'them'} first.`,
+    /** Which part of a rule or macro needs fixing, and how. */
+    inAction: (n: number, fix: string) => `Action ${n}: ${fix}`,
+    inCondition: (n: number, fix: string) => `Condition ${n}: ${fix}`,
+    fix: {
+      name: 'Enter a name',
+      trigger: 'Choose when the rule runs',
+      noActions: 'Add at least one action',
+      action: 'Choose what to do',
+      text: 'Write the text',
+      status: 'Choose a status',
+      person: 'Choose a person',
+      team: 'Choose a team',
+      mailbox: 'Choose a mailbox',
+      macro: 'Choose a macro',
+      tag: 'Enter a tag',
+      minutes: 'Enter how long to snooze for, up to 365 days',
+      ticket: 'Enter the number of a ticket that has not been merged',
+      field:
+        'Choose a field. The name of a customer field has only small letters, digits and _, and starts with a letter',
+      value: 'Enter a value',
+      what: 'Choose what to look at',
+      comparison: 'Choose how to compare it',
+    },
     nothingToSplit: 'Choose at least one message to split off',
     notAllInConversation: (conversation: number) =>
       `Not every message is in conversation ${conversation}`,

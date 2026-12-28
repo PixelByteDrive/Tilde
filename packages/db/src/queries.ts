@@ -10,7 +10,6 @@ import {
   customers,
   events,
   mailboxes,
-  macros,
   messages,
   participants,
   tags,
@@ -220,23 +219,30 @@ export const listMailboxes = (db: Executor) =>
 
 export const listTeams = (db: Executor) => db.select().from(teams).orderBy(teams.id);
 
-export const listMacros = (db: Executor) => db.select().from(macros).orderBy(macros.id);
-
-export async function deleteMacro(db: Executor, id: number) {
-  const rows = await db.delete(macros).where(eq(macros.id, id)).returning();
-  if (rows.length === 0) throw new Rejected(strings.errors.macroNotFound(id), 404);
-}
-
 /** Your own, and for an admin the shared ones too. */
+const manageable = (id: number, agentId: number, admin: boolean) =>
+  and(eq(views.id, id), or(admin ? isNull(views.ownerId) : undefined, eq(views.ownerId, agentId)));
+
 export async function deleteView(db: Executor, id: number, agentId: number, admin = false) {
   const rows = await db
     .delete(views)
-    .where(
-      and(
-        eq(views.id, id),
-        or(admin ? isNull(views.ownerId) : undefined, eq(views.ownerId, agentId)),
-      ),
-    )
+    .where(manageable(id, agentId, admin))
     .returning();
   if (rows.length === 0) throw new Rejected(strings.errors.viewNotFound(id), 404);
+}
+
+export async function renameView(
+  db: Executor,
+  id: number,
+  name: string,
+  agentId: number,
+  admin = false,
+) {
+  const [view] = await db
+    .update(views)
+    .set({ name })
+    .where(manageable(id, agentId, admin))
+    .returning();
+  if (!view) throw new Rejected(strings.errors.viewNotFound(id), 404);
+  return view;
 }

@@ -1,5 +1,6 @@
 export * from './actions';
 export * from './auth';
+export * from './automation';
 export * from './client';
 export * from './compose';
 export * from './migrate';

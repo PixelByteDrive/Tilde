@@ -6,7 +6,6 @@ import {
   parseConditions,
   type Rule,
   type Trigger,
-  TRIGGERS,
   triggerFor,
 } from '@tilde/rules';
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
@@ -23,23 +22,6 @@ import {
   tags,
 } from './schema';
 import { assigneesOf } from './tickets';
-
-export async function createRule(
-  db: Executor,
-  rule: { name: string; trigger: Trigger; conditions: unknown; actions: unknown; position: number },
-) {
-  if (!TRIGGERS.includes(rule.trigger)) throw new Error(`Unknown trigger: ${rule.trigger}`);
-  parseConditions(rule.conditions);
-  const [created] = await db
-    .insert(rules)
-    .values({
-      ...rule,
-      conditions: rule.conditions as unknown[],
-      actions: parseRuleActions(rule.actions),
-    })
-    .returning();
-  return created!;
-}
 
 async function factsFor(tx: Tx, id: number, messageId: unknown): Promise<Facts> {
   const [row] = await tx

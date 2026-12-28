@@ -5,6 +5,7 @@ import type { Health } from '@tilde/shared';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { z } from 'zod';
 import { strings } from '@tilde/shared/strings';
+import { ruleRoutes } from './automation';
 import { authRoutes, SESSION_COOKIE } from './auth';
 import { conversationRoutes } from './conversations';
 import { type Deps, handleErrors, withinLimit } from './http';
@@ -78,5 +79,6 @@ export async function buildApp(deps: Deps, options: FastifyServerOptions = {}) {
   mailboxRoutes(app, deps);
   inboundRoutes(app, deps);
   resourceRoutes(app, deps);
+  ruleRoutes(app, deps);
   return app;
 }

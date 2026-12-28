@@ -135,6 +135,7 @@
       "name": "@tilde/rules",
       "version": "0.0.0",
       "dependencies": {
+        "@tilde/shared": "workspace:*",
         "zod": "^4.6",
       },
     },

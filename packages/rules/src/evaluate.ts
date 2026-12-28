@@ -1,4 +1,7 @@
+import { strings } from '@tilde/shared/strings';
 import { z } from 'zod';
+
+const { fix } = strings.errors;
 
 export const TRIGGERS = [
   'conversation.created',
@@ -33,30 +36,45 @@ export interface Rule {
   enabled: boolean;
 }
 
-const field = z.enum([
-  'subject',
-  'body',
-  'from',
-  'status',
-  'assigneeId',
-  'teamId',
-  'mailboxId',
-  'channel',
-  'language',
-  'tags',
-]);
-const condition = z.union([
-  z.strictObject({ field, op: z.literal('is_empty') }),
-  z.strictObject({
-    field,
-    op: z.enum(['is', 'is_not', 'contains', 'not_contains']),
-    value: z.union([z.string().min(1).max(1000), z.number()]),
-  }),
-]);
+const field = z.enum(
+  [
+    'subject',
+    'body',
+    'from',
+    'status',
+    'assigneeId',
+    'teamId',
+    'mailboxId',
+    'channel',
+    'language',
+    'tags',
+  ],
+  fix.what,
+);
+const condition = z.discriminatedUnion(
+  'op',
+  [
+    z.strictObject({ field, op: z.literal('is_empty') }),
+    z.strictObject({
+      field,
+      op: z.enum(['is', 'is_not', 'contains', 'not_contains']),
+      value: z.union(
+        // Every text contains a space, so a blank value would match them all.
+        [z.string().max(1000).regex(/\S/), z.number()],
+        fix.value,
+      ),
+    }),
+  ],
+  fix.comparison,
+);
+export type Condition = z.infer<typeof condition>;
+
+export const readConditions = (value: unknown): Condition[] =>
+  z.array(condition).max(50).parse(value);
 
 /** Checks stored conditions and returns a test that is true when all of them hold. */
 export function parseConditions(value: unknown) {
-  const conditions = z.array(condition).max(50).parse(value);
+  const conditions = readConditions(value);
   return (facts: Facts) =>
     conditions.every((c) => {
       const actual = facts[c.field];

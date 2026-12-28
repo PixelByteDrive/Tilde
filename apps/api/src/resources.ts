@@ -15,9 +15,11 @@ import {
   listTeams,
   listViews,
   removeAccess,
+  renameView,
   restoreAccess,
   setRole,
   updateCustomer,
+  updateMacro,
 } from '@tilde/db';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -26,11 +28,12 @@ import { strings } from '@tilde/shared/strings';
 import { accountMailbox, sendPasswordLink } from './account-mail';
 import { agentOf, type Deps, id, idParams, limit, requireAdmin } from './http';
 
-const name = z.string().trim().min(1).max(100);
+const name = z.string().trim().min(1, strings.errors.fix.name).max(100);
 const macro = z.object({
   name,
   actions: z.array(z.record(z.string(), z.unknown())).min(1).max(50),
 });
+const macroChange = macro.partial().refine((change) => Object.keys(change).length > 0);
 const view = z.object({
   name,
   filters: z.record(z.string(), z.unknown()),
@@ -123,6 +126,10 @@ export function resourceRoutes(app: FastifyInstance, deps: Deps) {
     const body = request.body as z.infer<typeof macro>;
     return reply.code(201).send(await createMacro(db, body.name, body.actions));
   });
+  app.patch('/macros/:id', { schema: { params: idParams, body: macroChange } }, (request) => {
+    requireAdmin(request);
+    return updateMacro(db, idOf(request), request.body as z.infer<typeof macroChange>);
+  });
   app.delete('/macros/:id', { schema: { params: idParams } }, async (request, reply) => {
     requireAdmin(request);
     await deleteMacro(db, idOf(request));
@@ -133,8 +140,13 @@ export function resourceRoutes(app: FastifyInstance, deps: Deps) {
     const agentId = request.principal.agentId ?? 0;
     const saved = await listViews(db, agentId);
     const all = [
-      ...DEFAULT_VIEWS.map((v) => ({ id: null, ...v })),
-      ...saved.map((v) => ({ id: v.id, name: v.name, filters: parseViewFilters(v.filters) })),
+      ...DEFAULT_VIEWS.map((v) => ({ id: null, shared: true, ...v })),
+      ...saved.map((v) => ({
+        id: v.id,
+        name: v.name,
+        filters: parseViewFilters(v.filters),
+        shared: v.ownerId === null,
+      })),
     ];
     return {
       items: await Promise.all(
@@ -148,6 +160,14 @@ export function resourceRoutes(app: FastifyInstance, deps: Deps) {
     const ownerId = shared ? null : agentOf(request);
     return reply.code(201).send(await createView(db, { ...body, ownerId }));
   });
+  app.patch(
+    '/views/:id',
+    { schema: { params: idParams, body: z.strictObject({ name }) } },
+    (request) => {
+      const { name } = request.body as { name: string };
+      return renameView(db, idOf(request), name, agentOf(request), request.principal.admin);
+    },
+  );
   app.delete('/views/:id', { schema: { params: idParams } }, async (request, reply) => {
     await deleteView(db, idOf(request), agentOf(request), request.principal.admin);
     return reply.code(204).send();
