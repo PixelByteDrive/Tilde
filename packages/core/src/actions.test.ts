@@ -13,6 +13,7 @@ describe('actions', () => {
       { type: 'snooze', minutes: 60 },
       { type: 'merge', targetId: 2 },
       { type: 'set_field', field: 'customer.plan', value: 'pro' },
+      { type: 'mark_checked' },
     ];
     expect(parseMacroActions(actions)).toEqual(actions);
   });

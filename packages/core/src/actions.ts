@@ -28,6 +28,8 @@ const action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('remove_tag'), tag }),
   z.strictObject({ type: z.literal('snooze'), minutes: z.number().int().min(1).max(525_600) }),
   z.strictObject({ type: z.literal('merge'), targetId: id }),
+  /** Someone has looked at a ticket flagged because mail may belong to another one. */
+  z.strictObject({ type: z.literal('mark_checked') }),
   z.strictObject({
     type: z.literal('set_field'),
     field: z.string().regex(/^(subject|language|customer\.[a-z][a-z0-9_]{0,49})$/),

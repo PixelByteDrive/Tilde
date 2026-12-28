@@ -44,6 +44,8 @@ export interface Card {
   subject: string;
   status: Status;
   stage: Stage;
+  /** Its messages may belong to different tickets, and nobody has checked yet. */
+  needsReview: boolean;
   assigneeIds: number[];
   assigneeNames: string[];
   customerName: string | null;
@@ -82,6 +84,8 @@ export interface Conversation {
   needsReview: boolean;
   customer: Customer;
   participants: { address: string; role: 'from' | 'to' | 'cc' }[];
+  /** Who a reply goes to unless someone chooses otherwise. */
+  replyTo: { to: string[]; cc: string[] };
   tags: string[];
 }
 
@@ -89,6 +93,8 @@ export interface Message {
   id: number;
   direction: 'inbound' | 'outbound' | 'note';
   authorAgentId: number | null;
+  /** The customer or agent who wrote it. Null for automatic mail, or mail from another app. */
+  author: { name: string | null; email: string } | null;
   bodyText: string;
   bodyHtml: string | null;
   sentStatus: 'queued' | 'sending' | 'sent' | 'failed' | null;

@@ -100,6 +100,14 @@ async function run(tx: Tx, context: ActionContext, id: number, action: Action) {
       if (removed.length > 0) await updated(tx, id, { removedTag: action.tag });
       return;
     }
+    case 'mark_checked':
+      if (!conversation!.needsReview) return;
+      await tx
+        .update(conversations)
+        .set({ needsReview: false, updatedAt: sql`now()` })
+        .where(eq(conversations.id, id));
+      await updated(tx, id, { field: 'needsReview' });
+      return;
     case 'set_field': {
       const { field, value } = action;
       if (field === 'subject' || field === 'language') {

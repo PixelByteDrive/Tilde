@@ -107,6 +107,7 @@ async function delivered(subject: string) {
 /** A minimal SMTP server that answers RCPT and the message body as told. */
 async function fakeSmtp(answer: { rcpt?: (line: string) => string; data?: string | null }) {
   const received: string[] = [];
+  const contents: string[] = [];
   const server = createServer((socket) => {
     let inData = false;
     let buffer = '';
@@ -119,6 +120,7 @@ async function fakeSmtp(answer: { rcpt?: (line: string) => string; data?: string
         const line = buffer.slice(0, end);
         buffer = buffer.slice(end + 2);
         if (inData) {
+          contents.push(line);
           if (line !== '.') continue;
           inData = false;
           // Null: take the message, then drop the connection without saying so.
@@ -136,7 +138,7 @@ async function fakeSmtp(answer: { rcpt?: (line: string) => string; data?: string
   });
   servers.push(server);
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-  return { port: (server.address() as AddressInfo).port, received };
+  return { port: (server.address() as AddressInfo).port, received, contents };
 }
 
 it('answers mail that had no subject with a bare "Re:", so the reply threads', async () => {
@@ -253,4 +255,54 @@ it('reports a partial refusal and retries only the refused recipient', async () 
   await deliver(deps, message.id);
   expect(await statusOf(message.id)).toBe('sent');
   expect(server.received).toEqual(['RCPT TO:<bad@example.org>']);
+});
+
+/** Who Mailpit was told to deliver to, whether or not the message names them. */
+async function recipientsOf(subject: string) {
+  const found = await delivered(subject);
+  return Promise.all(
+    found.map(async ({ ID }) => {
+      const response = await fetch(`http://127.0.0.1:8026/api/v1/message/${ID}`);
+      const mail = (await response.json()) as Record<'To' | 'Cc' | 'Bcc', { Address: string }[]>;
+      const list = (field: 'To' | 'Cc' | 'Bcc') => (mail[field] ?? []).map((a) => a.Address);
+      return { to: list('To'), cc: list('Cc'), bcc: list('Bcc') };
+    }),
+  );
+}
+
+it('delivers to Bcc without telling anyone, also when only some recipients were refused', async () => {
+  const people = { to: ['ada@example.org'], cc: ['bob@example.org'], bcc: ['eve@example.org'] };
+  const direct = await setup();
+  await deliver(deps, (await queue({ ...direct.reply, ...people })).id);
+  expect(await recipientsOf(direct.subject)).toEqual([people]);
+
+  // Mailpit adds a Bcc line of its own, so what is really sent is read from another server.
+  const server = await fakeSmtp({
+    rcpt: (line) => (line.includes('eve@') ? '450 try later' : '250 ok'),
+  });
+  const { reply, subject, mailboxId } = await setup(server.port);
+  const message = await queue({ ...reply, ...people });
+  await deliver(deps, message.id);
+  expect(server.received).toEqual([
+    'RCPT TO:<ada@example.org>',
+    'RCPT TO:<bob@example.org>',
+    'RCPT TO:<eve@example.org>',
+  ]);
+  expect(server.contents).toContain('To: ada@example.org');
+  expect(server.contents.join('\n')).not.toMatch(/bcc|eve@/i);
+  expect(await statusOf(message.id)).toBe('failed');
+
+  const retry = await fakeSmtp({});
+  await useSmtp(mailboxId, retry.port);
+  await retryMessage(test.db, message.id);
+  await deliver(deps, message.id);
+  expect(retry.received).toEqual(['RCPT TO:<eve@example.org>']);
+  expect(retry.contents.join('\n')).not.toMatch(/bcc|eve@/i);
+  expect(await statusOf(message.id)).toBe('sent');
+
+  // The same retry against Mailpit reaches only the one who was refused.
+  await test.db.update(messages).set({ sentStatus: 'queued' }).where(eq(messages.id, message.id));
+  await useSmtp(mailboxId, 1026);
+  await deliver(deps, message.id);
+  expect(await recipientsOf(subject)).toEqual([people]);
 });

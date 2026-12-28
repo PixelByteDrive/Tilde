@@ -4,7 +4,7 @@ A **macro** is a named list of actions an agent runs. A **rule** is a trigger, c
 must hold) and actions, which may include `apply_macro`. Both run through the same code.
 
 - Actions: `reply`, `add_note`, `set_status`, `assign`, `add_assignee`, `remove_assignee`, `add_tag`, `remove_tag`, `snooze`,
-  `merge`, `set_field` (`subject`, `language` or `customer.<name>`).
+  `merge`, `mark_checked`, `set_field` (`subject`, `language` or `customer.<name>`).
 - Triggers: `conversation.created`, `conversation.updated`, `message.inbound`,
   `conversation.assigned`, `snooze.expired`.
 - Rules run by `position`, then id. Each sees what earlier ones changed.

@@ -3,6 +3,7 @@ import {
   createAgent,
   createApiKey,
   createConversation,
+  events,
   insertMailbox,
   messages,
   revokeApiKey,
@@ -10,7 +11,7 @@ import {
 import { MAIL_ARRIVED, saveCredentials } from '@tilde/mailboxes';
 import { loadConfig } from '@tilde/shared/config';
 import { diskStorage } from '@tilde/storage';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -215,6 +216,56 @@ it('starts a new ticket by writing to someone, once', async () => {
     importing: false,
     lastActivity: expect.stringMatching(/^\d{4}-.*Z$/),
   });
+});
+
+it('takes several recipients, and refuses what is not an address', async () => {
+  const { mailboxId } = await test.seed();
+  const [ada, bob, eve] = ['ada', 'bob', 'eve'].map((n) => `${n}-${randomUUID()}@example.org`);
+  const mail = { mailboxId, subject: 'Trio', text: 'Hello' };
+  const created = await post('/conversations', { ...mail, to: [ada, bob], bcc: [eve] });
+  expect(created.statusCode).toBe(201);
+  const url = `/conversations/${created.json().id}`;
+  expect((await get(url)).json()).toMatchObject({
+    customer: { primaryEmail: ada },
+    replyTo: { to: [ada], cc: [bob] },
+  });
+
+  const reply = { text: 'Again', to: [bob], cc: [ada], bcc: [eve] };
+  const sent = await post(`${url}/replies`, reply);
+  expect(sent.statusCode).toBe(202);
+  const [row] = await test.db.select().from(messages).where(eq(messages.id, sent.json().id));
+  const outbox = JSON.parse((await diskStorage(root).get(row!.rawMimeRef!)).toString());
+  expect(outbox).toMatchObject({ to: [bob], cc: [ada], bcc: [eve] });
+  // Nothing the API says about the ticket gives a Bcc away.
+  expect((await get(url)).body + (await get(`${url}/messages`)).body).not.toContain(eve);
+
+  for (const bad of [{ to: [] }, { to: ['nobody'] }, { bcc: ['a@example.org, b@example.org'] }]) {
+    expect((await post(`${url}/replies`, { ...reply, ...bad })).statusCode).toBe(400);
+    expect((await post('/conversations', { ...mail, to: ada, ...bad })).statusCode).toBe(400);
+  }
+});
+
+it('lets someone say the threading has been checked', async () => {
+  const { mailboxId, customerId } = await test.seed();
+  const values = { subject: 'Merged?', mailboxId, customerId, needsReview: true };
+  const ticket = await createConversation(test.db, values);
+  const url = `/conversations/${ticket.id}`;
+  const card = async () =>
+    (await get(`/conversations?customerId=${customerId}`)).json().items[0].needsReview;
+  expect(await card()).toBe(true);
+  const act = () => post(`${url}/actions`, { actions: [{ type: 'mark_checked' }] });
+  expect((await act()).statusCode).toBe(204);
+  expect((await act()).statusCode).toBe(204);
+  expect((await get(url)).json().needsReview).toBe(false);
+  expect(await card()).toBe(false);
+  // Written down once, for webhooks.
+  const written = await test.db
+    .select()
+    .from(events)
+    .where(sql`${events.payload}->>'conversationId' = ${String(ticket.id)}`);
+  expect(written).toMatchObject([
+    { type: 'conversation.updated', payload: { field: 'needsReview' } },
+  ]);
 });
 
 it('says what was wrong without saying more than it should', async () => {
