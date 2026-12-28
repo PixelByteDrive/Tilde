@@ -23,6 +23,7 @@ import { strings } from '@tilde/shared/strings';
 import { Clamp } from './Clamp';
 import { copy } from './lib/copy';
 import { MailFrame } from './MailFrame';
+import { PersonLink } from './PersonLink';
 import { RightClick } from './RightClick';
 
 interface Props {
@@ -53,6 +54,19 @@ export function MessageView({ message, onRetry, onSplit, onForward }: Props) {
     onSplit && { label: strings.ticket.split, run: onSplit },
   ].filter((action) => !!action);
   const { author } = message;
+  const label = author?.name ?? author?.email ?? strings.ticket.unknownAuthor;
+  const who =
+    author && message.direction === 'inbound' && message.authorCustomerId !== null ? (
+      <PersonLink kind="customer" id={message.authorCustomerId}>
+        {label}
+      </PersonLink>
+    ) : author && message.authorAgentId !== null ? (
+      <PersonLink kind="agent" id={message.authorAgentId}>
+        {label}
+      </PersonLink>
+    ) : (
+      label
+    );
   return (
     <RightClick
       menu={
@@ -74,7 +88,7 @@ export function MessageView({ message, onRetry, onSplit, onForward }: Props) {
       >
         <div className="flex justify-between gap-2 text-[12.5px] text-muted-foreground">
           <span className="wrap-anywhere">
-            {author?.name ?? author?.email ?? strings.ticket.unknownAuthor}
+            {who}
             {/* Several people can write on one ticket, and anyone can choose a name. */}
             {message.direction === 'inbound' && author?.name && (
               <span className="font-light"> ({author.email})</span>

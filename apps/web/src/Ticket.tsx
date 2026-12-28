@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Agent, Conversation, Message, Page } from '@tilde/shared';
 import { CheckIcon, ChevronDownIcon, RotateCcwIcon } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
@@ -33,6 +33,7 @@ import { Composer } from './Composer';
 import { useForward } from './forwarding';
 import { canMerge, MergeTicket, useReplacement } from './MergeTicket';
 import { MessageView } from './MessageView';
+import { PersonLink } from './PersonLink';
 import { Problem } from './Problem';
 import { useSelection } from './selection';
 import { ShortcutMenu } from './ShortcutMenu';
@@ -143,6 +144,15 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
     );
   }
   const names = new Map(agents.map((a) => [a.id, a.name]));
+  const teammate = (agentId: number | null) => {
+    const name = names.get(agentId ?? 0);
+    return name ? (
+      <PersonLink kind="agent" id={agentId!}>
+        {name}
+      </PersonLink>
+    ) : null;
+  };
+  const set = (status: string) => act.mutate({ type: 'set_status', status });
 
   return (
     <>
@@ -161,7 +171,13 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                 </span>
               )}
               <span>
-                {ticket.assigneeIds.map((a) => names.get(a)).join(', ') || strings.drawer.unclaimed}
+                {ticket.assigneeIds.map((a, index) => (
+                  <Fragment key={a}>
+                    {index > 0 && ', '}
+                    {teammate(a)}
+                  </Fragment>
+                ))}
+                {ticket.assigneeIds.length === 0 && strings.drawer.unclaimed}
               </span>
               {away && <span>{strings.ticket.staysAway[away]}</span>}
               {ticket.needsReview && (

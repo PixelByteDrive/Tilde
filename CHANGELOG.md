@@ -63,6 +63,8 @@
   `/conversations/:id/unread` and `forwardOf` on `POST /conversations`. The built-in views now include
   Spam and Trash, and `conversation.assigned` events say who did it in `byAgentId`.
 - The upgrade adds two tables and a column. Nothing that is there changes.
+- Names of customers and team members now open their profile: contact details and tickets. It
+  shows in a dialog over what you are doing, with a button that copies a link to it as a page.
 
 ## 0.6.0 - 2026-12-28
 

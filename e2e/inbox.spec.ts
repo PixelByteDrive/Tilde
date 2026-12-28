@@ -161,6 +161,41 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   await other.hover();
   await resolve.click();
   await expect(other).toBeHidden();
+
+  // Names open profiles, except in the list, where they are part of a button.
+  await expect(page.locator('[data-ticket] a')).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/profile-links.png' });
+  // The customer, from the panel beside the ticket.
+  await page.getByRole('link', { name: 'grace@example.org' }).last().click();
+  const recipient = page.getByRole('dialog', { name: 'grace@example.org' });
+  await expect(recipient).toContainText('Customer');
+  await expect(recipient.getByRole('link', { name: /Your order/ })).toBeVisible();
+  await page.screenshot({ path: 'test-results/profile-customer.png' });
+  // The link it copies leads to the same profile as a page of its own.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await recipient.getByRole('button', { name: 'Copy link' }).click();
+  await expect(page.getByText('Copied', { exact: true })).toBeVisible();
+  const copied = await page.evaluate<string>('navigator.clipboard.readText()');
+  expect(copied).toMatch(/#customer\/\d+$/);
+  await page.keyboard.press('Escape');
+  await expect(recipient).toBeHidden();
+  await page.goto(copied);
+  const own = page.getByRole('region', { name: 'grace@example.org' });
+  await expect(own.getByRole('link', { name: /Your order/ })).toBeVisible();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.screenshot({ path: 'test-results/profile-page.png' });
+  await page.goBack();
+  // And oneself, from the foot of the drawer. Picking a ticket there opens it.
+  await page.getByRole('link', { name: 'Ann', exact: true }).last().click();
+  const profile = page.getByRole('dialog', { name: 'Ann' });
+  await expect(profile).toContainText('ann@example.com');
+  await expect(profile).toContainText('Active');
+  const assigned = profile.getByRole('link', { name: /Cannot reset my password/ });
+  await expect(assigned).toBeVisible();
+  await page.screenshot({ path: 'test-results/profile-agent.png' });
+  await assigned.click();
+  await expect(profile).toBeHidden();
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText('Cannot reset my password');
 });
 
 test('shows formatted mail without running anything in it', async ({ page }) => {
