@@ -126,7 +126,17 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                 {ticket.assigneeIds.map((a) => names.get(a)).join(', ') || strings.drawer.unclaimed}
               </span>
               {ticket.needsReview && (
-                <Badge variant="destructive">{strings.ticket.checkThreading}</Badge>
+                <>
+                  <Badge variant="destructive">{strings.ticket.checkThreading}</Badge>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    disabled={act.isPending}
+                    onClick={() => act.mutate({ type: 'mark_checked' })}
+                  >
+                    {strings.ticket.markChecked}
+                  </Button>
+                </>
               )}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -205,16 +215,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                   <MessageScrollerContent className="gap-2.5 p-4">
                     {messages.data.map((message) => (
                       <MessageScrollerItem key={message.id} messageId={String(message.id)}>
-                        <MessageView
-                          message={message}
-                          author={
-                            message.direction === 'inbound'
-                              ? (ticket.customer.name ?? ticket.customer.primaryEmail)
-                              : (names.get(message.authorAgentId ?? 0) ??
-                                strings.ticket.unknownAuthor)
-                          }
-                          onRetry={() => retry.mutate(message.id)}
-                        />
+                        <MessageView message={message} onRetry={() => retry.mutate(message.id)} />
                       </MessageScrollerItem>
                     ))}
                   </MessageScrollerContent>
@@ -230,7 +231,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
             <Waiting />
           )}
         </div>
-        <Composer id={id} to={ticket.customer.primaryEmail} />
+        <Composer id={id} replyTo={ticket.replyTo} />
       </section>
       <CustomerPanel ticket={ticket} me={me} />
     </>

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import nodemailer from 'nodemailer';
 
 test('an agent works a ticket end to end with the keyboard', async ({ page }) => {
   await page.goto('/');
@@ -111,7 +112,7 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   // Write to someone new.
   await page.getByRole('button', { name: 'Compose' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('To').fill('grace@example.org');
+  await dialog.getByLabel('To', { exact: true }).fill('grace@example.org');
   await dialog.getByLabel('Subject').fill('Your order');
   const text = dialog.getByRole('textbox', { name: 'Message' });
   await text.fill('It shipped.');
@@ -300,4 +301,188 @@ test('right-clicking offers what can be done to a thing', async ({ page, context
   await page.getByRole('listitem', { name: 'Ann' }).click({ button: 'right' });
   await expect(page.getByRole('menuitem', { name: 'Send password reset' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Remove access' })).toBeHidden();
+});
+
+const mailbox = process.env.E2E_MAILBOX!;
+
+/** Mail from a customer, as the mail server would receive it. */
+async function arrive(mail: Record<string, unknown>) {
+  const smtp = nodemailer.createTransport({ host: '127.0.0.1', port: 3025, ignoreTLS: true });
+  await smtp.sendMail({ to: mailbox, text: 'Hello', ...mail });
+  smtp.close();
+}
+
+/** Who Mailpit delivered the newest message with this subject to. */
+async function deliveredTo(subject: string) {
+  const api = 'http://127.0.0.1:8026/api/v1';
+  let mail: Record<string, { Address: string }[]> | undefined;
+  await expect
+    .poll(async () => {
+      const query = encodeURIComponent(`subject:"${subject}"`);
+      const found = (await (await fetch(`${api}/search?query=${query}`)).json()) as {
+        messages: { ID: string }[];
+      };
+      if (!found.messages[0]) return false;
+      mail = (await (await fetch(`${api}/message/${found.messages[0].ID}`)).json()) as typeof mail;
+      return true;
+    })
+    .toBe(true);
+  const list = (field: string) => (mail![field] ?? []).map((a) => a.Address).sort();
+  return { to: list('To'), cc: list('Cc'), bcc: list('Bcc') };
+}
+
+test('a reply reaches everyone, and only them', async ({ page }) => {
+  const run = Date.now();
+  const at = (name: string) => `${name}-${run}@example.org`;
+  const [ada, bob, eve, grace] = ['ada', 'bob', 'eve', 'grace'].map(at) as [
+    string,
+    string,
+    string,
+    string,
+  ];
+  const subject = `Projector ${run}`;
+  await arrive({
+    from: `Ada Lovelace <${ada}>`,
+    cc: bob,
+    subject,
+    messageId: `<one-${run}@example.org>`,
+  });
+
+  await page.goto('/');
+  await page.getByLabel('Email').fill('bob@example.com');
+  await page.getByLabel('Password').fill('correct horse battery');
+  await page.keyboard.press('Enter');
+
+  // Found by who wrote it, and by the beginning of a word.
+  const results = page.getByRole('region', { name: 'Results' }).locator('[data-ticket]');
+  await page.getByRole('searchbox').fill('lovel');
+  await expect(results).toHaveCount(1);
+  await page.getByRole('searchbox').fill('Proj');
+  await expect(results).toHaveCount(1);
+  await results.click();
+
+  const composer = page.getByRole('region', { name: 'Ticket' });
+  const to = composer.getByRole('textbox', { name: 'To', exact: true });
+  const cc = composer.getByRole('textbox', { name: 'Cc', exact: true });
+  const bcc = composer.getByRole('textbox', { name: 'Bcc', exact: true });
+  const names = (box: typeof to) =>
+    box
+      .locator('xpath=..')
+      .getByRole('button')
+      .evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')!.split(' ')[1]));
+  const send = composer.getByRole('button', { name: 'Send reply' });
+  await expect.poll(() => names(to)).toEqual([ada]);
+  expect(await names(cc)).toEqual([bob]);
+
+  // Someone else answers, so the reply is to them. The message says who wrote it.
+  await arrive({
+    from: `Grace Hopper <${grace}>`,
+    cc: ada,
+    subject: `Re: ${subject}`,
+    inReplyTo: `<one-${run}@example.org>`,
+    messageId: `<two-${run}@example.org>`,
+  });
+  await expect.poll(() => names(to)).toEqual([grace]);
+  expect(await names(cc)).toEqual([ada, bob]);
+  const inbound = page.locator('article[data-direction="inbound"]');
+  await expect(inbound.first()).toContainText(`Ada Lovelace (${ada})`);
+  await expect(inbound.last()).toContainText(`Grace Hopper (${grace})`);
+  await page.screenshot({ path: 'test-results/reply-recipients.png' });
+
+  // By keyboard alone: take Bob off, and add Eve on Bcc.
+  await cc.focus();
+  await page.keyboard.press('Backspace');
+  expect(await names(cc)).toEqual([ada]);
+  await composer.getByRole('button', { name: 'Add Bcc' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(bcc).toBeFocused();
+  await page.keyboard.type('eve@');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('“eve@” is not an email address');
+  await composer.getByRole('textbox', { name: 'Reply' }).fill('Which room is it in?');
+  await expect(send).toBeDisabled();
+  await page.screenshot({ path: 'test-results/reply-recipients-wrong.png' });
+  await bcc.fill(`Eve <${eve}>`);
+  await expect(page.getByRole('alert')).toBeHidden();
+  await expect(send).toBeEnabled();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => names(bcc)).toEqual([eve]);
+  await page.screenshot({ path: 'test-results/reply-recipients-bcc.png' });
+
+  // Fetching the ticket again, or leaving it, changes nothing that was chosen.
+  await page.waitForResponse((r) => /\/conversations\/\d+$/.test(r.url()));
+  await page.waitForResponse((r) => /\/conversations\/\d+$/.test(r.url()));
+  const link = page.url();
+  await page.goto(link.replace(/#.*/, '#999999'));
+  await expect(page.getByText('Cannot open this ticket')).toBeVisible();
+  await page.goto(link);
+  await expect.poll(() => names(cc)).toEqual([ada]);
+  expect(await names(bcc)).toEqual([eve]);
+
+  await send.click();
+  expect(await deliveredTo(`Re: ${subject}`)).toEqual({ to: [grace], cc: [ada], bcc: [eve] });
+  // The next reply starts from the ticket again, which knows nothing of Eve.
+  await expect.poll(() => names(cc)).toEqual([ada, bob]);
+  await expect(page.locator('body')).not.toContainText(eve);
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'test-results/reply-recipients-phone.png' });
+  const overflow = await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth');
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('writes to several people at once', async ({ page }) => {
+  const subject = `Maintenance ${Date.now()}`;
+  await page.goto('/');
+  await page.getByLabel('Email').fill('bob@example.com');
+  await page.getByLabel('Password').fill('correct horse battery');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Compose' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('To', { exact: true })).toBeFocused();
+  await page.keyboard.type('Ada <ada@example.org>, bob@example.org ');
+  await expect(dialog.getByRole('button', { name: /^Remove / })).toHaveCount(2);
+  await dialog.getByLabel('Cc', { exact: true }).fill('carol@example.org');
+  await dialog.getByLabel('Subject').fill(subject);
+  await dialog.getByRole('textbox', { name: 'Message' }).fill('We are down for an hour tonight.');
+  await page.screenshot({ path: 'test-results/compose-recipients.png' });
+  await dialog.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(subject);
+  expect(await deliveredTo(subject)).toEqual({
+    to: ['ada@example.org', 'bob@example.org'],
+    cc: ['carol@example.org'],
+    bcc: [],
+  });
+  await expect(page.locator('aside')).toContainText('ada@example.org');
+});
+
+test('a ticket flagged for its threading can be marked as checked', async ({ page }) => {
+  const run = Date.now();
+  const id = (n: string) => `<${n}-${run}@example.org>`;
+  const from = `Kay <kay-${run}@example.org>`;
+  await arrive({ from, subject: `First ${run}`, messageId: id('first') });
+  await arrive({ from, subject: `Second ${run}`, messageId: id('second') });
+  // Names messages of both tickets, so where it belongs is a guess.
+  await arrive({ from, subject: `Both ${run}`, references: [id('first'), id('second')] });
+
+  await page.goto('/');
+  await page.getByLabel('Email').fill('bob@example.com');
+  await page.getByLabel('Password').fill('correct horse battery');
+  await page.keyboard.press('Enter');
+  await page.getByRole('searchbox').fill(`kay-${run}`);
+  const results = page.getByRole('region', { name: 'Results' }).locator('[data-ticket]');
+  await expect(results).toHaveCount(2);
+  await results.first().click();
+  const badge = page.getByText('check the threading');
+  await expect(badge).toBeVisible();
+  await results.first().click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Mark as checked' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/check-threading.png' });
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Mark as checked' }).click();
+  await expect(badge).toBeHidden();
+  await results.first().click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Copy link' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Mark as checked' })).toBeHidden();
 });
