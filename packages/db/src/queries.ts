@@ -169,12 +169,34 @@ export async function listTags(
 
 export const listAgents = (db: Executor) =>
   db
-    .select({ id: agents.id, name: agents.name, email: agents.email, role: agents.role })
+    .select({
+      id: agents.id,
+      name: agents.name,
+      email: agents.email,
+      role: agents.role,
+      /** False once an admin has taken their access away. */
+      hasAccess: sql<boolean>`${agents.passwordHash} is not null`,
+    })
     .from(agents)
     .orderBy(agents.id);
 
 export const listMailboxes = (db: Executor) =>
-  db.select({ id: mailboxes.id, address: mailboxes.address }).from(mailboxes).orderBy(mailboxes.id);
+  db
+    .select({
+      id: mailboxes.id,
+      address: mailboxes.address,
+      transportType: mailboxes.transportType,
+      importing: sql<boolean>`coalesce(${mailboxes.syncCursor} like '%"import":%', false)`,
+      // Written to match the conversations_recent index, which finds it without a scan.
+      lastActivity: sql<string | null>`(
+        select coalesce(c.last_message_at, c.created_at) from conversations c
+        where c.mailbox_id = ${mailboxes}.id and c.merged_into_id is null
+        order by coalesce(c.last_message_at, c.created_at) desc, c.id desc limit 1)`.mapWith(
+        (at: string) => new Date(at).toISOString(),
+      ),
+    })
+    .from(mailboxes)
+    .orderBy(mailboxes.id);
 
 export const listTeams = (db: Executor) => db.select().from(teams).orderBy(teams.id);
 

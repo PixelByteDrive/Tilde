@@ -1,5 +1,6 @@
 import { ImapFlow } from 'imapflow';
-import { sendSmtp, type ServerConfig, verifySmtp } from './smtp';
+import { connectionProblem } from './problem';
+import { CHECK_TIMEOUTS, sendSmtp, type ServerConfig, verifySmtp } from './smtp';
 import type { Folder, InboundMessage, MailTransport } from './types';
 
 export interface SmtpImapConfig {
@@ -24,8 +25,9 @@ export function smtpImapTransport(config: SmtpImapConfig): MailTransport {
     pollIntervalMs = 60_000,
   } = config;
 
-  function imapClient() {
+  function imapClient(timeouts?: typeof CHECK_TIMEOUTS) {
     const client = new ImapFlow({
+      ...timeouts,
       host: imap.host,
       port: imap.port,
       secure: imap.security === 'tls',
@@ -40,8 +42,11 @@ export function smtpImapTransport(config: SmtpImapConfig): MailTransport {
     return client;
   }
 
-  async function withImap<T>(work: (client: ImapFlow) => Promise<T>): Promise<T> {
-    const client = imapClient();
+  async function withImap<T>(
+    work: (client: ImapFlow) => Promise<T>,
+    timeouts?: typeof CHECK_TIMEOUTS,
+  ): Promise<T> {
+    const client = imapClient(timeouts);
     try {
       await client.connect();
       return await work(client);
@@ -175,6 +180,8 @@ export function smtpImapTransport(config: SmtpImapConfig): MailTransport {
     async verify() {
       await withImap(async (client) => {
         await client.mailboxOpen(folder, { readOnly: true });
+      }, CHECK_TIMEOUTS).catch((error: unknown) => {
+        throw connectionProblem('IMAP', error);
       });
       await verifySmtp(smtp);
     },

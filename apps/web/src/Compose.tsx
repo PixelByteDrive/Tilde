@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { Mailbox } from '@tilde/shared';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -19,7 +20,7 @@ export function Compose({ onClose }: { onClose: () => void }) {
   const request = useRef(requestKey());
   const mailboxes = useQuery({
     queryKey: ['mailboxes'],
-    queryFn: () => api<{ items: { id: number; address: string }[] }>('/mailboxes'),
+    queryFn: () => api<{ items: Mailbox[] }>('/mailboxes'),
     refetchInterval: false,
   });
   const from = mailboxId ?? mailboxes.data?.items[0]?.id;

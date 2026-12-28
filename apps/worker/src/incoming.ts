@@ -11,7 +11,7 @@ import { decideThread, parseEmail, verifyReplyAddress } from '@tilde/threading';
 import type { InboundMessage } from '@tilde/transports';
 import { createHash } from 'node:crypto';
 import { clean, extractContent, validAddress } from './content';
-import type { Mailbox } from './mailbox';
+import type { Mailbox } from '@tilde/mailboxes';
 
 export interface IngestDeps {
   db: Db;

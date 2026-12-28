@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import nodemailer, { type SendMailOptions } from 'nodemailer';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createTestDb, type TestDb } from '../../../packages/db/src/testing';
-import { connectMailbox, syncMailbox } from './ingest';
-import { openTransport, saveCredentials } from './mailbox';
+import { connectMailbox, openTransport, saveCredentials } from '@tilde/mailboxes';
+import { syncMailbox } from './ingest';
 import { deliver } from './send';
 
 const secretKey = 'k'.repeat(32);

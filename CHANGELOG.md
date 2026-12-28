@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 - 2026-12-28
+
+- Settings, for admins. Under Integrations, connect a mailbox over Resend or IMAP and SMTP without
+  the command line. The settings are checked first, and it says what to fix when they do not work.
+  For Resend it shows the DNS record to add and whether it is in place.
+- Under Accounts, add people, change roles, set new passwords, and remove or restore access.
+- A `tilde` command on the server for accounts, password resets, roles, upgrades, backups, status
+  and logs. Upgrade by running the install command once more to get it.
+- The installer no longer asks about resetting passwords: use `tilde reset-password`.
+
 ## 0.2.3 - 2026-12-28
 
 - Formatting or linking text in a new message no longer sends it, or loses it.

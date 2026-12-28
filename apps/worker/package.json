@@ -10,6 +10,7 @@
   "dependencies": {
     "@tilde/core": "workspace:*",
     "@tilde/db": "workspace:*",
+    "@tilde/mailboxes": "workspace:*",
     "@tilde/shared": "workspace:*",
     "@tilde/storage": "workspace:*",
     "@tilde/threading": "workspace:*",

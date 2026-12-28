@@ -1,0 +1,14 @@
+{
+  "name": "@tilde/mailboxes",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@tilde/core": "workspace:*",
+    "@tilde/db": "workspace:*",
+    "@tilde/storage": "workspace:*",
+    "@tilde/transports": "workspace:*"
+  }
+}

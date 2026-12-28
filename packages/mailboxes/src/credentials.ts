@@ -19,17 +19,25 @@ export function saveCredentials(
   return storage.put('secrets', encrypt(Buffer.from(JSON.stringify(config)), secretKey));
 }
 
+export async function openCredentials(
+  { id, credentialsRef }: Mailbox,
+  storage: Storage,
+  secretKey: string | undefined,
+): Promise<unknown> {
+  if (!credentialsRef) throw new Error(`Mailbox ${id} is not set up`);
+  return JSON.parse(decrypt(await storage.get(credentialsRef), secretKey).toString());
+}
+
 export async function openTransport(
   mailbox: Mailbox,
   storage: Storage,
   secretKey: string | undefined,
 ): Promise<MailTransport> {
-  const { id, transportType, credentialsRef } = mailbox;
-  if (!['smtp-imap', 'resend'].includes(transportType) || !credentialsRef) {
+  const { id, transportType } = mailbox;
+  if (!['smtp-imap', 'resend'].includes(transportType)) {
     throw new Error(`Mailbox ${id} is not set up`);
   }
-  const sealed = await storage.get(credentialsRef);
-  const config: unknown = JSON.parse(decrypt(sealed, secretKey).toString());
+  const config = await openCredentials(mailbox, storage, secretKey);
   return transportType === 'resend'
     ? resendTransport(config as ResendConfig)
     : smtpImapTransport(config as SmtpImapConfig);

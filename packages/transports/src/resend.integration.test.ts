@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { transportContract } from './contract';
-import { resendTransport, type ResendConfig } from './resend';
+import { resendReceiving, resendTransport, type ResendConfig } from './resend';
 
 // A stand-in for the receiving API. Mail leaves over SMTP to Mailpit.
 interface Email {
@@ -15,6 +15,36 @@ interface Email {
 
 /** Newest first, as Resend lists them. */
 const account: Email[] = [];
+const bounces = {
+  record: 'SPF',
+  type: 'MX',
+  name: 'send',
+  value: 'bounce.test',
+  status: 'verified',
+};
+const receiving = (status: string) => ({
+  record: 'Receiving',
+  type: 'MX',
+  name: 'help',
+  value: 'receive.test',
+  priority: 10,
+  status,
+});
+const domains = [
+  { id: 'a', name: 'off.test', capabilities: { receiving: 'disabled' }, records: [bounces] },
+  {
+    id: 'b',
+    name: 'waiting.test',
+    capabilities: { receiving: 'enabled' },
+    records: [bounces, receiving('pending')],
+  },
+  {
+    id: 'c',
+    name: 'ready.test',
+    capabilities: { receiving: 'enabled' },
+    records: [bounces, receiving('verified')],
+  },
+];
 let server: Server;
 let url: string;
 let clock = Date.parse('2026-12-01T00:00:00Z');
@@ -29,6 +59,15 @@ beforeAll(async () => {
       response.statusCode = 401;
       return json({});
     }
+    if (pathname === '/domains') {
+      // One to a page, so finding a later one takes following the pages.
+      const at = searchParams.has('after')
+        ? domains.findIndex((d) => d.id === searchParams.get('after')) + 1
+        : 0;
+      return json({ data: domains.slice(at, at + 1), has_more: at + 1 < domains.length });
+    }
+    const domain = domains.find((d) => pathname === `/domains/${d.id}`);
+    if (domain) return json(domain);
     if (pathname === '/emails/receiving') {
       const after = searchParams.get('after');
       const from = after ? account.findIndex((e) => e.id === after) + 1 : 0;
@@ -123,6 +162,18 @@ describe('resend', () => {
 
   it('refuses a bad key without repeating it', async () => {
     const { transport } = harness({ apiKey: 're_wrong' });
-    await expect(transport.verify()).rejects.toThrow(/^Resend: HTTP 401$/);
+    await expect(transport.verify()).rejects.toThrow(
+      'Resend refused the API key. It needs full access.',
+    );
   });
+});
+
+it.each([
+  ['off.test', { state: 'disabled', record: null }],
+  ['nowhere.test', { state: 'missing', record: null }],
+  ['waiting.test', { state: 'waiting', record: { name: 'help', value: 'receive.test' } }],
+  ['Ready.test', { state: 'ready' }],
+])('says whether %s can receive', async (domain, expected) => {
+  const config = { apiKey: 're_test', address: `support@${domain}`, apiUrl: url };
+  expect(await resendReceiving(config)).toMatchObject(expected);
 });

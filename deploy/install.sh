@@ -64,14 +64,18 @@ add_admin() {
   done
 }
 
-reset_password() {
-  say ''
-  say 'The new password is asked for last. It signs the person out everywhere.'
-  while :; do
-    ask 'Their email'
-    compose exec api bun apps/worker/src/admin.ts set-password "$answer" <&3 && return
-    yes_to 'Try again?' y || return 0
+# Puts the `tilde` command on PATH, without taking over something else of that name.
+link_command() {
+  [ -f deploy/tilde ] || return 0
+  for bin in /usr/local/bin "$HOME/.local/bin"; do
+    if [ -e "$bin/tilde" ] || [ -L "$bin/tilde" ]; then
+      case "$(readlink "$bin/tilde" || true)" in */deploy/tilde) ;; *) continue ;; esac
+    fi
+    { mkdir -p "$bin" && ln -sfn "$(pwd)/deploy/tilde" "$bin/tilde"; } 2>/dev/null || continue
+    case ":$PATH:" in *":$bin:"*) command_name=tilde ;; *) command_name="$bin/tilde" ;; esac
+    return 0
   done
+  command_name="$(pwd)/deploy/tilde"
 }
 
 connect() { # how to reach the mail provider
@@ -162,6 +166,8 @@ main() {
       tar -xzf "$tmp/bundle.tar.gz"
       sed "s|^TILDE_VERSION=.*|TILDE_VERSION=$latest|" deploy/.env >"$tmp/env"
       cat "$tmp/env" >deploy/.env
+    elif [ "$current" = "$latest" ]; then
+      say "$current is the newest release."
     fi
   else
     tar -xzf "$tmp/bundle.tar.gz"
@@ -173,16 +179,14 @@ main() {
   compose up -d --wait --wait-timeout 300 api worker web ||
     die "Tilde did not start. See: cd $(pwd) && docker compose -f deploy/docker-compose.yml logs"
 
-  if [ "$(count agents)" = 0 ]; then
-    add_admin
-  else
-    say ''
-    while yes_to "Reset someone's password?" n; do reset_password; done
-  fi
+  [ "$(count agents)" != 0 ] || add_admin
   [ "$(count mailboxes)" != 0 ] || add_mailbox
 
   say ''
   say "Tilde is running: https://$(setting TILDE_DOMAIN deploy/.env)"
+  command_name=''
+  link_command
+  [ -z "$command_name" ] || say "For accounts, passwords and upgrades, run: $command_name"
   say "Keep a copy of $(pwd)/deploy/.env somewhere off this server: backups need it."
 }
 

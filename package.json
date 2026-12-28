@@ -1,7 +1,7 @@
 {
   "name": "tilde",
   "private": true,
-  "version": "0.2.3",
+  "version": "0.3.0",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "packageManager": "bun@1.5.0",
@@ -27,6 +27,7 @@
     "@eslint/js": "^10.0.1",
     "@playwright/test": "1.66",
     "@tilde/db": "workspace:*",
+    "@tilde/mailboxes": "workspace:*",
     "@tilde/shared": "workspace:*",
     "@tilde/storage": "workspace:*",
     "@tilde/transports": "workspace:*",

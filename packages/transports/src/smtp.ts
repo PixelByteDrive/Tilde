@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { connectionProblem } from './problem';
 import type { OutboundMessage, SendResult } from './types';
 
 export interface ServerConfig {
@@ -9,8 +10,12 @@ export interface ServerConfig {
   auth?: { user: string; password: string };
 }
 
-function smtpClient(smtp: ServerConfig) {
+/** Someone is waiting on the answer when settings are checked, so give up sooner than usual. */
+export const CHECK_TIMEOUTS = { connectionTimeout: 15_000, greetingTimeout: 15_000 };
+
+function smtpClient(smtp: ServerConfig, timeouts?: typeof CHECK_TIMEOUTS) {
   return nodemailer.createTransport({
+    ...timeouts,
     host: smtp.host,
     port: smtp.port,
     secure: smtp.security === 'tls',
@@ -42,9 +47,11 @@ export async function sendSmtp(
 }
 
 export async function verifySmtp(smtp: ServerConfig) {
-  const client = smtpClient(smtp);
+  const client = smtpClient(smtp, CHECK_TIMEOUTS);
   try {
     await client.verify();
+  } catch (error) {
+    throw connectionProblem('SMTP', error);
   } finally {
     client.close();
   }
