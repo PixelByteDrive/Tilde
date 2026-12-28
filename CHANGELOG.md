@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- If you run Tilde from a clone of the repository, Git now ignores an install in `tilde/` and any
+  backups, so `git add .` cannot commit your mail and database.
+
 ## 0.6.0 - 2026-12-28
 
 - Right-click menus: on tickets in the list, messages, the customer, mailboxes and accounts. Links

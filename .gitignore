@@ -56,6 +56,12 @@ dist/
 # end-to-end test output
 test-results/
 
-# backups made by deploy/backup.sh
-/backups/
+# an install made here by deploy/install.sh, with its settings, backups and stored mail
+/tilde/
+
+# backups made by deploy/backup.sh or `tilde backup`: the folder's usual name, and the files
+# themselves, since both take any folder
+backups/
+database.dump
+files.tar.gz
 deploy/.env
