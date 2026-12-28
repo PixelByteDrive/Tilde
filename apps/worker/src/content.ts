@@ -41,12 +41,17 @@ export function validAddress(address: string | null | undefined): address is str
 
 /** The display name an address was given, if any. */
 function nameOf(mail: ParsedMail, address: string) {
-  const fields: (AddressObject | AddressObject[] | undefined)[] = [mail.from, mail.to, mail.cc];
+  const fields: (AddressObject | AddressObject[] | undefined)[] = [
+    mail.from,
+    mail.replyTo,
+    mail.to,
+    mail.cc,
+  ];
   const entry = fields
     .flatMap((field) => field ?? [])
     .flatMap((object) => object.value)
     .flatMap((value) => value.group ?? [value])
-    .find((value) => value.address?.toLowerCase() === address);
+    .find((value) => value.name && value.address?.toLowerCase() === address);
   return cleanLine(entry?.name ?? '', 200) || null;
 }
 

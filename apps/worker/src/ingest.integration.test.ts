@@ -254,6 +254,99 @@ describe('ingestMessage', () => {
     expect(written.filter((e) => e.payload.conversationId === stored!.conversationId)).toEqual([]);
   });
 
+  describe('Reply-To', () => {
+    /** Files one message and says who the ticket is with. */
+    async function filed(
+      headers: (own: string) => Record<string, string>,
+      source: 'live' | 'live-sent' | 'import-inbox' | 'import-sent' = 'live',
+    ) {
+      const mailbox = await createMailbox();
+      const raw = mime({ Subject: 'Form', 'Message-ID': newId(), ...headers(mailbox.address) });
+      const stored = await ingestMessage(deps(), mailbox, inbound(raw), source);
+      const conversation = (await getConversation(test.db, stored!.conversationId))!;
+      const [customer] = await test.db
+        .select()
+        .from(customers)
+        .where(eq(customers.id, conversation.customerId));
+      const written = await test.db.select().from(events);
+      return {
+        own: mailbox.address,
+        customer: customer!,
+        status: conversation.status,
+        direction: conversation.messages[0]!.direction,
+        from: conversation.participants.filter((p) => p.role === 'from').map((p) => p.address),
+        everyone: conversation.participants.map((p) => p.address),
+        events: written.filter((e) => e.payload.conversationId === conversation.id).length,
+      };
+    }
+
+    it('names who wrote, instead of the address a form sends from', async () => {
+      const visitor = person();
+      const found = await filed((own) => ({
+        From: 'Contact form <noreply@forms.example>',
+        'Reply-To': `Grace Hopper <${visitor.toUpperCase()}>`,
+        To: own,
+      }));
+      expect(found.customer).toMatchObject({ primaryEmail: visitor, name: 'Grace Hopper' });
+      expect(found.everyone).toEqual([visitor]);
+      expect(found.events).toBe(2);
+    });
+
+    it('works for a form that sends from our own address, which still sets nothing off', async () => {
+      const visitor = person();
+      const form = (own: string) => ({
+        From: `Website <${own}>`,
+        'Reply-To': visitor,
+        To: own,
+      });
+      const live = await filed(form);
+      expect(live).toMatchObject({
+        direction: 'inbound',
+        status: 'open',
+        from: [visitor],
+        events: 0,
+      });
+      expect(live.customer).toMatchObject({ primaryEmail: visitor, name: null });
+      for (const source of ['import-inbox', 'import-sent'] as const) {
+        expect(await filed(form, source)).toMatchObject({
+          customer: { primaryEmail: visitor },
+          direction: 'inbound',
+          status: 'closed',
+          events: 0,
+        });
+      }
+    });
+
+    it('is not followed to an address of ours, or to nowhere', async () => {
+      const sender = person();
+      const secret = deriveKey(secretKey, 'threading').toString('hex');
+      const sales = await createMailbox();
+      for (const replyTo of [
+        (own: string) => own,
+        (own: string) => replyAddress(own, 999_999, secret),
+        () => sales.address,
+        () => replyAddress(sales.address, 999_999, secret),
+        () => 'nonsense',
+      ]) {
+        const found = await filed((own) => ({
+          From: `Ada <${sender}>`,
+          'Reply-To': replyTo(own),
+          To: own,
+        }));
+        expect(found.customer).toMatchObject({ primaryEmail: sender, name: 'Ada' });
+      }
+    });
+
+    it('changes nothing about mail the team sent', async () => {
+      const ada = person();
+      const found = await filed(
+        (own) => ({ From: own, 'Reply-To': 'boss@elsewhere.example', To: ada }),
+        'import-inbox',
+      );
+      expect(found).toMatchObject({ direction: 'outbound', customer: { primaryEmail: ada } });
+    });
+  });
+
   it('files a message the database refuses, instead of dropping or retrying it forever', async () => {
     const mailbox = await createMailbox();
     // Stands in for any input that gets through parsing but not into the database.

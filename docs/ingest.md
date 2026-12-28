@@ -21,6 +21,9 @@ A customer's reply reopens an imported conversation like any other.
 - A customer's message reopens a conversation. An automatic out-of-office answer does not.
 - Mail claiming to be from the mailbox's own address is shown as incoming, never reopens anything
   and writes no events. This stops loops, and the From line alone proves nothing.
+- `Reply-To` names who wrote, if it is not one of Tilde's own addresses. A contact form that sends
+  from `noreply@`, or from the mailbox's own address, so becomes a ticket with whoever filled it in.
+  In imported history, that goes for mail from the mailbox to itself.
 - A message that cannot be processed becomes a ticket, flagged for review, that names where the
   original is stored. Database and disk trouble instead leaves the cursor where it is, to retry.
 

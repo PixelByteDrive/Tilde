@@ -10,6 +10,7 @@ export * from './status';
 export * from './tickets';
 export * from './views';
 export * from './incoming';
+export * from './recipients';
 export * from './replies';
 export * from './webhooks';
 export * from './queries';

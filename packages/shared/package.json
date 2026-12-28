@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./addresses": "./src/addresses.ts",
     "./config": "./src/config.ts",
     "./html": "./src/html.ts",
     "./strings": "./src/locales/en.ts"

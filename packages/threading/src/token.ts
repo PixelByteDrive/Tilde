@@ -18,12 +18,24 @@ export function replyAddress(mailbox: string, conversationId: number, secret: st
   return tagged.length > 64 ? mailbox : `${tagged}@${domain}`;
 }
 
-/** The conversation id, if the address is a validly signed one for this mailbox. */
-export function verifyReplyAddress(address: string, mailbox: string, secret: string) {
+/** The id and signature of an address in the form of this mailbox's reply addresses. */
+function parseReplyAddress(address: string, mailbox: string) {
   const [local, domain] = split(address);
   const [mailboxLocal, mailboxDomain] = split(mailbox);
   if (domain !== mailboxDomain || !local.startsWith(`${mailboxLocal}+t-`)) return null;
-  const match = /^(\d{1,15})-([0-9a-f]{16})$/.exec(local.slice(mailboxLocal.length + 3));
+  return /^(\d{1,15})-([0-9a-f]{16})$/.exec(local.slice(mailboxLocal.length + 3));
+}
+
+/**
+ * Whether mail to the address comes back to this mailbox. The signature is not checked, so this
+ * also knows one made with an earlier key, but says nothing about which conversation it is for.
+ */
+export const isReplyAddress = (address: string, mailbox: string) =>
+  parseReplyAddress(address, mailbox) !== null;
+
+/** The conversation id, if the address is a validly signed one for this mailbox. */
+export function verifyReplyAddress(address: string, mailbox: string, secret: string) {
+  const match = parseReplyAddress(address, mailbox);
   if (!match) return null;
   const id = Number(match[1]);
   return timingSafeEqual(Buffer.from(match[2]!), Buffer.from(sign(id, secret))) ? id : null;
