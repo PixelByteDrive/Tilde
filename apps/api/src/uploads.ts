@@ -47,7 +47,12 @@ export function uploadRoutes(app: FastifyInstance, { db, storage }: Deps) {
           size,
           storageKey,
         };
-        return reply.code(201).send(await addUpload(db, uploaderOf(request), file));
+        const upload = await addUpload(db, uploaderOf(request), file).catch(async (error) => {
+          // Without its row, nothing would ever remove it.
+          await storage.remove(storageKey);
+          throw error;
+        });
+        return reply.code(201).send(upload);
       },
     );
   });
