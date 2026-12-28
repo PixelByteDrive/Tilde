@@ -11,6 +11,7 @@ import { loadConfig } from '@tilde/shared/config';
 import { diskStorage } from '@tilde/storage';
 import { eq } from 'drizzle-orm';
 import { Redis } from 'ioredis';
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,7 +32,8 @@ beforeAll(async () => {
   test = await createTestDb();
   root = await mkdtemp(join(tmpdir(), 'tilde-bulk-'));
   storage = diskStorage(root);
-  redis = new Redis(loadConfig().redisUrl, { db: 8 });
+  // Ids repeat between test databases, so rate limits are counted apart from other tests'.
+  redis = new Redis(loadConfig().redisUrl, { keyPrefix: `${randomUUID()}:` });
   app = await buildApp({
     db: test.db,
     storage,
@@ -39,7 +41,6 @@ beforeAll(async () => {
     secretKey: 'k'.repeat(32),
     publicUrl: 'https://help.example.org',
   });
-  await redis.del(...(await redis.keys('rate:*')), 'unused');
   const keyFor = async (agentId: number | null) => ({
     authorization: `Bearer ${(await createApiKey(test.db, { name: 'k', agentId, rateLimit: 1000 })).key}`,
   });
