@@ -31,7 +31,8 @@ function passOnRightClicks(frame: HTMLIFrameElement, body: HTMLElement) {
 /**
  * Mail is written by strangers. It is sanitized on the server, and shown here in a frame
  * where scripts cannot run and nothing can be loaded from anywhere. Sanitizing leaves no
- * colours of its own, so the text can follow the theme.
+ * colours of its own, so the text can follow the theme. The frame does that by itself, so a
+ * change of theme does not load it again.
  */
 export function MailFrame({ html }: { html: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -40,11 +41,12 @@ export function MailFrame({ html }: { html: string }) {
   const document = `<!doctype html><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
     <style>
-      :root{color-scheme:dark}
-      body{font:14px/1.45 system-ui;margin:0;color:#fafafa;overflow-wrap:anywhere}
+      :root{color-scheme:light dark}
+      body{font:14px/1.45 system-ui;margin:0;color:#0a0a0a;overflow-wrap:anywhere}
       p{margin:0 0 .6em} p:last-child{margin:0} ul,ol{margin:.4em 0;padding-left:1.4em} li p{margin:0}
       blockquote{margin:.4em 0;padding-left:.8em;border-left:3px solid #8886}
-      a{color:#93c5fd}
+      a{color:#1d4ed8}
+      @media (prefers-color-scheme:dark){body{color:#fafafa} a{color:#93c5fd}}
     </style>${html}`;
   return (
     <iframe
