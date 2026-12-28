@@ -15,22 +15,28 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { strings } from '@tilde/shared/strings';
 import { ago, api } from './api';
 import { Ask } from './Ask';
+import { drafts } from './drafts';
 import { Problem } from './Problem';
 import { StageBadge } from './stage';
 
 const words = strings.merge;
 
 /** Takes the place of the old address, so that Back does not lead to it again. */
-const replaceWith = (id: number) => location.replace(`#${id}`);
+function replaceWith(from: number, into: number) {
+  // What someone is still typing goes along. The saved drafts were moved by the server.
+  drafts.follow(from, into);
+  location.replace(`#${into}`);
+}
 
 /** Follows a merged ticket to the one that replaced it. Until then there is no ticket to show. */
 export function useReplacement(ticket?: Conversation) {
   const into = ticket?.mergedIntoId;
+  const from = ticket?.id;
   useEffect(() => {
-    if (!into) return;
+    if (!into || !from) return;
     toast(words.replaced, { id: 'merged' });
-    replaceWith(into);
-  }, [into]);
+    replaceWith(from, into);
+  }, [from, into]);
   return into ? undefined : ticket;
 }
 
@@ -85,9 +91,10 @@ export function MergeTicket({ id, onClose }: { id: number; onClose: () => void }
       ready={!!into && !!ticket}
       work={async () => {
         const actions = [{ type: 'merge', targetId: into!.id }];
+        await drafts.save();
         await api(`/conversations/${id}/actions`, { actions });
         toast.success(words.merged(into!.subject), { id: 'merged' });
-        replaceWith(into!.id);
+        replaceWith(id, into!.id);
       }}
       onClose={onClose}
     >

@@ -31,6 +31,17 @@ Every change writes its row to the `events` outbox in the same transaction: assi
   spam or trash if the source was there. Splitting away every message is refused. Unread mail
   stays unread.
 
+## Drafts, uploads and signatures
+
+- `drafts` holds what someone is writing: at most one reply and one note per person and ticket, and
+  any number of new messages, which have no ticket. `version` changes on every save, and a save has to
+  name the one it started from. Merging moves drafts to the target, and joins two by the same person.
+- `uploads` holds files that are not sent yet. Each belongs to one agent or one integration key.
+  Sending turns it into a row in `attachments` with the same `storage_key`. An hourly job removes
+  uploads that have been in no draft for a day, unless an attachment has the same file. More than one
+  attachment may share a `storage_key`, so check before deleting a file.
+- `agents.signature_html` is sanitized. It is copied into each message as it is sent.
+
 ## Unread markers
 
 `conversation_reads` holds the last message each agent has seen. A conversation is unread for an

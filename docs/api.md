@@ -20,6 +20,29 @@ can create them.
 Replies and notes take `text`, or `html` for formatting. HTML is reduced to the same safe tags as
 incoming mail, and the plain-text version sent beside it is made from it.
 
+To attach files, upload each one first: `POST /uploads?filename=photo.png`, with the file as the
+request body and its type in `Content-Type`. It answers with an `id`. Name the ids in `uploadIds` when
+sending a reply, a note or a new message. A file can be 25 MB, and so can all files of a message
+together. Only the person or key that uploaded a file can use it, once, and nobody can read it before
+it is sent. One that is not used within a day is removed.
+
+```sh
+curl -H "Authorization: Bearer $KEY" -H 'Content-Type: image/png' \
+  --data-binary @photo.png 'https://support.example.org/api/uploads?filename=photo.png'
+```
+
+Replies and new messages get the signature of the agent who sends them, also with their key.
+`"signature": false` leaves it out. `PATCH /me` with `{"signature": "<p>…</p>"}` sets your own, and
+null removes it.
+
+Drafts are private to their agent: `GET /drafts` has those of new messages, and
+`GET /conversations/:id/drafts` those on a ticket. Save with `PUT /drafts/:id`, whose id is a UUID you
+choose, or `PUT /conversations/:id/drafts/reply` (or `note`). Every save names in `base` the `version`
+it was written on top of, null for a new draft. If that is not the latest, the answer is 409 with the
+latest in `draft`, and nothing is saved. Pass `draftVersion` when sending to remove the draft in the
+same step; it is refused if the draft has changed or was already sent. Discard one with
+`DELETE /drafts/:id?version=…`.
+
 A reply takes `to`, `cc` and `bcc`, each a list of addresses. Without `to` it goes to the ticket's
 customer alone. `GET /conversations/:id` has the recipients the web app suggests in `replyTo`: the
 latest writer in `to` and everyone else in `cc`, without your own mailboxes or `mailer-daemon@`.

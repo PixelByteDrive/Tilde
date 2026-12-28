@@ -27,6 +27,11 @@ export interface Mailbox {
   lastActivity: string | null;
 }
 
+/** Whoever is signed in. Only they are told their signature. */
+export interface Me extends Agent {
+  signature: string | null;
+}
+
 /** Whether mail to a Resend mailbox can arrive, and the MX record it needs. */
 export interface Receiving {
   state: 'ready' | 'waiting' | 'disabled' | 'missing';
@@ -102,4 +107,37 @@ export interface Message {
   sentStatus: 'queued' | 'sending' | 'sent' | 'failed' | null;
   createdAt: string;
   attachments: { id: number; filename: string; size: number }[];
+}
+
+/** A file that has been uploaded and not sent yet. */
+export interface Upload {
+  id: number;
+  filename: string;
+  size: number;
+}
+
+export interface DraftRecipients {
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  /** What is in each box and is not an address yet. */
+  typed: { to: string; cc: string; bcc: string };
+}
+
+/** Something someone is writing. Only they can see it. */
+export interface Draft {
+  id: string;
+  kind: 'reply' | 'note' | 'new';
+  /** Null for a new message. */
+  conversationId: number | null;
+  html: string;
+  /** Null for a reply that goes to whoever the ticket suggests. */
+  recipients: DraftRecipients | null;
+  subject: string;
+  mailboxId: number | null;
+  leaveOutSignature: boolean;
+  files: Upload[];
+  /** New on every save. The next save names it, so that it cannot undo a newer one. */
+  version: string;
+  updatedAt: string;
 }

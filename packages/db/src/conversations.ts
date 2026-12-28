@@ -2,6 +2,7 @@ import { Rejected } from '@tilde/core';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { strings } from '@tilde/shared/strings';
 import type { Db, Executor, Tx } from './client';
+import { mergeDrafts } from './drafts';
 import {
   conversationReads,
   conversations,
@@ -151,6 +152,8 @@ export async function mergeConversations(db: Executor, sourceId: number, targetI
       on conflict do nothing`);
     await tx.delete(participants).where(eq(participants.conversationId, sourceId));
     await tx.delete(conversationTags).where(eq(conversationTags.conversationId, sourceId));
+
+    await mergeDrafts(tx, sourceId, targetId);
 
     // Earlier merges into the source now point straight at the target.
     await tx

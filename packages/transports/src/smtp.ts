@@ -27,7 +27,7 @@ function smtpClient(smtp: ServerConfig, timeouts?: typeof CHECK_TIMEOUTS) {
 
 export async function sendSmtp(
   smtp: ServerConfig,
-  { from, envelopeTo, autoSubmitted, headers, ...message }: OutboundMessage,
+  { from, envelopeTo, autoSubmitted, headers, attachments, ...message }: OutboundMessage,
 ): Promise<SendResult> {
   const client = smtpClient(smtp);
   try {
@@ -36,6 +36,15 @@ export async function sendSmtp(
       ...message,
       from: { address: from.address, name: from.name ?? '' },
       envelope: envelopeTo && { from: from.address, to: envelopeTo },
+      attachments: attachments?.map(({ contentType, ...file }) => ({
+        ...file,
+        // Mail has rules of its own for what is inside these types, which would change the bytes.
+        contentType: /^(message|multipart)\//.test(contentType)
+          ? 'application/octet-stream'
+          : contentType,
+        contentDisposition: 'attachment' as const,
+        contentTransferEncoding: 'base64' as const,
+      })),
       headers: { ...headers, ...(autoSubmitted && { 'Auto-Submitted': 'auto-replied' }) },
       // Message content must never make the server read local files or URLs.
       disableFileAccess: true,

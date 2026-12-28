@@ -77,7 +77,7 @@ export function MessageView({ message, onRetry, onSplit }: Props) {
           )}
         </Clamp>
         {message.attachments.length > 0 && (
-          <AttachmentGroup>
+          <AttachmentGroup aria-label={strings.files.attached} role="group">
             {message.attachments.map((file) => (
               <Attachment key={file.id} size="sm">
                 <AttachmentMedia>
@@ -85,9 +85,7 @@ export function MessageView({ message, onRetry, onSplit }: Props) {
                 </AttachmentMedia>
                 <AttachmentContent>
                   <AttachmentTitle>{file.filename}</AttachmentTitle>
-                  <AttachmentDescription>
-                    {strings.message.size(Math.ceil(file.size / 1024))}
-                  </AttachmentDescription>
+                  <AttachmentDescription>{strings.files.size(file.size)}</AttachmentDescription>
                 </AttachmentContent>
                 <AttachmentTrigger asChild>
                   <a

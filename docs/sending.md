@@ -1,7 +1,17 @@
 # Sending
 
 `queueReply` stores a reply as a `queued` message together with the exact mail to send (in the
-`outbox` storage area). Internal notes (`addNote`) have no send status, so nothing can send them.
+`outbox` storage area). Internal notes (`addNote`) have no send status, so nothing can send them or
+their files. Drafts are not messages, and nothing in the worker reads them.
+
+The stored mail names its files by where they are in storage, and the sender reads them when it
+sends. So a retry, after a failure or a partial refusal, sends the same files. `queueReply` takes
+uploads, which only whoever made them can use and only once, and `files` that are already stored, such
+as those of an earlier message. A message's files can be 25 MB together, because mail providers
+commonly refuse more.
+
+`queueReply` also adds the writer's signature, to both the formatted and the plain version. Mail
+that no person wrote gets none.
 
 A reply goes to the customer unless it says otherwise. Someone named twice gets one copy. `bcc`
 recipients get the mail but appear in no header, are not added to the participants, and are kept

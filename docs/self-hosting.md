@@ -103,7 +103,7 @@ deploy/backup.sh /var/backups/tilde
 ```
 
 This writes a dated folder holding `database.dump` (Postgres) and `files.tar.gz` (raw mail,
-attachments and encrypted mailbox passwords). It is safe while Tilde is running. The folder holds
+attachments, files in unsent drafts, and encrypted mailbox passwords). It is safe while Tilde is running. The folder holds
 customer mail: keep it private, and copy it off the server. `deploy/.env` is not included.
 
 To run it nightly, add a line like this with `crontab -e`, and delete old folders as you see fit:
@@ -136,7 +136,8 @@ Try a restore once, on a spare machine, before you need it.
 - To try it without a domain, set `TILDE_DOMAIN=localhost`. Your browser will warn about Caddy's
   self-made certificate.
 - Behind your own reverse proxy instead of Caddy, set `TRUST_PROXY` on the API to that proxy's
-  address, or login rate limits will treat everyone as one client.
+  address, or login rate limits will treat everyone as one client. Let it pass request bodies of 26 MB
+  on `/api/uploads`, or files cannot be attached (in nginx, `client_max_body_size 30m`).
 
 ## Building the image yourself
 

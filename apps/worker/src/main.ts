@@ -3,6 +3,7 @@ import { MAIL_ARRIVED } from '@tilde/mailboxes';
 import { loadConfig } from '@tilde/shared/config';
 import { diskStorage } from '@tilde/storage';
 import { Redis } from 'ioredis';
+import { startCleanup } from './cleanup';
 import { startIngest } from './ingest';
 import { startRules } from './rules';
 import { startSender } from './send';
@@ -14,7 +15,7 @@ const db = createDb(config.databaseUrl);
 const connection = { url: config.redisUrl };
 const deps = { db, storage: diskStorage(config.storageDir), secretKey: config.secretKey };
 
-const stops = [await startWakeJob({ db, connection }), startRules(deps)];
+const stops = [await startWakeJob({ db, connection }), startRules(deps), startCleanup(deps)];
 // Mail needs the key to read mailbox passwords, so without it those jobs stay off.
 if (config.secretKey) {
   const ingest = startIngest(deps);

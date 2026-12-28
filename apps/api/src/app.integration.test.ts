@@ -34,7 +34,8 @@ let headers: { authorization: string };
 beforeAll(async () => {
   test = await createTestDb();
   root = await mkdtemp(join(tmpdir(), 'tilde-api-'));
-  redis = new Redis(loadConfig().redisUrl);
+  // Ids repeat between test databases, so rate limits are counted apart from other tests'.
+  redis = new Redis(loadConfig().redisUrl, { keyPrefix: `${randomUUID()}:` });
   app = await buildApp({
     db: test.db,
     storage: diskStorage(root),
@@ -42,8 +43,6 @@ beforeAll(async () => {
     secretKey: 'k'.repeat(32),
     publicUrl: 'https://help.example.org',
   });
-  // Ids repeat between test databases, but rate limit counters live in the shared Redis.
-  await redis.del(...(await redis.keys('rate:*')), 'unused');
   agentId = (await createAgent(test.db, { email, name: 'Ann', password })).id;
   const { mailboxId, customerId } = await test.seed();
   conversationId = (

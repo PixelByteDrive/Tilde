@@ -22,6 +22,8 @@ import { ago, api } from './api';
 import { CardActions } from './CardActions';
 import { Compose } from './Compose';
 import { filtering, filterQuery, FilterMenu, NO_FILTERS } from './Filters';
+import { uuid } from './lib/uuid';
+import { NewDrafts } from './NewDrafts';
 import { Problem } from './Problem';
 import { SaveView, ViewMenu } from './SaveView';
 import { StageBadge } from './stage';
@@ -137,7 +139,8 @@ function Cards({ path, me, selected, onOpen }: Props & { path: string }) {
 export function Drawer(props: Props) {
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState(NO_FILTERS);
-  const [composing, setComposing] = useState(false);
+  /** The draft in the new message window, while that is open. */
+  const [composing, setComposing] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(remembered);
   const views = useQuery({ queryKey: ['views'], queryFn: () => api<{ items: View[] }>('/views') });
@@ -175,12 +178,14 @@ export function Drawer(props: Props) {
           quiet
           aria-label={strings.drawer.compose}
           title={strings.drawer.compose}
-          onClick={() => setComposing(true)}
+          onClick={() => setComposing(uuid())}
         >
           <SquarePenIcon />
         </Button>
       </div>
-      {composing && <Compose onClose={() => setComposing(false)} />}
+      {composing && (
+        <Compose key={composing} id={composing} onClose={() => setComposing(undefined)} />
+      )}
       {saving && (
         <SaveView
           filters={filters}
@@ -194,6 +199,7 @@ export function Drawer(props: Props) {
         />
       )}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [&>*]:shrink-0">
+        <NewDrafts onOpen={setComposing} />
         {(views.isPending || (!views.data && views.error)) && (
           <SidebarGroup>
             {views.isPending ? (

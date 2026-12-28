@@ -96,6 +96,27 @@ export function transportContract(name: string, setup: () => ContractHarness) {
       expect(raw).toContain('Auto-Submitted: auto-replied');
     });
 
+    it('sends files with their names, types and bytes', async () => {
+      const { transport, received } = setup();
+      const content = Buffer.from([0, 255, 13, 10, 46, 10, 1]);
+      const message: OutboundMessage = {
+        from: { address: 'support@example.com' },
+        to: ['ada@example.org'],
+        subject: `Files ${randomUUID()}`,
+        text: 'Attached',
+        html: '<p>Attached</p>',
+        attachments: [{ filename: 'été.bin', contentType: 'application/x-test', content }],
+        messageId: newId(),
+      };
+      await expect(transport.send(message)).resolves.toMatchObject({ rejected: [] });
+      const raw = (await received(message)).replace(/\r?\n[ \t]+/g, ' ');
+      expect(raw).toContain('Content-Type: application/x-test');
+      expect(raw).toMatch(
+        /Content-Disposition: attachment; filename\*0\*=utf-8''%C3%A9t%C3%A9\.bin/,
+      );
+      expect(raw).toContain(content.toString('base64'));
+    });
+
     it('delivers to Bcc recipients', async () => {
       const { transport, received } = setup();
       const message: OutboundMessage = {

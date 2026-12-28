@@ -1,6 +1,7 @@
 import { Rejected } from '@tilde/core';
-import type { Db } from '@tilde/db';
-import type { Storage } from '@tilde/storage';
+import type { Db, UploadOwner } from '@tilde/db';
+import { isAddress } from '@tilde/shared/addresses';
+import type { FileStorage } from '@tilde/storage';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
@@ -8,7 +9,7 @@ import { strings } from '@tilde/shared/strings';
 
 export interface Deps {
   db: Db;
-  storage: Storage;
+  storage: FileStorage;
   redis: Redis;
   secretKey: string | undefined;
   secureCookies?: boolean;
@@ -18,6 +19,8 @@ export interface Deps {
 export interface Principal {
   /** Null for an integration key. */
   agentId: number | null;
+  /** Set when a key was used, whoever it belongs to. */
+  keyId?: number;
   /** Integration keys are never admins. */
   admin: boolean;
   bucket: string;
@@ -37,6 +40,11 @@ declare module 'fastify' {
 export const id = z.coerce.number().int().positive();
 export const idParams = z.object({ id });
 export const password = z.string().min(12).max(200);
+export const address = z
+  .string()
+  .refine(isAddress, strings.errors.badRecipients)
+  .meta({ format: 'email' });
+export const addresses = z.array(address).max(500);
 export const limit = z.coerce.number().int().min(1).max(200).default(50);
 
 /** Counts a use in the current minute. False, with a 429 sent, when over the limit. */
@@ -57,6 +65,12 @@ export function agentOf(request: FastifyRequest): number {
   const { agentId } = request.principal;
   if (agentId === null) throw new Rejected(strings.errors.needsAgent, 409);
   return agentId;
+}
+
+/** Whose uploads these are: a person's, whichever key they use, or an integration key's own. */
+export function uploaderOf({ principal }: FastifyRequest): UploadOwner {
+  const { agentId, keyId } = principal;
+  return agentId === null ? { apiKeyId: keyId! } : { agentId };
 }
 
 export function requireAdmin(request: FastifyRequest) {

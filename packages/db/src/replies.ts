@@ -7,6 +7,8 @@ import { createHash } from 'node:crypto';
 import { strings } from '@tilde/shared/strings';
 import type { Executor, Tx } from './client';
 import { addMessage, lockLive } from './conversations';
+import { finishDraft } from './drafts';
+import { attachFiles, type OutgoingFiles, type StoredFile, takeFiles } from './files';
 import {
   conversations,
   customers,
@@ -16,8 +18,18 @@ import {
   messages,
   participants,
 } from './schema';
+import { getSignature, sign } from './signatures';
 
-export interface Reply {
+/** What someone sends, however they send it. */
+export interface Outgoing extends OutgoingFiles {
+  /** The version of the draft it was written in, which goes when this is sent. */
+  draftVersion?: string;
+}
+
+/** The mail as it is stored until it is sent. Its files are read from storage only then. */
+export type StoredOutbound = Omit<OutboundMessage, 'attachments'> & { attachments?: StoredFile[] };
+
+export interface Reply extends Outgoing {
   conversationId: number;
   /** Null when a rule writes it. */
   agentId: number | null;
@@ -31,6 +43,8 @@ export interface Reply {
   cc?: string[];
   /** Gets a copy without anyone else being told, and is not added to the participants. */
   bcc?: string[];
+  /** False leaves the writer's signature out. Mail no person wrote never has one. */
+  signature?: boolean;
   /** For the first message of a ticket, whose subject gets no "Re:". */
   opening?: boolean;
   /** Repeating a request (a double click, a client retry) returns the first message. */
@@ -109,17 +123,25 @@ export function queueReply(db: Executor, { storage, secretKey }: Outbox, reply: 
     if (to.length === 0 || [...seen].some((address) => !address.includes('@'))) {
       throw new Rejected(strings.errors.badRecipients, 400);
     }
+    await finishDraft(tx, reply.agentId, reply.draftVersion);
+    const files = await takeFiles(tx, reply);
+    const signature =
+      reply.agentId === null || reply.automatic || reply.signature === false
+        ? null
+        : await getSignature(tx, reply.agentId);
+    const { text, html } = signature ? sign(reply, signature) : reply;
     // Gmail only threads a reply whose subject matches, so our placeholder is never sent.
     const original = subject === strings.mail.noSubject ? '' : subject;
-    const outbound: OutboundMessage = {
+    const outbound: StoredOutbound = {
       ...headers,
       from: { address: mailbox.address, name: mailbox.fromName ?? undefined },
       to,
       cc,
       bcc,
       subject: reply.opening || /^re:/i.test(original) ? original : `Re: ${original}`.trimEnd(),
-      text: reply.text,
-      html: reply.html,
+      text,
+      html,
+      attachments: files.length > 0 ? files : undefined,
       autoSubmitted: reply.automatic,
     };
     // A rollback leaves an unused file behind, which is harmless.
@@ -127,12 +149,13 @@ export function queueReply(db: Executor, { storage, secretKey }: Outbox, reply: 
     const message = await addMessage(tx, conversationId, {
       direction: 'outbound',
       authorAgentId: reply.agentId,
-      bodyText: reply.text,
-      bodyHtmlSanitized: reply.html,
+      bodyText: text,
+      bodyHtmlSanitized: html,
       sentStatus: 'queued',
       rawMimeRef,
       rfcMessageId: headers.messageId,
     });
+    await attachFiles(tx, message.id, files);
     await tx
       .insert(participants)
       .values([
@@ -148,15 +171,20 @@ export function queueReply(db: Executor, { storage, secretKey }: Outbox, reply: 
 /** An internal note. It has no send status or Message-ID, so it can never be emailed. */
 export function addNote(
   db: Executor,
-  note: { conversationId: number; agentId: number | null; text: string; html?: string },
+  note: Outgoing & Pick<Reply, 'conversationId' | 'agentId' | 'text' | 'html'>,
 ) {
   return db.transaction(async (tx) => {
+    // Locked first, as when saving a draft or merging, so that none of them wait on each other.
+    await lockLive(tx, note.conversationId);
+    await finishDraft(tx, note.agentId, note.draftVersion);
+    const files = await takeFiles(tx, note);
     const message = await addMessage(tx, note.conversationId, {
       direction: 'note',
       authorAgentId: note.agentId,
       bodyText: note.text,
       bodyHtmlSanitized: note.html,
     });
+    await attachFiles(tx, message.id, files);
     await record(tx, 'message.note_added', message);
     return message;
   });

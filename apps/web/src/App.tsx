@@ -1,5 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Agent } from '@tilde/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import { UnplugIcon } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
@@ -16,9 +15,10 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { strings } from '@tilde/shared/strings';
-import { api, ApiError } from './api';
+import { api } from './api';
 import { Inbox } from './Inbox';
 import { useHash } from './lib/hash';
+import { useMe } from './me';
 import { Problem } from './Problem';
 import { Settings } from './Settings';
 
@@ -196,23 +196,13 @@ function ChoosePassword({ token }: { token: string }) {
 
 export function App() {
   const hash = useHash();
-  const me = useQuery({
-    queryKey: ['me'],
-    // Signed out is data, not an error: a refetch of a failed query drops back to loading,
-    // which would unmount the login form and whatever was typed in it.
-    queryFn: () =>
-      api<{ agent: Agent }>('/me').catch((cause) => {
-        if (cause instanceof ApiError && cause.status === 401) return null;
-        throw cause;
-      }),
-    retry: false,
-  });
+  const me = useMe();
   if (hash.startsWith('reset/')) return <ChoosePassword token={hash.slice(6)} />;
   if (me.data === null) return <Login />;
   if (me.data) {
     const { agent } = me.data;
     const [screen, ...path] = hash.split('/');
-    if (screen === 'settings' && agent.role === 'admin') return <Settings me={agent} path={path} />;
+    if (screen === 'settings') return <Settings me={agent} path={path} />;
     return <Inbox me={agent} />;
   }
   return (

@@ -1,6 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Agent, Mailbox } from '@tilde/shared';
-import { ArrowLeftIcon, ListChecksIcon, PlugIcon, UsersIcon, ZapIcon } from 'lucide-react';
+import {
+  ArrowLeftIcon,
+  ListChecksIcon,
+  PlugIcon,
+  SignatureIcon,
+  UsersIcon,
+  ZapIcon,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
   Breadcrumb,
@@ -34,27 +41,39 @@ import { Integrations } from './Integrations';
 import { Macros } from './Macros';
 import { ReceivingSetup } from './ReceivingSetup';
 import { Rules } from './Rules';
+import { SignaturePage } from './SignaturePage';
 
-const PAGES = [
+const ADMIN_PAGES = [
   { path: 'integrations', name: strings.settings.integrations, Icon: PlugIcon },
   { path: 'accounts', name: strings.settings.accounts, Icon: UsersIcon },
   { path: 'rules', name: strings.settings.rules, Icon: ListChecksIcon },
   { path: 'macros', name: strings.settings.macros, Icon: ZapIcon },
 ];
+/** What everyone sets for themselves. */
+const OWN_PAGES = [{ path: 'signature', name: strings.settings.signature, Icon: SignatureIcon }];
 
-/** `path` is what follows `#settings/` in the address. For admins only. */
+/** The groups of pages someone can open. The API refuses the rest too. */
+const groupsFor = ({ role }: Agent) => [
+  ...(role === 'admin' ? [{ name: strings.settings.team, pages: ADMIN_PAGES }] : []),
+  { name: strings.settings.personal, pages: OWN_PAGES },
+];
+
+/** `path` is what follows `#settings/` in the address. */
 export function Settings({ me, path }: { me: Agent; path: string[] }) {
-  const [page = 'integrations', item] = path;
+  const [page, item] = path;
+  const groups = groupsFor(me);
+  const pages = groups.flatMap((group) => group.pages);
   const mailboxes = useQuery({
     queryKey: ['mailboxes'],
     queryFn: () => api<{ items: Mailbox[] }>('/mailboxes'),
   });
-  const current = PAGES.find((p) => p.path === page) ?? PAGES[0]!;
+  const current = pages.find((p) => p.path === page) ?? pages[0]!;
 
   let content: ReactNode = <Integrations />;
   /** What is open below the current page, if anything. */
   let step: string | undefined;
-  if (current.path === 'accounts') content = <Accounts me={me} />;
+  if (current.path === 'signature') content = <SignaturePage />;
+  else if (current.path === 'accounts') content = <Accounts me={me} />;
   else if (current.path === 'rules' || current.path === 'macros') {
     const rules = current.path === 'rules';
     const words = rules ? strings.rules : strings.macros;
@@ -72,7 +91,7 @@ export function Settings({ me, path }: { me: Agent; path: string[] }) {
 
   return (
     <SidebarProvider>
-      <SettingsNav current={current.path} />
+      <SettingsNav groups={groups} current={current.path} />
       <SidebarInset className="min-w-0">
         <header className="flex min-h-14 items-center gap-2 border-b px-4">
           <SidebarTrigger aria-label={strings.sidebar.toggle} />
@@ -107,7 +126,13 @@ export function Settings({ me, path }: { me: Agent; path: string[] }) {
 }
 
 /** The drawer on the left: the way back to the inbox, and the settings pages. */
-function SettingsNav({ current }: { current: string }) {
+function SettingsNav({
+  groups,
+  current,
+}: {
+  groups: ReturnType<typeof groupsFor>;
+  current: string;
+}) {
   const { setOpenMobile } = useSidebar();
   // On a narrow window the drawer covers the page, so choosing something closes it.
   const close = () => setOpenMobile(false);
@@ -122,29 +147,31 @@ function SettingsNav({ current }: { current: string }) {
         </Button>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>{strings.settings.title}</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <nav aria-label={strings.settings.title}>
-              <SidebarMenu>
-                {PAGES.map(({ path, name, Icon }) => (
-                  <SidebarMenuItem key={path}>
-                    <SidebarMenuButton isActive={path === current} asChild>
-                      <a
-                        href={`#settings/${path}`}
-                        aria-current={path === current ? 'page' : undefined}
-                        onClick={close}
-                      >
-                        <Icon />
-                        <span>{name}</span>
-                      </a>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </nav>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        <nav aria-label={strings.settings.title}>
+          {groups.map((group) => (
+            <SidebarGroup key={group.name}>
+              <SidebarGroupLabel>{group.name}</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu aria-label={group.name}>
+                  {group.pages.map(({ path, name, Icon }) => (
+                    <SidebarMenuItem key={path}>
+                      <SidebarMenuButton isActive={path === current} asChild>
+                        <a
+                          href={`#settings/${path}`}
+                          aria-current={path === current ? 'page' : undefined}
+                          onClick={close}
+                        >
+                          <Icon />
+                          <span>{name}</span>
+                        </a>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          ))}
+        </nav>
       </SidebarContent>
     </Sidebar>
   );

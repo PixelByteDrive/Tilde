@@ -1,34 +1,39 @@
 import {
   addMessage,
   addNote,
+  addUpload,
   agents,
   createConversation,
   events,
+  listDrafts,
   mailboxes,
   messages,
   queueReply,
   retryMessage,
+  saveDraft,
+  uploads,
 } from '@tilde/db';
 import { createTestDb, type TestDb } from '../../../packages/db/src/testing';
 import { loadConfig } from '@tilde/shared/config';
 import { strings } from '@tilde/shared/strings';
-import { diskStorage, type Storage } from '@tilde/storage';
+import { diskStorage, type FileStorage } from '@tilde/storage';
 import { Queue } from 'bullmq';
 import { asc, eq, sql } from 'drizzle-orm';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type AddressInfo, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { saveCredentials } from '@tilde/mailboxes';
+import { startCleanup } from './cleanup';
 import { deliver, type SenderDeps, startSender } from './send';
 
 const secretKey = 'k'.repeat(32);
 const connection = { url: loadConfig().redisUrl };
 const queueName = `test-send-${randomUUID()}`;
 let test: TestDb;
-let storage: Storage;
+let storage: FileStorage;
 let dir: string;
 let deps: SenderDeps;
 const servers: Server[] = [];
@@ -177,11 +182,106 @@ it('sends a queued reply once, however many jobs and workers there are', async (
 
 it('never sends a note', async () => {
   const { reply } = await setup();
-  const note = await addNote(test.db, reply);
+  const storageKey = await storage.put('attachments', Buffer.from('x'));
+  const files = [{ filename: 'a.txt', contentType: 'text/plain', size: 1, storageKey }];
+  const note = await addNote(test.db, { ...reply, files });
   await deliver(deps, note.id);
   expect(note.sentStatus).toBeNull();
   await expect(retryMessage(test.db, note.id)).resolves.toBeUndefined();
   expect((await eventsFor(note.id)).map((e) => e.type)).toEqual(['message.note_added']);
+});
+
+it('sends files as they are, over SMTP, and again after a failure or a partial refusal', async () => {
+  const { reply, subject, mailboxId } = await setup(1); // Nothing listens on port 1.
+  const owner = { agentId: reply.agentId };
+  const bytes = {
+    'photo.png': [randomBytes(100_000), 'image/png'],
+    // Mail would normally rewrite the line ends in these two.
+    'note.txt': [Buffer.from('a\nb\r\nc\r\u00e9'), 'text/plain'],
+    'mail.eml': [Buffer.from('Subject: x\n\nhello\n.\nbye'), 'message/rfc822'],
+  } satisfies Record<string, [Buffer, string]>;
+  const ids: number[] = [];
+  for (const [filename, [content, contentType]] of Object.entries(bytes)) {
+    const storageKey = await storage.put('attachments', content);
+    const file = { filename, contentType, size: content.length, storageKey };
+    ids.push((await addUpload(test.db, owner, file)).id);
+  }
+  const message = await queue({ ...reply, html: '<p>Hi</p>', uploads: { owner, ids } });
+  await deliver(deps, message.id, true);
+  expect(await statusOf(message.id)).toBe('failed');
+
+  async function check() {
+    const [mail] = await delivered(subject);
+    const response = await fetch(`http://127.0.0.1:8026/api/v1/message/${mail!.ID}`);
+    const { Attachments } = (await response.json()) as {
+      Attachments: { PartID: string; FileName: string }[];
+    };
+    expect(Attachments.map((a) => a.FileName)).toEqual(Object.keys(bytes));
+    for (const { PartID, FileName } of Attachments) {
+      const part = await fetch(`http://127.0.0.1:8026/api/v1/message/${mail!.ID}/part/${PartID}`);
+      const content = Buffer.from(await part.arrayBuffer());
+      expect(content.equals(bytes[FileName as keyof typeof bytes][0])).toBe(true);
+    }
+  }
+  await useSmtp(mailboxId, 1026);
+  await retryMessage(test.db, message.id);
+  await deliver(deps, message.id);
+  expect(await statusOf(message.id)).toBe('sent');
+  await check();
+
+  // What waits to be retried after a partial refusal still names the files, not their bytes.
+  const server = await fakeSmtp({
+    rcpt: (line) => (line.includes('bad@') ? '550 no such user' : '250 ok'),
+  });
+  const partial = await setup(server.port);
+  const storageKey = await storage.put('attachments', bytes['photo.png'][0]);
+  const files = [{ filename: 'photo.png', contentType: 'image/png', size: 100_000, storageKey }];
+  const to = ['good@example.org', 'bad@example.org'];
+  const refused = await queue({ ...partial.reply, to, files });
+  await deliver(deps, refused.id);
+  const [row] = await test.db.select().from(messages).where(eq(messages.id, refused.id));
+  const waiting = JSON.parse((await storage.get(row!.rawMimeRef!)).toString());
+  expect(waiting).toMatchObject({ attachments: files, envelopeTo: ['bad@example.org'] });
+  await useSmtp(partial.mailboxId, 1026);
+  await retryMessage(test.db, refused.id);
+  await deliver(deps, refused.id);
+  const [again] = await delivered(partial.subject);
+  expect(again).toMatchObject({ Attachments: 1 });
+});
+
+it('removes unused uploads, and never sends a draft', async () => {
+  const { reply, subject } = await setup();
+  const owner = { agentId: reply.agentId };
+  const add = async (filename: string) => {
+    const storageKey = await storage.put('attachments', Buffer.from(filename));
+    const file = { filename, contentType: 'text/plain', size: filename.length, storageKey };
+    return { ...(await addUpload(test.db, owner, file)), storageKey };
+  };
+  const [unused, inDraft] = [await add('unused'), await add('draft')];
+  await saveDraft(
+    test.db,
+    reply.agentId,
+    { conversationId: reply.conversationId, kind: 'reply' },
+    {
+      html: '<p>Not yet</p>',
+      recipients: null,
+      subject: '',
+      mailboxId: null,
+      leaveOutSignature: false,
+      uploadIds: [inDraft.id],
+    },
+    { base: null },
+  );
+  await test.db.update(uploads).set({ lastUsedAt: new Date(0) });
+  const stops = [startCleanup({ db: test.db, storage }), startSender({ ...deps, sweepMs: 50 })];
+  try {
+    await vi.waitFor(() => expect(storage.get(unused.storageKey)).rejects.toThrow(), 5000);
+    expect((await storage.get(inDraft.storageKey)).toString()).toBe('draft');
+    expect(await listDrafts(test.db, reply.agentId, reply.conversationId)).toHaveLength(1);
+    expect(await delivered(subject)).toHaveLength(0);
+  } finally {
+    await Promise.all(stops.map((stop) => stop()));
+  }
 });
 
 it('picks up work without a job, retries with backoff, and can be resent by hand', async () => {

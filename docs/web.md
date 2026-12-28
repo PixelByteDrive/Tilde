@@ -25,6 +25,26 @@ Macros that reply write to the customer only.
 The message box formats bold, italic, underline, strikethrough, lists, quotes and links
 ([Tiptap](https://tiptap.dev)). The usual Ctrl or ⌘ shortcuts work, and `- ` or `1. ` starts a list.
 
+Files go on replies, notes and new messages: with the paper clip, dropped on the message box, or
+pasted. One file, and all files of a message together, can be 25 MB. Files on a note stay with your
+team, like the note.
+
+**Drafts** save themselves about a second after you stop typing: the text, who it goes to, files, and
+whether the signature is left out. There is one reply and one note per person on each ticket, and a
+dot marks the one you are not looking at. Only you see your drafts, on any device you sign in on.
+Closing a new message keeps it under **Drafts**, above the tickets. The bin discards a draft, and
+**Undo** brings it back. When a ticket is merged, its drafts go along. If you were writing on both,
+the two texts are joined, addressed as on the ticket that stays.
+
+With the same draft open in two tabs, the one you are not typing in follows along. If both have
+something unsaved, nothing is overwritten: the tab that saved last asks which version to keep. When
+a save fails it says so, keeps trying, and the browser warns before you leave the page.
+
+**Signature**, in settings, is yours alone. It goes under the replies and new messages you send,
+also when a macro of yours replies, and never under notes, rules or automatic mail. It is shown under
+what you write, where the cross leaves it out of that message. Changing it does not change mail
+already sent.
+
 Each ticket says where it stands: **New ticket** (nobody has replied), **Response** (the customer
 answered), **Follow up** (your team replied last and is waiting on them), **Snoozed** or **Resolved**. Hovering a
 ticket in the list offers snooze and resolve.
@@ -55,7 +75,8 @@ The menu beside Resolve has two more:
 - **Split into a new ticket** moves the messages you choose, with their attachments. At least one has
   to stay, because a ticket cannot be left empty.
 
-Admins have a settings button beside their name. **Integrations** connects mailboxes: the settings
+Everyone has a settings button beside their name, for their signature. The rest is for admins.
+**Integrations** connects mailboxes: the settings
 are tried against the mail servers and nothing is saved unless they work. **Sender name** is what
 people see beside a mailbox's address. The picture next to it is chosen by the reader's mail app:
 Gmail, for one, uses the photo of the sending address's Google account.
