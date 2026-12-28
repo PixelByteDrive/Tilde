@@ -3,6 +3,10 @@
 `queueReply` stores a reply as a `queued` message together with the exact mail to send (in the
 `outbox` storage area). Internal notes (`addNote`) have no send status, so nothing can send them.
 
+A reply goes to the customer unless it says otherwise. Someone named twice gets one copy. `bcc`
+recipients get the mail but appear in no header, are not added to the participants, and are kept
+only in the stored mail. If one is refused, the `message.failed` event names them.
+
 `queued` → `sending` → `sent` or `failed`. Every step writes an `events` row.
 
 The database is the record of what to send. The sender checks it every few seconds and adds one

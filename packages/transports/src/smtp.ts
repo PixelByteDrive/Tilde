@@ -31,6 +31,7 @@ export async function sendSmtp(
 ): Promise<SendResult> {
   const client = smtpClient(smtp);
   try {
+    // Nodemailer delivers to `bcc` and writes no header for it.
     const info = await client.sendMail({
       ...message,
       from: { address: from.address, name: from.name ?? '' },

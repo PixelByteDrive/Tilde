@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { Conversation } from '@tilde/shared';
 import { cn } from 'cn';
 import { AlarmClockIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -18,6 +19,8 @@ import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
 import { editorAttributes, requestKey, useMessageEditor } from './editor';
 import { Problem } from './Problem';
+import { RecipientFields } from './RecipientFields';
+import { complete, recipients, type Recipients } from './recipients';
 import { RichText } from './RichText';
 import { ShortcutMenu } from './ShortcutMenu';
 import { SNOOZES } from './snooze';
@@ -26,11 +29,22 @@ type Mode = 'reply' | 'note';
 
 /** Unsent text, per ticket, so that moving around loses nothing and crosses nothing over. */
 const drafts = new Map<string, string>();
+/** The recipients someone has changed, per ticket. Any other ticket follows its defaults. */
+const chosen = new Map<number, Recipients>();
 
 const label = (mode: Mode) => (mode === 'reply' ? strings.composer.reply : strings.composer.note);
 
-export function Composer({ id, to }: { id: number; to: string }) {
+interface Props {
+  id: number;
+  /** Who a reply goes to unless someone changes it. */
+  replyTo: Conversation['replyTo'];
+}
+
+export function Composer({ id, replyTo }: Props) {
   const [mode, setMode] = useState<Mode>('reply');
+  const [edited, setEdited] = useState(chosen.get(id));
+  const people = edited ?? recipients(replyTo);
+  const addresses = complete(people);
   // The same key is sent again if a send is retried, so it cannot go out twice.
   const request = useRef(requestKey());
   // The editor keeps the handlers it was made with, so this reaches the current mode.
@@ -57,9 +71,13 @@ export function Composer({ id, to }: { id: number; to: string }) {
   const send = useChange(async (snooze: number | undefined) => {
     const path = `/conversations/${id}/${mode === 'reply' ? 'replies' : 'notes'}`;
     const html = editor.getHTML();
-    await api(path, mode === 'reply' ? { html, requestId: request.current } : { html });
+    await api(
+      path,
+      mode === 'reply' ? { html, ...addresses, requestId: request.current } : { html },
+    );
     request.current = requestKey();
     drafts.delete(`${id}:${mode}`);
+    if (mode === 'reply') choose(undefined);
     if (current.current === mode) editor.commands.clearContent();
     if (snooze) {
       const actions = [{ type: 'snooze', minutes: snooze }];
@@ -67,6 +85,13 @@ export function Composer({ id, to }: { id: number; to: string }) {
     }
   });
   const macro = useChange((macroId: number) => api(`/conversations/${id}/macros/${macroId}`, {}));
+
+  function choose(next: Recipients | undefined) {
+    if (next) chosen.set(id, next);
+    else chosen.delete(id);
+    setEdited(next);
+    request.current = requestKey();
+  }
 
   function change(next: Mode) {
     setMode(next);
@@ -83,7 +108,7 @@ export function Composer({ id, to }: { id: number; to: string }) {
   }
   useShortcuts({ r: () => focus('reply'), n: () => focus('note') });
 
-  const ready = !empty && !send.isPending;
+  const ready = !empty && !send.isPending && (mode === 'note' || addresses !== null);
 
   return (
     <>
@@ -110,10 +135,11 @@ export function Composer({ id, to }: { id: number; to: string }) {
               }))}
             />
           )}
-          <span className="text-xs text-muted-foreground">
-            {mode === 'reply' ? strings.composer.to(to) : strings.composer.teamOnly}
-          </span>
+          {mode === 'note' && (
+            <span className="text-xs text-muted-foreground">{strings.composer.teamOnly}</span>
+          )}
         </div>
+        {mode === 'reply' && <RecipientFields value={people} onChange={choose} />}
         <RichText editor={editor} />
         <Problem error={send.error ?? macro.error} />
         <div className="flex items-center gap-3">

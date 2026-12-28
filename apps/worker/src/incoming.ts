@@ -4,6 +4,7 @@ import {
   findReferenced,
   type IncomingMail,
   isStored,
+  ownAddresses,
   storeIncoming,
 } from '@tilde/db';
 import { deriveKey, type Storage } from '@tilde/storage';
@@ -66,15 +67,22 @@ export async function ingestMessage(
     const isOwn = (address: string) =>
       address === own || verifyReplyAddress(address, own, secret) !== null;
     const fromOwn = email.from !== null && isOwn(email.from);
+    const recipient = [...email.to, ...email.cc].find((a) => validAddress(a) && !isOwn(a));
+    // Who an answer should reach, when that is not who the mail says it is from.
+    const isOurs = await ownAddresses(db);
+    const replyTo = email.replyTo.find((a) => validAddress(a) && !isOurs(a));
+    // A website's form writes from our address, to our address, for whoever filled it in.
+    const form = fromOwn && !recipient && replyTo !== undefined;
     // In history, our own address in the inbox is a copy of something we sent. In new mail
     // the From line is no proof of that, so it is shown as incoming and nothing reacts to it.
-    const outbound = source.endsWith('sent') || (source === 'import-inbox' && fromOwn);
+    const outbound =
+      source === 'live-sent' ||
+      (!form && (source === 'import-sent' || (source === 'import-inbox' && fromOwn)));
     // Our own reply, filed in Sent by the provider, perhaps under a new Message-ID.
     const ours = email.replyTo.some((a) => verifyReplyAddress(a, own, secret) !== null);
     if (source === 'live-sent' && ours) return null;
-    const other = outbound
-      ? ([...email.to, ...email.cc].find((a) => validAddress(a) && !isOwn(a)) ?? own)
-      : email.from;
+    const writer = outbound ? email.from : (replyTo ?? email.from);
+    const other = outbound ? (recipient ?? own) : writer;
     const customerEmail = validAddress(other) ? other : UNKNOWN_SENDER;
 
     const inReplyTo = email.inReplyTo.filter(usable).slice(-100);
@@ -100,7 +108,7 @@ export async function ingestMessage(
       });
     }
     const people = (['from', 'to', 'cc'] as const).flatMap((role) =>
-      (role === 'from' ? [email.from] : email[role])
+      (role === 'from' ? [writer] : email[role])
         .filter((address) => validAddress(address))
         .filter((address) => !isOwn(address!))
         .slice(0, 100)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { replyAddress, replyHeaders, verifyReplyAddress } from './index';
+import { isReplyAddress, replyAddress, replyHeaders, verifyReplyAddress } from './index';
 
 const mailbox = 'support@example.com';
 
@@ -16,6 +16,13 @@ describe('reply token', () => {
     expect(verifyReplyAddress(address, mailbox, 'other')).toBeNull();
     expect(verifyReplyAddress(address, 'sales@example.com', 'secret')).toBeNull();
     expect(verifyReplyAddress(address.replace('.com', '.net'), mailbox, 'secret')).toBeNull();
+  });
+
+  it('is recognised by its form, whatever key signed it', () => {
+    expect(isReplyAddress(address, mailbox)).toBe(true);
+    expect(isReplyAddress(address, 'sales@example.com')).toBe(false);
+    expect(isReplyAddress('support+t-shirts@example.com', mailbox)).toBe(false);
+    expect(isReplyAddress(mailbox, mailbox)).toBe(false);
   });
 
   it('is left off when the local part would exceed 64 characters', () => {

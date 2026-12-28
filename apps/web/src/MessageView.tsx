@@ -20,7 +20,6 @@ import { RightClick } from './RightClick';
 
 interface Props {
   message: Message;
-  author: string;
   onRetry: () => void;
 }
 
@@ -30,8 +29,9 @@ const LOOK = {
   note: 'bg-note',
 };
 
-export function MessageView({ message, author, onRetry }: Props) {
+export function MessageView({ message, onRetry }: Props) {
   const failed = message.sentStatus === 'failed';
+  const { author } = message;
   return (
     <RightClick
       menu={
@@ -56,8 +56,12 @@ export function MessageView({ message, author, onRetry }: Props) {
         )}
       >
         <div className="flex justify-between gap-2 text-[12.5px] text-muted-foreground">
-          <span>
-            {author}
+          <span className="wrap-anywhere">
+            {author?.name ?? author?.email ?? strings.ticket.unknownAuthor}
+            {/* Several people can write on one ticket, and anyone can choose a name. */}
+            {message.direction === 'inbound' && author?.name && (
+              <span className="font-light"> ({author.email})</span>
+            )}
             {message.direction === 'note' && ` · ${strings.message.internalNote}`}
           </span>
           <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString()}</time>

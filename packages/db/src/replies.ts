@@ -29,6 +29,8 @@ export interface Reply {
   /** Defaults to the conversation's customer. */
   to?: string[];
   cc?: string[];
+  /** Gets a copy without anyone else being told, and is not added to the participants. */
+  bcc?: string[];
   /** For the first message of a ticket, whose subject gets no "Re:". */
   opening?: boolean;
   /** Repeating a request (a double click, a client retry) returns the first message. */
@@ -95,10 +97,16 @@ export function queueReply(db: Executor, { storage, secretKey }: Outbox, reply: 
       if (sent) return sent.message;
     }
 
-    const lower = (list: string[]) => list.map((address) => address.trim().toLowerCase());
-    const to = lower(reply.to ?? [customerEmail]);
-    const cc = lower(reply.cc ?? []);
-    if (to.length === 0 || [...to, ...cc].some((address) => !address.includes('@'))) {
+    // Someone named twice gets one copy, under the first heading that names them.
+    const seen = new Set<string>();
+    const once = (list: string[] = []) =>
+      list
+        .map((address) => address.trim().toLowerCase())
+        .filter((address) => !seen.has(address) && seen.add(address));
+    const to = once(reply.to ?? [customerEmail]);
+    const cc = once(reply.cc);
+    const bcc = once(reply.bcc);
+    if (to.length === 0 || [...seen].some((address) => !address.includes('@'))) {
       throw new Rejected(strings.errors.badRecipients, 400);
     }
     // Gmail only threads a reply whose subject matches, so our placeholder is never sent.
@@ -108,6 +116,7 @@ export function queueReply(db: Executor, { storage, secretKey }: Outbox, reply: 
       from: { address: mailbox.address, name: mailbox.fromName ?? undefined },
       to,
       cc,
+      bcc,
       subject: reply.opening || /^re:/i.test(original) ? original : `Re: ${original}`.trimEnd(),
       text: reply.text,
       html: reply.html,

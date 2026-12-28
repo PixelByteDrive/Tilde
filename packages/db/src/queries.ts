@@ -18,6 +18,7 @@ import {
   views,
 } from './schema';
 import { UNSET_PASSWORD } from './auth';
+import { replyRecipients } from './recipients';
 import { assigneesOf } from './tickets';
 import { stage } from './views';
 
@@ -34,9 +35,13 @@ export async function conversationDetail(db: Executor, id: number) {
     .where(eq(conversations.id, id));
   const conversation = row?.conversation;
   if (!conversation) throw new Rejected(strings.errors.conversationNotFound(id), 404);
-  const [assigneeIds, [customer], people, tagged] = await Promise.all([
+  const [customer] = await db
+    .select()
+    .from(customers)
+    .where(eq(customers.id, conversation.customerId));
+  const [assigneeIds, replyTo, people, tagged] = await Promise.all([
     assigneesOf(db, id),
-    db.select().from(customers).where(eq(customers.id, conversation.customerId)),
+    replyRecipients(db, id, customer!),
     db.select().from(participants).where(eq(participants.conversationId, id)),
     db
       .select({ name: tags.name })
@@ -51,6 +56,7 @@ export async function conversationDetail(db: Executor, id: number) {
     assigneeIds,
     customer: customer!,
     participants: people.map(({ address, role }) => ({ address, role })),
+    replyTo,
     tags: tagged.map((t) => t.name),
   };
 }
@@ -67,12 +73,16 @@ export async function listMessages(
       direction: messages.direction,
       authorCustomerId: messages.authorCustomerId,
       authorAgentId: messages.authorAgentId,
+      customer: { name: customers.name, email: customers.primaryEmail },
+      agent: { name: agents.name, email: agents.email },
       bodyText: messages.bodyText,
       bodyHtml: messages.bodyHtmlSanitized,
       sentStatus: messages.sentStatus,
       createdAt: messages.createdAt,
     })
     .from(messages)
+    .leftJoin(customers, eq(customers.id, messages.authorCustomerId))
+    .leftJoin(agents, eq(agents.id, messages.authorAgentId))
     .where(and(eq(messages.conversationId, conversationId), gt(messages.id, after)))
     .orderBy(asc(messages.id))
     .limit(limit + 1);
@@ -97,7 +107,12 @@ export async function listMessages(
           )
           .orderBy(asc(attachments.id));
   return {
-    items: items.map((m) => ({ ...m, attachments: files.filter((f) => f.messageId === m.id) })),
+    items: items.map(({ customer, agent, ...m }) => ({
+      ...m,
+      /** Null for mail a rule wrote, or that was sent from another mail app. */
+      author: customer ?? agent,
+      attachments: files.filter((f) => f.messageId === m.id),
+    })),
     nextCursor,
   };
 }

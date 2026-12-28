@@ -12,6 +12,8 @@ export interface OutboundMessage {
   from: { address: string; name?: string };
   to: string[];
   cc?: string[];
+  /** Gets the mail, and is named in no header. */
+  bcc?: string[];
   replyTo?: string;
   subject: string;
   text: string;
@@ -19,7 +21,7 @@ export interface OutboundMessage {
   messageId: string;
   inReplyTo?: string;
   references?: string[];
-  /** Deliver to these only, leaving the To and Cc headers as they are. */
+  /** Deliver to these only, leaving the To and Cc headers as they are, and Bcc unmentioned. */
   envelopeTo?: string[];
   /** Sets `Auto-Submitted`, for mail no person wrote. */
   autoSubmitted?: boolean;

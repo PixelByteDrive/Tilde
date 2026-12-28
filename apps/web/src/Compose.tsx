@@ -11,11 +11,13 @@ import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
 import { requestKey, useMessageEditor } from './editor';
 import { Problem } from './Problem';
+import { RecipientFields } from './RecipientFields';
+import { complete, recipients } from './recipients';
 import { RichText } from './RichText';
 
-/** Writes to someone who has not written in, which starts a ticket. */
+/** Writes to people who have not written in, which starts a ticket. */
 export function Compose({ onClose }: { onClose: () => void }) {
-  const [to, setTo] = useState('');
+  const [people, setPeople] = useState(recipients);
   const [subject, setSubject] = useState('');
   const [mailboxId, setMailboxId] = useState<number>();
   const request = useRef(requestKey());
@@ -32,7 +34,7 @@ export function Compose({ onClose }: { onClose: () => void }) {
 
   const send = useChange(async () => {
     const { id } = await api<{ id: number }>('/conversations', {
-      to,
+      ...addresses,
       subject,
       html: editor.getHTML(),
       mailboxId: from,
@@ -41,7 +43,8 @@ export function Compose({ onClose }: { onClose: () => void }) {
     location.hash = String(id);
     onClose();
   });
-  const ready = !empty && to.includes('@') && subject.trim() !== '' && !send.isPending;
+  const addresses = complete(people);
+  const ready = !empty && addresses && subject.trim() !== '' && !send.isPending;
   function submit() {
     if (ready) send.mutate();
   }
@@ -75,16 +78,7 @@ export function Compose({ onClose }: { onClose: () => void }) {
                 </NativeSelect>
               </Field>
             )}
-            <Field>
-              <FieldLabel htmlFor="to">{strings.compose.to}</FieldLabel>
-              <Input
-                id="to"
-                type="email"
-                value={to}
-                onChange={(event) => setTo(event.target.value)}
-                autoFocus
-              />
-            </Field>
+            <RecipientFields value={people} onChange={setPeople} autoFocus />
             <Field>
               <FieldLabel htmlFor="subject">{strings.compose.subject}</FieldLabel>
               <Input

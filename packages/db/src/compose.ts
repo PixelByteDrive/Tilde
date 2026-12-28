@@ -10,7 +10,10 @@ import { assignConversation } from './tickets';
 
 export interface Compose {
   agentId: number | null;
-  to: string;
+  /** The ticket is with the first of these. */
+  to: string[];
+  cc?: string[];
+  bcc?: string[];
   subject: string;
   text: string;
   html?: string;
@@ -33,7 +36,8 @@ export async function composeConversation(
   outbox: { storage: Storage; secretKey: string | undefined },
   { to, mailboxId, subject, ...message }: Compose,
 ): Promise<number> {
-  const email = to.trim().toLowerCase();
+  const email = to[0]?.trim().toLowerCase();
+  if (!email) throw new Rejected(strings.errors.badRecipients, 400);
   try {
     return await db.transaction(async (tx) => {
       let from = mailboxId;
@@ -53,7 +57,7 @@ export async function composeConversation(
       const sent = await queueReply(tx, outbox, {
         ...message,
         conversationId: conversation.id,
-        to: [email],
+        to,
         opening: true,
       });
       // The same request was made before, so undo this second ticket.

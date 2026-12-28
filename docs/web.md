@@ -16,6 +16,12 @@ double-click it to reset. Whoever is signed in is at the bottom. The thread and 
 middle, the customer on the right (behind a button on narrow screens). A ticket opens at its latest
 message.
 
+A reply is addressed to whoever wrote last, with everyone else on the ticket on **Cc**. Type or
+paste addresses to add people, and press Enter or a comma after each; the cross on an address, or
+Backspace in an empty box, takes it off. **Bcc** adds a box for people nobody else is told about.
+Once you change who a reply goes to, new mail on the ticket no longer changes it, until it is sent.
+Macros that reply write to the customer only.
+
 The message box formats bold, italic, underline, strikethrough, lists, quotes and links
 ([Tiptap](https://tiptap.dev)). The usual Ctrl or ⌘ shortcuts work, and `- ` or `1. ` starts a list.
 
@@ -23,9 +29,13 @@ Each ticket says where it stands: **New ticket** (nobody has replied), **Respons
 answered), **Follow up** (your team replied last and is waiting on them), **Snoozed** or **Resolved**. Hovering a
 ticket in the list offers snooze and resolve.
 
+A ticket marked **check the threading** received mail that names more than one ticket, so some of
+its messages may belong to another. **Mark as checked** removes the mark.
+
 Right-clicking (or, on a phone, a long press on a ticket) offers what can be done to a thing:
 
-- **A ticket in a list**: claim, assign, snooze, resolve or reopen, spam, open in a new tab, copy its
+- **A ticket in a list**: claim, assign, snooze, resolve or reopen, spam, mark as
+  checked, open in a new tab, copy its
   link or the customer's address.
 - **A message**: copy its text, or send it again if it failed.
 - **The customer, a mailbox or an account**: copy the address, and for the last two what their
@@ -33,8 +43,8 @@ Right-clicking (or, on a phone, a long press on a ticket) offers what can be don
 
 Links and selected text keep the browser's own menu.
 
-Above the list are search, filters (status, assignee, tags) and compose, which writes to someone
-new and starts a ticket. A reply can be sent and the ticket snoozed in one step.
+Above the list are search, filters (status, assignee, tags) and compose, which writes to
+new people and starts a ticket with the first of them. A reply can be sent and the ticket snoozed in one step.
 
 Admins have a settings button beside their name. **Integrations** connects mailboxes: the settings
 are tried against the mail servers and nothing is saved unless they work. **Sender name** is what

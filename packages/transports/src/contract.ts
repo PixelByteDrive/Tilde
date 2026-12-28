@@ -95,5 +95,21 @@ export function transportContract(name: string, setup: () => ContractHarness) {
       expect(raw).toContain('Reply-To: support+t-1-abc@example.com');
       expect(raw).toContain('Auto-Submitted: auto-replied');
     });
+
+    it('delivers to Bcc recipients', async () => {
+      const { transport, received } = setup();
+      const message: OutboundMessage = {
+        from: { address: 'support@example.com' },
+        to: ['ada@example.org'],
+        cc: ['bob@example.org'],
+        bcc: ['eve@example.org'],
+        subject: `Quiet copy ${randomUUID()}`,
+        text: 'Hello',
+        messageId: newId(),
+      };
+      await expect(transport.send(message)).resolves.toMatchObject({ rejected: [] });
+      // Mailpit adds this line itself, for recipients the message does not name.
+      expect(await received(message)).toMatch(/^Bcc: <?eve@example\.org>?\r?$/m);
+    });
   });
 }

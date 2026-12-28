@@ -97,6 +97,11 @@ function Items({ card, me }: Props) {
             <ContextMenuItem onSelect={set('spam')}>{strings.ticket.spam}</ContextMenuItem>
           )
         )}
+        {card.needsReview && (
+          <ContextMenuItem onSelect={() => act.mutate({ type: 'mark_checked' })}>
+            {strings.ticket.markChecked}
+          </ContextMenuItem>
+        )}
       </ContextMenuGroup>
       <ContextMenuSeparator />
       <ContextMenuGroup>

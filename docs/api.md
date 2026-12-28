@@ -20,13 +20,22 @@ can create them.
 Replies and notes take `text`, or `html` for formatting. HTML is reduced to the same safe tags as
 incoming mail, and the plain-text version sent beside it is made from it.
 
+A reply takes `to`, `cc` and `bcc`, each a list of addresses. Without `to` it goes to the ticket's
+customer alone. `GET /conversations/:id` has the recipients the web app suggests in `replyTo`: the
+latest writer in `to` and everyone else in `cc`, without your own mailboxes or `mailer-daemon@`.
+Each message has its `author` (`name` and `email`), which is null when a rule wrote it.
+
 `POST /conversations` starts a ticket by writing to someone: `to`, `subject`, `text` or `html`, and
-`mailboxId` when there is more than one mailbox. It is assigned to the writer, and rules do not run
+`mailboxId` when there is more than one mailbox. `to` is one address or a list, whose first is the
+ticket's customer; `cc` and `bcc` are lists. It is assigned to the writer, and rules do not run
 on it. `GET /search` takes the same filters as `GET /conversations`.
 
 A ticket can have several assignees (`assigneeIds`). The `add_assignee` and `remove_assignee`
 actions change one at a time; `assign` with `assigneeId` replaces them all. It counts as unclaimed
 only when nobody is assigned, and a rule condition on `assigneeId` matches any one of them.
+
+`needsReview` is true when mail on a ticket may belong to another one. The `mark_checked` action
+clears it.
 
 Tickets carry a `stage`: `new` until someone replies, then `waiting` on the customer, or `replied`
 once they have answered.

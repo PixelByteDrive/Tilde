@@ -7,6 +7,20 @@
 - If you run Tilde from a clone of the repository, Git now ignores an install in `tilde/` and any
   backups, so `git add .` cannot commit your mail and database. A Docker image built there leaves
   them out too.
+- Replies reach everyone. A reply is addressed to whoever wrote last, with the others on the ticket
+  on Cc, and you can see and change both before sending. Until now it went to the customer only.
+- Bcc, on replies and new messages. Nobody else is told, and later replies leave them out.
+- New messages can go to several people. The ticket is with the first of them.
+- Messages show who really wrote them, when more than one person writes on a ticket.
+- Mail with a `Reply-To` becomes a ticket with that person. Contact forms that send from `noreply@`
+  or from your own address now show the visitor, and your answer reaches them. Tickets already
+  there are not changed.
+- Search finds people by name or address, and words by how they begin: "Brok" finds "Broken".
+- "Mark as checked" clears the "check the threading" mark, on the ticket or by right-clicking it.
+- API: `bcc` on `POST /conversations/:id/replies`; lists for `to`, `cc` and `bcc` on
+  `POST /conversations` (one address in `to` still works); `replyTo` on a conversation; `author` on
+  a message; `needsReview` in lists; and a `mark_checked` action. A reply without `to` still goes to
+  the customer only.
 
 ## 0.6.0 - 2026-12-28
 

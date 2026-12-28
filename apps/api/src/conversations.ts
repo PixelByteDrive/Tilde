@@ -22,6 +22,7 @@ import {
   searchConversations,
   splitConversation,
 } from '@tilde/db';
+import { isAddress } from '@tilde/shared/addresses';
 import { htmlToText, sanitizeHtml } from '@tilde/shared/html';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -46,14 +47,19 @@ const listQuery = z.object({
   limit,
 });
 
-const addresses = z.array(z.email()).max(50).optional();
+const address = z
+  .string()
+  .refine(isAddress, strings.errors.badRecipients)
+  .meta({ format: 'email' });
+const addresses = z.array(address).max(500);
 const text = z.string().trim().min(1).max(100_000);
 /** Plain `text`, or formatted `html`, from which the plain version is made. */
 const body = { text: text.optional(), html: z.string().max(200_000).optional() };
 const reply = z.object({
   ...body,
-  to: addresses,
-  cc: addresses,
+  to: addresses.optional(),
+  cc: addresses.optional(),
+  bcc: addresses.optional(),
   requestId: z.string().max(100).optional(),
 });
 const note = z.object(body);
@@ -122,7 +128,9 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
 
   const compose = z.object({
     ...body,
-    to: z.email().max(320),
+    to: z.union([address, addresses.min(1)]),
+    cc: addresses.optional(),
+    bcc: addresses.optional(),
     subject: z.string().trim().min(1).max(500),
     mailboxId: id.optional(),
     requestId: z.string().max(100).optional(),
@@ -130,12 +138,14 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
   app.post('/conversations', { schema: { body: compose } }, async (request, response) => {
     if (!secretKey) return response.code(503).send({ error: strings.errors.mailNotConfigured });
     const { agentId } = request.principal;
+    const mail = request.body as z.infer<typeof compose>;
     const created = await composeConversation(
       db,
       { storage, secretKey },
       {
-        ...(request.body as z.infer<typeof compose>),
-        ...written(request.body as z.infer<typeof compose>),
+        ...mail,
+        ...written(mail),
+        to: [mail.to].flat(),
         agentId,
         automatic: agentId === null,
       },

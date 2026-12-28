@@ -106,7 +106,7 @@ try {
   }
 
   const tests = Bun.spawn(['bun', '--bun', 'playwright', 'test', ...process.argv.slice(2)], {
-    env,
+    env: { ...env, E2E_MAILBOX: address },
     stdout: 'inherit',
     stderr: 'inherit',
   });
