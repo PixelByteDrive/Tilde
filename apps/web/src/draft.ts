@@ -23,6 +23,8 @@ export interface Body {
   subject: string;
   mailboxId: number | null;
   leaveOutSignature: boolean;
+  /** The ticket this sends something on from. */
+  forwardOf: number | null;
   files: Upload[];
 }
 
@@ -100,6 +102,7 @@ const EMPTY: Body = {
   subject: '',
   mailboxId: null,
   leaveOutSignature: false,
+  forwardOf: null,
   files: [],
 };
 
@@ -186,6 +189,19 @@ export class Draft {
     this.saveIn(SAVE_AFTER_MS);
   }
 
+  /**
+   * Fills it in to begin with. Nothing is saved until someone changes it, so closing it untouched
+   * leaves no draft behind.
+   */
+  begin(body: Partial<Body>) {
+    this.set({ body: { ...this.state.body, ...body }, epoch: this.state.epoch + 1 });
+  }
+
+  /** Nobody has changed it, and the server does not have it. */
+  get untouched() {
+    return this.state.status === 'clean' && !this.state.stored && !this.state.sending;
+  }
+
   /** Brings back what was discarded. */
   restore(body: Body) {
     this.set({ epoch: this.state.epoch + 1 });
@@ -264,9 +280,10 @@ export class Draft {
     this.base = latest?.version ?? null;
     this.id = latest?.id ?? null;
     this.requestId = uuid();
-    const { html, recipients, subject, mailboxId, leaveOutSignature, files } = latest ?? EMPTY;
+    const { html, recipients, subject, mailboxId, leaveOutSignature, forwardOf, files } =
+      latest ?? EMPTY;
     this.set({
-      body: { html, recipients, subject, mailboxId, leaveOutSignature, files },
+      body: { html, recipients, subject, mailboxId, leaveOutSignature, forwardOf, files },
       status: 'clean',
       epoch: this.state.epoch + 1,
       error: undefined,
