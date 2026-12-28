@@ -107,9 +107,24 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('To').fill('grace@example.org');
   await dialog.getByLabel('Subject').fill('Your order');
-  await dialog.getByRole('textbox', { name: 'Message' }).fill('It shipped.');
+  const text = dialog.getByRole('textbox', { name: 'Message' });
+  await text.fill('It shipped.');
+  // Formatting and links change the message, and must not send it.
+  await text.press('ControlOrMeta+a');
+  await dialog.getByRole('button', { name: 'Bold' }).click();
+  await dialog.getByRole('button', { name: 'Link' }).click();
+  await dialog.getByLabel('Link address').fill('example.org/track');
+  await dialog.getByLabel('Link address').press('Enter');
+  await expect(text.locator('a[href="https://example.org/track"] strong')).toHaveText(
+    'It shipped.',
+  );
+  await dialog.getByRole('button', { name: 'Link' }).click();
+  await dialog.getByLabel('Link address').fill('example.org/parcel');
+  await dialog.getByRole('button', { name: 'Apply' }).click();
+  await expect(text.locator('a')).toHaveAttribute('href', 'https://example.org/parcel');
   await dialog.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByRole('heading', { level: 2 })).toHaveText('Your order');
+  await expect(body('outbound').locator('a strong')).toHaveText('It shipped.');
   // We wrote last, so this waits on them: only the customer can make it a "Response".
   await expect(page.getByTestId('ticket-state')).toContainText('Follow up');
 
@@ -129,6 +144,14 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   await other.hover();
   const resolve = other.getByRole('button', { name: 'Resolve ticket' });
   await expect(resolve).toHaveText('Resolve');
+  // When that fails, it says so.
+  await page.route('**/actions', (route) =>
+    route.fulfill({ status: 500, json: { error: 'The desk is on fire' } }),
+  );
+  await resolve.click();
+  await expect(page.getByText('The desk is on fire')).toBeVisible();
+  await page.unroute('**/actions');
+  await other.hover();
   await resolve.click();
   await expect(other).toBeHidden();
 });
@@ -157,4 +180,10 @@ test('shows formatted mail without running anything in it', async ({ page }) => 
   await expect.poll(height).toBeGreaterThan(short + 200);
   await message.getByRole('button', { name: 'Show less' }).click();
   await expect.poll(height).toBe(short);
+
+  // Without room beside the ticket, the customer opens over it.
+  await expect(page.getByRole('button', { name: 'Customer' })).toBeHidden();
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.getByRole('button', { name: 'Customer' }).click();
+  await expect(page.getByRole('dialog', { name: 'Customer' })).toContainText('mallory@example.net');
 });

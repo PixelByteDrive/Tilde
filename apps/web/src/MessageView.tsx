@@ -1,4 +1,16 @@
 import type { Message } from '@tilde/shared';
+import { cn } from 'cn';
+import { FileIcon } from 'lucide-react';
+import {
+  Attachment,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentGroup,
+  AttachmentMedia,
+  AttachmentTitle,
+  AttachmentTrigger,
+} from '@/components/ui/attachment';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Clamp } from './Clamp';
 import { MailFrame } from './MailFrame';
@@ -14,7 +26,7 @@ interface Props {
 const LOOK = {
   inbound: 'bg-card',
   outbound: 'ml-[8%] bg-muted/50',
-  note: 'border-amber-500/30 bg-amber-500/10',
+  note: 'border-note/30 bg-note/10',
 };
 
 export function MessageView({ message, author, onRetry }: Props) {
@@ -22,7 +34,7 @@ export function MessageView({ message, author, onRetry }: Props) {
   return (
     <article
       data-direction={message.direction}
-      className={`grid gap-2 rounded-xl border p-3 text-sm ${LOOK[message.direction]}`}
+      className={cn('grid gap-2 rounded-xl border p-3 text-sm', LOOK[message.direction])}
     >
       <div className="flex justify-between gap-2 text-xs text-muted-foreground">
         <span>
@@ -38,23 +50,31 @@ export function MessageView({ message, author, onRetry }: Props) {
           <div className="break-words whitespace-pre-wrap">{message.bodyText}</div>
         )}
       </Clamp>
-      {message.attachments.map((file) => (
-        <a
-          key={file.id}
-          className="underline underline-offset-4"
-          href={`/api/attachments/${file.id}`}
-          download
-        >
-          {file.filename} ({Math.ceil(file.size / 1024)} KB)
-        </a>
-      ))}
+      {message.attachments.length > 0 && (
+        <AttachmentGroup>
+          {message.attachments.map((file) => (
+            <Attachment key={file.id} size="sm">
+              <AttachmentMedia>
+                <FileIcon />
+              </AttachmentMedia>
+              <AttachmentContent>
+                <AttachmentTitle>{file.filename}</AttachmentTitle>
+                <AttachmentDescription>{Math.ceil(file.size / 1024)} KB</AttachmentDescription>
+              </AttachmentContent>
+              <AttachmentTrigger asChild>
+                <a
+                  href={`/api/attachments/${file.id}`}
+                  download
+                  aria-label={`Download ${file.filename}`}
+                />
+              </AttachmentTrigger>
+            </Attachment>
+          ))}
+        </AttachmentGroup>
+      )}
       {message.sentStatus && (
-        <div
-          className={`flex items-center justify-end gap-2 text-xs ${
-            failed ? 'text-destructive' : 'text-muted-foreground'
-          }`}
-        >
-          <span>{STATE[message.sentStatus]}</span>
+        <div className="flex items-center justify-end gap-2">
+          <Badge variant={failed ? 'danger' : 'muted'}>{STATE[message.sentStatus]}</Badge>
           {failed && (
             <Button variant="outline" size="xs" onClick={onRetry}>
               Send again

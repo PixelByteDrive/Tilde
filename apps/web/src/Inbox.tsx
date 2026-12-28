@@ -2,8 +2,15 @@ import { useQuery } from '@tanstack/react-query';
 import type { Agent } from '@tilde/shared';
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 import { Kbd } from '@/components/ui/kbd';
-import { CommandIcon } from 'lucide-react';
+import { CommandIcon, InboxIcon } from 'lucide-react';
 import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
 import { useShortcuts } from '@/lib/keys';
 import { api } from './api';
@@ -118,7 +125,17 @@ export function Inbox({ me }: { me: Agent }) {
         {selected ? (
           <Ticket key={selected} id={selected} me={me} agents={agents.data?.items ?? []} />
         ) : (
-          <p className="m-auto text-muted-foreground">Pick a ticket, or press j.</p>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <InboxIcon />
+              </EmptyMedia>
+              <EmptyTitle>No ticket open</EmptyTitle>
+              <EmptyDescription>
+                Pick one from the list, or press <Kbd>j</Kbd>.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         )}
       </SidebarInset>
       <Dialog open={help} onOpenChange={setHelp}>

@@ -2,11 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Spinner } from '@/components/ui/spinner';
 import { api, useChange } from './api';
 import { requestKey, useMessageEditor } from './editor';
+import { Problem } from './Problem';
 import { RichText } from './RichText';
 
 /** Writes to someone who has not written in, which starts a ticket. */
@@ -46,54 +48,56 @@ export function Compose({ onClose }: { onClose: () => void }) {
           <DialogTitle>New message</DialogTitle>
         </DialogHeader>
         <form
-          className="grid gap-3"
           onSubmit={(event) => {
             event.preventDefault();
             submit();
           }}
         >
-          {(mailboxes.data?.items.length ?? 0) > 1 && (
-            <div className="grid gap-1.5">
-              <Label htmlFor="from">From</Label>
-              <NativeSelect
-                id="from"
-                value={from}
-                onChange={(event) => setMailboxId(Number(event.target.value))}
-              >
-                {mailboxes.data!.items.map((mailbox) => (
-                  <NativeSelectOption key={mailbox.id} value={mailbox.id}>
-                    {mailbox.address}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </div>
-          )}
-          <div className="grid gap-1.5">
-            <Label htmlFor="to">To</Label>
-            <Input
-              id="to"
-              type="email"
-              value={to}
-              onChange={(event) => setTo(event.target.value)}
-              autoFocus
-            />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="subject">Subject</Label>
-            <Input
-              id="subject"
-              value={subject}
-              maxLength={500}
-              onChange={(event) => setSubject(event.target.value)}
-            />
-          </div>
-          <RichText editor={editor} />
-          <div className="flex items-center gap-3">
-            <Button type="submit" size="sm" disabled={!ready}>
+          <FieldGroup className="gap-4">
+            {(mailboxes.data?.items.length ?? 0) > 1 && (
+              <Field>
+                <FieldLabel htmlFor="from">From</FieldLabel>
+                <NativeSelect
+                  id="from"
+                  value={from}
+                  onChange={(event) => setMailboxId(Number(event.target.value))}
+                >
+                  {mailboxes.data!.items.map((mailbox) => (
+                    <NativeSelectOption key={mailbox.id} value={mailbox.id}>
+                      {mailbox.address}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Field>
+            )}
+            <Field>
+              <FieldLabel htmlFor="to">To</FieldLabel>
+              <Input
+                id="to"
+                type="email"
+                value={to}
+                onChange={(event) => setTo(event.target.value)}
+                autoFocus
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="subject">Subject</FieldLabel>
+              <Input
+                id="subject"
+                value={subject}
+                maxLength={500}
+                onChange={(event) => setSubject(event.target.value)}
+              />
+            </Field>
+            <Field>
+              <RichText editor={editor} />
+            </Field>
+            <Problem error={send.error} />
+            <Button type="submit" size="sm" className="self-start" disabled={!ready}>
+              {send.isPending && <Spinner data-icon="inline-start" />}
               Send
             </Button>
-            {send.error && <span className="text-sm text-destructive">{send.error.message}</span>}
-          </div>
+          </FieldGroup>
         </form>
       </DialogContent>
     </Dialog>

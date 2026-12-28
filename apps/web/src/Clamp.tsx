@@ -1,3 +1,4 @@
+import { cn } from 'cn';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 
@@ -21,7 +22,7 @@ export function Clamp({ children }: { children: ReactNode }) {
   return (
     <div className="grid justify-items-start gap-1">
       <div
-        className={`w-full overflow-hidden ${cut ? 'mask-b-from-60%' : ''}`}
+        className={cn('w-full overflow-hidden', cut && 'mask-b-from-60%')}
         style={all ? undefined : { maxHeight: LIMIT }}
       >
         <div ref={content}>{children}</div>

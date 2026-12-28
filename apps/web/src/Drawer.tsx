@@ -1,9 +1,12 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { Card, Page, View } from '@tilde/shared';
+import { cn } from 'cn';
 import { ChevronRightIcon, SearchIcon, SquarePenIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -11,11 +14,14 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSkeleton,
 } from '@/components/ui/sidebar';
+import { Spinner } from '@/components/ui/spinner';
 import { ago, api } from './api';
 import { CardActions } from './CardActions';
 import { Compose } from './Compose';
 import { filtering, filterQuery, FilterMenu, NO_FILTERS } from './Filters';
+import { Problem } from './Problem';
 import { StageBadge } from './stage';
 
 interface Props {
@@ -37,6 +43,14 @@ function remembered(): Record<string, boolean> {
   } catch {
     return {};
   }
+}
+
+function Waiting() {
+  return [1, 2, 3].map((n) => (
+    <li key={n}>
+      <SidebarMenuSkeleton />
+    </li>
+  ));
 }
 
 function Cards({ path, selected, onOpen }: Props & { path: string }) {
@@ -73,9 +87,7 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
             </span>
             <span className="flex items-center gap-1.5">
               {card.unread && <span className="sr-only">Unread</span>}
-              <span className={`truncate ${card.unread ? 'font-semibold' : ''}`}>
-                {card.subject}
-              </span>
+              <span className={cn('truncate', card.unread && 'font-semibold')}>{card.subject}</span>
             </span>
             <span className="flex justify-between gap-2 text-xs text-muted-foreground">
               <span className="truncate">{card.assigneeNames.join(', ') || 'Unclaimed'}</span>
@@ -86,11 +98,29 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
         </SidebarMenuItem>
       ))}
       {list.isSuccess && cards.length === 0 && (
-        <li className="px-2 py-1 text-xs text-muted-foreground">Nothing here.</li>
+        <li>
+          <Empty className="p-3">
+            <EmptyHeader>
+              <EmptyDescription>Nothing here.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        </li>
+      )}
+      {list.isPending && <Waiting />}
+      {!list.data && list.error && (
+        <li>
+          <Problem error={list.error} />
+        </li>
       )}
       {list.hasNextPage && (
         <li>
-          <Button variant="ghost" size="sm" onClick={() => list.fetchNextPage()}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={list.isFetchingNextPage}
+            onClick={() => list.fetchNextPage()}
+          >
+            {list.isFetchingNextPage && <Spinner data-icon="inline-start" />}
             Load more
           </Button>
         </li>
@@ -118,23 +148,25 @@ export function Drawer(props: Props) {
 
   return (
     <nav>
-      <div className="flex items-center gap-1 px-2 pb-1 [&_button:not(:hover)]:text-muted-foreground [&_svg]:stroke-[1.5]">
-        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-muted-foreground focus-within:bg-sidebar-accent">
-          <SearchIcon className="size-4 shrink-0" />
-          <input
+      <div className="flex items-center gap-1 px-2 pb-1">
+        <InputGroup variant="ghost">
+          <InputGroupAddon>
+            <SearchIcon className="stroke-[1.5]" />
+          </InputGroupAddon>
+          <InputGroupInput
             id="search"
             type="search"
             placeholder="Search"
             aria-label="Search tickets"
-            className="h-8 w-full bg-transparent text-sm text-foreground outline-none"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-        </label>
+        </InputGroup>
         <FilterMenu value={filters} onChange={setFilters} />
         <Button
           variant="ghost"
           size="icon-sm"
+          quiet
           aria-label="Compose"
           title="Compose"
           onClick={() => setComposing(true)}
@@ -143,6 +175,17 @@ export function Drawer(props: Props) {
         </Button>
       </div>
       {composing && <Compose onClose={() => setComposing(false)} />}
+      {(views.isPending || (!views.data && views.error)) && (
+        <SidebarGroup>
+          {views.isPending ? (
+            <SidebarMenu>
+              <Waiting />
+            </SidebarMenu>
+          ) : (
+            <Problem error={views.error} />
+          )}
+        </SidebarGroup>
+      )}
       {/* Searching or filtering shows one flat list in place of the groups. */}
       {search.trim() || filtering(filters) ? (
         <SidebarGroup role="region" aria-label="Results">

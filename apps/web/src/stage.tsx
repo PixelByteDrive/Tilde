@@ -8,26 +8,25 @@ import {
   SparkleIcon,
   Trash2Icon,
 } from 'lucide-react';
-
-const GREEN = 'text-green-700 dark:text-green-400';
+import { Badge } from '@/components/ui/badge';
 
 const LOOKS = {
-  new: ['New ticket', SparkleIcon, 'text-blue-600 dark:text-blue-400'],
-  replied: ['Response', ReplyIcon, GREEN],
-  waiting: ['Follow up', MessageCircleMoreIcon, 'text-amber-700 dark:text-yellow-400'],
-  closed: ['Resolved', CircleCheckIcon, GREEN],
-  snoozed: ['Snoozed', AlarmClockIcon, 'text-muted-foreground'],
-  spam: ['Spam', BanIcon, 'text-destructive'],
-  trash: ['Trash', Trash2Icon, 'text-muted-foreground'],
+  new: ['New ticket', SparkleIcon, 'info'],
+  replied: ['Response', ReplyIcon, 'success'],
+  waiting: ['Follow up', MessageCircleMoreIcon, 'warning'],
+  closed: ['Resolved', CircleCheckIcon, 'success'],
+  snoozed: ['Snoozed', AlarmClockIcon, 'muted'],
+  spam: ['Spam', BanIcon, 'danger'],
+  trash: ['Trash', Trash2Icon, 'muted'],
 } as const;
 
 /** How a ticket stands, in words, an icon and a colour. Only an open ticket has a stage. */
 export function StageBadge({ status, stage }: { status: Status; stage: Stage }) {
-  const [label, Icon, color] = LOOKS[status === 'open' ? stage : status];
+  const [label, Icon, variant] = LOOKS[status === 'open' ? stage : status];
   return (
-    <span className={`inline-flex shrink-0 items-center gap-1 text-xs font-medium ${color}`}>
-      <Icon className="size-3.5" />
+    <Badge variant={variant}>
+      <Icon />
       {label}
-    </span>
+    </Badge>
   );
 }

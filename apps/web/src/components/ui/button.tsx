@@ -32,7 +32,20 @@ const buttonVariants = cva(
           'size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg',
         'icon-lg': 'size-9',
       },
+      /** Gray with thin icons until pointed at. */
+      quiet: {
+        true: 'not-hover:text-muted-foreground [&_svg]:stroke-[1.5]',
+      },
     },
+    compoundVariants: [
+      {
+        variant: 'ghost',
+        quiet: true,
+        // Shows on any background, including a selected row.
+        class:
+          'hover:bg-foreground/5 aria-expanded:bg-foreground/5 dark:hover:bg-foreground/10 dark:aria-expanded:bg-foreground/10',
+      },
+    ],
     defaultVariants: {
       variant: 'default',
       size: 'default',
@@ -44,6 +57,7 @@ function Button({
   className,
   variant = 'default',
   size = 'default',
+  quiet,
   asChild = false,
   ...props
 }: React.ComponentProps<'button'> &
@@ -57,7 +71,7 @@ function Button({
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, quiet, className }))}
       {...props}
     />
   );

@@ -2,24 +2,36 @@ import { useQuery } from '@tanstack/react-query';
 import type { Agent, Conversation, Message, Page } from '@tilde/shared';
 import { CheckIcon, ChevronDownIcon, RotateCcwIcon } from 'lucide-react';
 import { useEffect } from 'react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from '@/components/ui/message-scroller';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useShortcuts } from '@/lib/keys';
 import { api, useChange } from './api';
 import { Composer } from './Composer';
 import { MessageView } from './MessageView';
+import { Problem } from './Problem';
 import { ShortcutMenu } from './ShortcutMenu';
 import { SNOOZES } from './snooze';
 import { StageBadge } from './stage';
-import { CustomerPanel } from './CustomerPanel';
+import { CustomerPanel, CustomerSheet } from './CustomerPanel';
 
 async function allMessages(id: number) {
   const messages: Message[] = [];
@@ -32,6 +44,16 @@ async function allMessages(id: number) {
     cursor = page.nextCursor;
   } while (cursor);
   return messages;
+}
+
+function Waiting() {
+  return (
+    <div className="flex flex-col gap-3 p-4" role="status" aria-label="Loading">
+      <Skeleton className="h-28 rounded-xl" />
+      <Skeleton className="ml-[8%] h-20 rounded-xl" />
+      <Skeleton className="h-28 rounded-xl" />
+    </div>
+  );
 }
 
 export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agent[] }) {
@@ -60,21 +82,35 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
   useShortcuts(ticket ? { c: claim, e: toggle } : {});
 
   if (!ticket) {
+    if (!conversation.error) {
+      return (
+        <div className="flex-1">
+          <header className="px-4 py-3">
+            <Skeleton className="h-7 w-1/2" />
+          </header>
+          <Waiting />
+        </div>
+      );
+    }
     return (
-      <p className="m-auto text-muted-foreground">{conversation.error?.message ?? 'Loading…'}</p>
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>Cannot open this ticket</EmptyTitle>
+          <EmptyDescription>{conversation.error.message}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
   const names = new Map(agents.map((a) => [a.id, a.name]));
-  const failure = act.error ?? retry.error;
   const set = (status: string) => act.mutate({ type: 'set_status', status });
 
   return (
     <>
       <section className="flex min-w-0 flex-1 flex-col" aria-label="Ticket">
-        <header className="grid gap-2 border-b px-4 py-3">
+        <header className="grid gap-2 px-4 py-3">
           <h2 className="pr-8 text-lg font-semibold">{ticket.subject}</h2>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p
+            <div
               className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
               data-testid="ticket-state"
             >
@@ -84,7 +120,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
               )}
               <span>{ticket.assigneeIds.map((a) => names.get(a)).join(', ') || 'Unclaimed'}</span>
               {ticket.needsReview && <Badge variant="destructive">check the threading</Badge>}
-            </p>
+            </div>
             <div className="flex flex-wrap gap-2">
               {!ticket.assigneeIds.includes(me.id) && (
                 <Button size="sm" onClick={claim}>
@@ -134,36 +170,55 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="min-w-36">
-                    <DropdownMenuItem
-                      onSelect={() => set(ticket.status === 'spam' ? 'open' : 'spam')}
-                    >
-                      {ticket.status === 'spam' ? 'Not spam' : 'Spam'}
-                    </DropdownMenuItem>
+                    <DropdownMenuGroup>
+                      <DropdownMenuItem
+                        onSelect={() => set(ticket.status === 'spam' ? 'open' : 'spam')}
+                      >
+                        {ticket.status === 'spam' ? 'Not spam' : 'Spam'}
+                      </DropdownMenuItem>
+                    </DropdownMenuGroup>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </ButtonGroup>
+              <CustomerSheet ticket={ticket} />
             </div>
           </div>
-          {failure && (
-            <Alert variant="destructive">
-              <AlertDescription>{failure.message}</AlertDescription>
-            </Alert>
-          )}
+          <Problem error={act.error ?? retry.error} />
         </header>
-        <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4">
-          {messages.data?.map((message) => (
-            <MessageView
-              key={message.id}
-              message={message}
-              author={
-                message.direction === 'inbound'
-                  ? (ticket.customer.name ?? ticket.customer.primaryEmail)
-                  : (names.get(message.authorAgentId ?? 0) ?? 'Automatic or other mail app')
-              }
-              onRetry={() => retry.mutate(message.id)}
-            />
-          ))}
-          {messages.error && <p className="text-destructive">{messages.error.message}</p>}
+        <Separator />
+        <div className="min-h-0 flex-1">
+          {messages.data ? (
+            // Opens at the latest message, and stays there unless scrolled away.
+            <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+              <MessageScroller>
+                <MessageScrollerViewport aria-label="Messages">
+                  <MessageScrollerContent className="gap-3 p-4">
+                    {messages.data.map((message) => (
+                      <MessageScrollerItem key={message.id} messageId={String(message.id)}>
+                        <MessageView
+                          message={message}
+                          author={
+                            message.direction === 'inbound'
+                              ? (ticket.customer.name ?? ticket.customer.primaryEmail)
+                              : (names.get(message.authorAgentId ?? 0) ??
+                                'Automatic or other mail app')
+                          }
+                          onRetry={() => retry.mutate(message.id)}
+                        />
+                      </MessageScrollerItem>
+                    ))}
+                  </MessageScrollerContent>
+                </MessageScrollerViewport>
+                <MessageScrollerButton />
+              </MessageScroller>
+            </MessageScrollerProvider>
+          ) : messages.error ? (
+            <div className="p-4">
+              <Problem error={messages.error} />
+            </div>
+          ) : (
+            <Waiting />
+          )}
         </div>
         <Composer id={id} to={ticket.customer.primaryEmail} />
       </section>

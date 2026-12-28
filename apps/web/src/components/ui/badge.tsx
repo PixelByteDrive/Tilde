@@ -15,6 +15,12 @@ const badgeVariants = cva(
         outline: 'border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground',
         ghost: 'hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50',
         link: 'text-primary underline-offset-4 hover:underline',
+        // How something stands: an icon and words in colour, with no background.
+        info: 'h-auto p-0 text-info [&>svg]:size-3.5!',
+        success: 'h-auto p-0 text-success [&>svg]:size-3.5!',
+        warning: 'h-auto p-0 text-warning [&>svg]:size-3.5!',
+        danger: 'h-auto p-0 text-destructive [&>svg]:size-3.5!',
+        muted: 'h-auto p-0 text-muted-foreground [&>svg]:size-3.5!',
       },
     },
     defaultVariants: {

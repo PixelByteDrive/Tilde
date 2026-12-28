@@ -1,27 +1,40 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Agent } from '@tilde/shared';
+import { UnplugIcon } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from './api';
 import { Inbox } from './Inbox';
+import { Problem } from './Problem';
 
 function Login() {
   const queries = useQueryClient();
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Error>();
+  const [pending, setPending] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = Object.fromEntries(new FormData(event.currentTarget));
-    setError('');
+    setError(undefined);
+    setPending(true);
     try {
       await api('/auth/login', form);
       await queries.resetQueries();
     } catch (cause) {
-      setError((cause as Error).message);
+      setError(cause as Error);
+    } finally {
+      setPending(false);
     }
   }
 
@@ -29,37 +42,39 @@ function Login() {
     <main className="grid min-h-dvh place-items-center p-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-2xl">Tilde</CardTitle>
+          <CardTitle>Tilde</CardTitle>
+          <CardDescription>Sign in to your support inbox.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form className="grid gap-4" onSubmit={submit}>
-            <div className="grid gap-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                name="email"
-                type="email"
-                autoComplete="username"
-                required
-                autoFocus
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-              />
-            </div>
-            <Button type="submit">Sign in</Button>
-            {error && (
-              <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
+          <form onSubmit={submit}>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="email">Email</FieldLabel>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  required
+                  autoFocus
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="password">Password</FieldLabel>
+                <Input
+                  id="password"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                />
+              </Field>
+              <Button type="submit" disabled={pending}>
+                {pending && <Spinner data-icon="inline-start" />}
+                Sign in
+              </Button>
+              <Problem error={error} />
+            </FieldGroup>
           </form>
         </CardContent>
       </Card>
@@ -82,8 +97,21 @@ export function App() {
   if (me.data === null) return <Login />;
   if (me.data) return <Inbox me={me.data.agent} />;
   return (
-    <p className="grid min-h-dvh place-items-center text-muted-foreground">
-      {me.error ? 'Cannot reach Tilde.' : 'Loading…'}
-    </p>
+    <main className="grid min-h-dvh place-items-center text-muted-foreground">
+      {/* Counted, because each new try starts out with no error. */}
+      {me.errorUpdateCount > 0 ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <UnplugIcon />
+            </EmptyMedia>
+            <EmptyTitle>Cannot reach Tilde</EmptyTitle>
+            <EmptyDescription>Trying again every few seconds.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <Spinner />
+      )}
+    </main>
   );
 }

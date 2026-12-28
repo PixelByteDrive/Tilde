@@ -1,16 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
+import { cn } from 'cn';
 import { AlarmClockIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Separator } from '@/components/ui/separator';
+import { Spinner } from '@/components/ui/spinner';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useShortcuts } from '@/lib/keys';
 import { api, useChange } from './api';
 import { editorAttributes, requestKey, useMessageEditor } from './editor';
+import { Problem } from './Problem';
 import { RichText } from './RichText';
 import { ShortcutMenu } from './ShortcutMenu';
 import { SNOOZES } from './snooze';
@@ -79,63 +85,62 @@ export function Composer({ id, to }: { id: number; to: string }) {
   const ready = !empty && !send.isPending;
 
   return (
-    <div className={`grid gap-2 border-t p-4 ${mode === 'note' ? 'bg-amber-500/10' : ''}`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant={mode === 'reply' ? 'secondary' : 'ghost'}
-          size="sm"
-          aria-pressed={mode === 'reply'}
-          onClick={() => change('reply')}
-        >
-          Reply
-        </Button>
-        <Button
-          variant={mode === 'note' ? 'secondary' : 'ghost'}
-          size="sm"
-          aria-pressed={mode === 'note'}
-          onClick={() => change('note')}
-        >
-          Internal note
-        </Button>
-        {!!macros.data?.items.length && (
-          <ShortcutMenu
-            label="Macros"
-            options={macros.data.items.map((m) => ({
-              label: m.name,
-              choose: () => macro.mutate(m.id),
-            }))}
-          />
-        )}
-        <span className="text-xs text-muted-foreground">
-          {mode === 'reply' ? `To ${to}` : 'Only your team sees this'}
-        </span>
+    <>
+      <Separator />
+      <div className={cn('grid gap-2 p-4', mode === 'note' && 'bg-note/10')}>
+        <div className="flex flex-wrap items-center gap-2">
+          <ToggleGroup
+            type="single"
+            size="sm"
+            value={mode}
+            aria-label="Write a"
+            // Empty when the one already chosen is pressed again.
+            onValueChange={(next) => next && change(next as Mode)}
+          >
+            <ToggleGroupItem value="reply">{label('reply')}</ToggleGroupItem>
+            <ToggleGroupItem value="note">{label('note')}</ToggleGroupItem>
+          </ToggleGroup>
+          {!!macros.data?.items.length && (
+            <ShortcutMenu
+              label="Macros"
+              options={macros.data.items.map((m) => ({
+                label: m.name,
+                choose: () => macro.mutate(m.id),
+              }))}
+            />
+          )}
+          <span className="text-xs text-muted-foreground">
+            {mode === 'reply' ? `To ${to}` : 'Only your team sees this'}
+          </span>
+        </div>
+        <RichText editor={editor} />
+        <Problem error={send.error ?? macro.error} />
+        <div className="flex items-center gap-3">
+          <Button size="sm" disabled={!ready} onClick={() => send.mutate(undefined)}>
+            {send.isPending && <Spinner data-icon="inline-start" />}
+            {mode === 'reply' ? 'Send reply' : 'Add note'}
+          </Button>
+          {mode === 'reply' && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="secondary" size="sm" disabled={!ready}>
+                  <AlarmClockIcon data-icon="inline-start" />
+                  Send and snooze
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="min-w-36">
+                <DropdownMenuGroup>
+                  {SNOOZES.map(({ label, minutes }) => (
+                    <DropdownMenuItem key={label} onSelect={() => send.mutate(minutes())}>
+                      {label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
       </div>
-      <RichText editor={editor} />
-      <div className="flex items-center gap-3">
-        <Button size="sm" disabled={!ready} onClick={() => send.mutate(undefined)}>
-          {mode === 'reply' ? 'Send reply' : 'Add note'}
-        </Button>
-        {mode === 'reply' && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="secondary" size="sm" disabled={!ready}>
-                <AlarmClockIcon data-icon="inline-start" />
-                Send and snooze
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-36">
-              {SNOOZES.map(({ label, minutes }) => (
-                <DropdownMenuItem key={label} onSelect={() => send.mutate(minutes())}>
-                  {label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-        {(send.error ?? macro.error) && (
-          <span className="text-sm text-destructive">{(send.error ?? macro.error)!.message}</span>
-        )}
-      </div>
-    </div>
+    </>
   );
 }

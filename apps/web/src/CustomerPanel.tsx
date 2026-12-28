@@ -1,13 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Card, Conversation, Page } from '@tilde/shared';
-import { XIcon } from 'lucide-react';
-import type { FormEvent, ReactNode } from 'react';
+import { UserIcon, XIcon } from 'lucide-react';
+import { useId, type FormEvent, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Item, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item';
 import { Separator } from '@/components/ui/separator';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import { ago, api, useChange } from './api';
 import { PersonAvatar } from './PersonAvatar';
+import { Problem } from './Problem';
 import { StageBadge } from './stage';
 
 /** Reads a small form's fields and empties it. */
@@ -30,7 +37,46 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** Beside the ticket where there is room for it. */
 export function CustomerPanel({ ticket }: { ticket: Conversation }) {
+  return (
+    <aside className="hidden w-64 shrink-0 overflow-y-auto border-l p-4 lg:block">
+      <Customer ticket={ticket} />
+    </aside>
+  );
+}
+
+/** Opens the same panel where there is no room beside the ticket. */
+export function CustomerSheet({ ticket }: { ticket: Conversation }) {
+  return (
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button variant="outline" size="icon-sm" className="lg:hidden" aria-label="Customer">
+          <UserIcon />
+        </Button>
+      </SheetTrigger>
+      <SheetContent
+        aria-describedby={undefined}
+        // Not the first text box, which would bring up the keyboard on a phone.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+      >
+        <SheetHeader>
+          <SheetTitle>Customer</SheetTitle>
+        </SheetHeader>
+        <div className="overflow-y-auto px-4 pb-4">
+          <Customer ticket={ticket} />
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Customer({ ticket }: { ticket: Conversation }) {
+  // The panel can be on the page twice, so its fields cannot share fixed ids.
+  const ids = useId();
   const { customer, id } = ticket;
   const history = useQuery({
     queryKey: ['history', customer.id],
@@ -43,10 +89,9 @@ export function CustomerPanel({ ticket }: { ticket: Conversation }) {
     api(`/customers/${customer.id}`, { customFields }, 'PATCH'),
   );
   const others = history.data?.items.filter((card) => card.id !== id) ?? [];
-  const failure = tag.error ?? field.error;
 
   return (
-    <aside className="hidden w-64 shrink-0 flex-col gap-4 overflow-y-auto border-l p-4 text-sm wrap-anywhere lg:flex">
+    <div className="flex flex-col gap-4 text-sm wrap-anywhere">
       <div className="flex items-center gap-3">
         <PersonAvatar name={customer.name ?? customer.primaryEmail} />
         <div className="min-w-0">
@@ -62,17 +107,30 @@ export function CustomerPanel({ ticket }: { ticket: Conversation }) {
           </dl>
         ))}
         <form
-          className="grid gap-2"
           onSubmit={(event) => {
             const { name, value } = fields(event);
             field.mutate({ [name!]: value! });
           }}
         >
-          <Input name="name" placeholder="Field" aria-label="Field name" required maxLength={50} />
-          <Input name="value" placeholder="Value" aria-label="Field value" required />
-          <Button type="submit" variant="outline" size="sm">
-            Save
-          </Button>
+          <FieldGroup className="gap-2">
+            <Field>
+              <FieldLabel htmlFor={`${ids}-name`} className="sr-only">
+                Field name
+              </FieldLabel>
+              <Input id={`${ids}-name`} name="name" placeholder="Field" required maxLength={50} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${ids}-value`} className="sr-only">
+                Field value
+              </FieldLabel>
+              <Input id={`${ids}-value`} name="value" placeholder="Value" required />
+            </Field>
+            <Button type="submit" variant="outline" size="sm" disabled={field.isPending}>
+              {field.isPending && <Spinner data-icon="inline-start" />}
+              Save
+            </Button>
+            <Problem error={field.error} />
+          </FieldGroup>
         </form>
       </Section>
       <Section title="Tags">
@@ -80,6 +138,7 @@ export function CustomerPanel({ ticket }: { ticket: Conversation }) {
           {ticket.tags.map((name) => (
             <Badge key={name} variant="secondary" asChild>
               <button
+                type="button"
                 aria-label={`Remove tag ${name}`}
                 onClick={() => tag.mutate({ type: 'remove_tag', tag: name })}
               >
@@ -90,25 +149,39 @@ export function CustomerPanel({ ticket }: { ticket: Conversation }) {
           ))}
         </div>
         <form onSubmit={(event) => tag.mutate({ type: 'add_tag', tag: fields(event).tag! })}>
-          <Input name="tag" placeholder="Add a tag" aria-label="Add a tag" required />
+          <Field>
+            <FieldLabel htmlFor={`${ids}-tag`} className="sr-only">
+              Add a tag
+            </FieldLabel>
+            <Input id={`${ids}-tag`} name="tag" placeholder="Add a tag" required />
+          </Field>
         </form>
-        {failure && <p className="text-destructive">{failure.message}</p>}
+        <Problem error={tag.error} />
       </Section>
       <Section title="Other tickets">
         {others.map((card) => (
-          <a
-            key={card.id}
-            className="rounded-lg border bg-muted/40 p-2.5 hover:bg-accent"
-            href={`#${card.id}`}
-          >
-            <span className="block">{card.subject}</span>
-            <span className="text-xs text-muted-foreground">
-              <StageBadge status={card.status} stage={card.stage} /> · {ago(card.activity)}
-            </span>
-          </a>
+          <Item key={card.id} variant="muted" size="xs" asChild>
+            <a href={`#${card.id}`}>
+              <ItemContent>
+                {/* Lighter than the heading above, so that the two are told apart. */}
+                <ItemTitle className="font-normal">{card.subject}</ItemTitle>
+                <ItemDescription className="flex items-center gap-1">
+                  <StageBadge status={card.status} stage={card.stage} /> · {ago(card.activity)}
+                </ItemDescription>
+              </ItemContent>
+            </a>
+          </Item>
         ))}
-        {history.isSuccess && others.length === 0 && <p className="text-muted-foreground">None.</p>}
+        {history.isPending && <Skeleton className="h-12" />}
+        <Problem error={history.data ? null : history.error} />
+        {history.isSuccess && others.length === 0 && (
+          <Empty className="p-2">
+            <EmptyHeader>
+              <EmptyDescription>No other tickets.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        )}
       </Section>
-    </aside>
+    </div>
   );
 }

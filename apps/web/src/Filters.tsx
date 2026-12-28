@@ -6,6 +6,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -69,6 +70,7 @@ export function FilterMenu({
         <Button
           variant={filtering(value) ? 'secondary' : 'ghost'}
           size="icon-sm"
+          quiet
           aria-label="Filter"
           title="Filter"
         >
@@ -76,23 +78,25 @@ export function FilterMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-96 min-w-48">
-        <DropdownMenuLabel>Status</DropdownMenuLabel>
-        {STATUSES.map(([status, label]) => (
-          <DropdownMenuCheckboxItem
-            key={status}
-            checked={value.status.includes(status)}
-            onCheckedChange={() => onChange({ ...value, status: toggle(value.status, status) })}
-            onSelect={stay}
-          >
-            {label}
-          </DropdownMenuCheckboxItem>
-        ))}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Status</DropdownMenuLabel>
+          {STATUSES.map(([status, label]) => (
+            <DropdownMenuCheckboxItem
+              key={status}
+              checked={value.status.includes(status)}
+              onCheckedChange={() => onChange({ ...value, status: toggle(value.status, status) })}
+              onSelect={stay}
+            >
+              {label}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>Assigned to</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={value.assignee}
           onValueChange={(assignee) => onChange({ ...value, assignee })}
         >
+          <DropdownMenuLabel>Assigned to</DropdownMenuLabel>
           {[
             ['', 'Anyone'],
             ['me', 'Me'],
@@ -107,23 +111,29 @@ export function FilterMenu({
         {!!tags.data?.items.length && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>Tags</DropdownMenuLabel>
-            {tags.data.items.map((tag) => (
-              <DropdownMenuCheckboxItem
-                key={tag.id}
-                checked={value.tags.includes(tag.name)}
-                onCheckedChange={() => onChange({ ...value, tags: toggle(value.tags, tag.name) })}
-                onSelect={stay}
-              >
-                {tag.name}
-              </DropdownMenuCheckboxItem>
-            ))}
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Tags</DropdownMenuLabel>
+              {tags.data.items.map((tag) => (
+                <DropdownMenuCheckboxItem
+                  key={tag.id}
+                  checked={value.tags.includes(tag.name)}
+                  onCheckedChange={() => onChange({ ...value, tags: toggle(value.tags, tag.name) })}
+                  onSelect={stay}
+                >
+                  {tag.name}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuGroup>
           </>
         )}
         {filtering(value) && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => onChange(NO_FILTERS)}>Clear filters</DropdownMenuItem>
+            <DropdownMenuGroup>
+              <DropdownMenuItem onSelect={() => onChange(NO_FILTERS)}>
+                Clear filters
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
           </>
         )}
       </DropdownMenuContent>

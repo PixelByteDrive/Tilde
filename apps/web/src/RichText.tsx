@@ -9,9 +9,14 @@ import {
   StrikethroughIcon,
   UnderlineIcon,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { useRef, useState } from 'react';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '@/components/ui/input-group';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 const TOOLS = [
   { name: 'bold', label: 'Bold', icon: BoldIcon, run: (e: Editor) => e.chain().toggleBold() },
@@ -56,6 +61,7 @@ const TOOLS = [
 /** A message box with its formatting buttons. */
 export function RichText({ editor }: { editor: Editor }) {
   const [linking, setLinking] = useState(false);
+  const address = useRef<HTMLInputElement>(null);
   const active = useEditorState({
     editor,
     selector: ({ editor }) =>
@@ -65,9 +71,8 @@ export function RichText({ editor }: { editor: Editor }) {
   });
 
   /** An empty address removes the link. */
-  function link(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const typed = String(new FormData(event.currentTarget).get('url')).trim();
+  function link() {
+    const typed = address.current!.value.trim();
     const chain = editor.chain().focus().extendMarkRange('link');
     if (!typed) chain.unsetLink().run();
     else {
@@ -82,51 +87,70 @@ export function RichText({ editor }: { editor: Editor }) {
     setLinking(false);
   }
 
+  const on = [...TOOLS.map((t) => t.name), 'link'].filter(
+    (name) => active[name] || (name === 'link' && linking),
+  );
+  // Keeps the selection in the text.
+  const keep = (event: { preventDefault: () => void }) => event.preventDefault();
+
   return (
-    <div className="rounded-lg border border-input bg-background focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
-      <div className="flex flex-wrap gap-0.5 border-b p-1" role="toolbar" aria-label="Formatting">
-        {TOOLS.map(({ name, label, icon: Icon, run }) => (
-          <Button
-            key={name}
-            variant={active[name] ? 'secondary' : 'ghost'}
-            size="icon-sm"
-            aria-label={label}
-            title={label}
-            aria-pressed={active[name]}
-            // Keeps the selection in the text.
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => run(editor).focus().run()}
-          >
-            <Icon />
-          </Button>
-        ))}
-        <Button
-          variant={linking || active.link ? 'secondary' : 'ghost'}
-          size="icon-sm"
-          aria-label="Link"
-          title="Link"
-          aria-expanded={linking}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => setLinking(!linking)}
+    <InputGroup>
+      <InputGroupAddon align="block-start" className="border-b p-1">
+        <ToggleGroup
+          type="multiple"
+          size="sm"
+          spacing={0.5}
+          value={on}
+          aria-label="Formatting"
+          className="flex-wrap text-foreground"
         >
-          <LinkIcon />
-        </Button>
-      </div>
+          {TOOLS.map(({ name, label, icon: Icon, run }) => (
+            <ToggleGroupItem
+              key={name}
+              value={name}
+              aria-label={label}
+              title={label}
+              onMouseDown={keep}
+              onClick={() => run(editor).focus().run()}
+            >
+              <Icon />
+            </ToggleGroupItem>
+          ))}
+          <ToggleGroupItem
+            value="link"
+            aria-label="Link"
+            title="Link"
+            aria-expanded={linking}
+            onMouseDown={keep}
+            onClick={() => setLinking(!linking)}
+          >
+            <LinkIcon />
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </InputGroupAddon>
       {linking && (
-        <form className="flex gap-2 border-b p-2" onSubmit={link}>
-          <Input
-            name="url"
-            aria-label="Link address"
-            placeholder="https://… (leave empty to remove)"
-            defaultValue={String(editor.getAttributes('link').href ?? '')}
-            autoFocus
-          />
-          <Button type="submit" size="sm" variant="outline">
-            Apply
-          </Button>
-        </form>
+        <InputGroupAddon align="block-start" className="border-b p-2">
+          {/* Not a form: this box is also used inside one, and applying a link must not send it. */}
+          <InputGroup className="text-foreground">
+            <InputGroupInput
+              ref={address}
+              aria-label="Link address"
+              placeholder="https://… (leave empty to remove)"
+              defaultValue={String(editor.getAttributes('link').href ?? '')}
+              autoFocus
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                link();
+              }}
+            />
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton onClick={link}>Apply</InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
+        </InputGroupAddon>
       )}
-      <EditorContent editor={editor} />
-    </div>
+      <EditorContent editor={editor} className="w-full" />
+    </InputGroup>
   );
 }
