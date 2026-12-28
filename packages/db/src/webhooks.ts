@@ -57,6 +57,9 @@ export function fanOutEvents(db: Executor, batch = 100) {
   });
 }
 
+/** A time from now on the database's clock, which is the one that says what is due. */
+const fromNow = (ms: number) => sql`now() + ${ms} * interval '1 millisecond'`;
+
 /** Takes due deliveries for this worker, counting the attempt before it is made. */
 export function claimDeliveries(db: Executor, batch = 10) {
   return db.transaction(async (tx) => {
@@ -82,7 +85,7 @@ export function claimDeliveries(db: Executor, batch = 10) {
         .update(webhookDeliveries)
         .set({
           attempts: delivery.attempts,
-          nextAttemptAt: new Date(Date.now() + LEASE_MS),
+          nextAttemptAt: fromNow(LEASE_MS),
         })
         .where(eq(webhookDeliveries.id, delivery.id));
     }
@@ -104,7 +107,7 @@ export async function recordDelivery(
         ? { deliveredAt: sql`now()`, lastError: null }
         : retryInMs === null
           ? { failedAt: sql`now()`, lastError: error }
-          : { nextAttemptAt: new Date(Date.now() + retryInMs), lastError: error },
+          : { nextAttemptAt: fromNow(retryInMs), lastError: error },
     )
     .where(eq(webhookDeliveries.id, id));
 }
