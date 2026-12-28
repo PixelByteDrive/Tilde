@@ -26,7 +26,7 @@ beforeAll(async () => {
   test = await createTestDb();
   root = await mkdtemp(join(tmpdir(), 'tilde-writing-'));
   // Ids repeat between test databases, so rate limits are counted apart from other tests'.
-  redis = new Redis(loadConfig().redisUrl, { db: 7 });
+  redis = new Redis(loadConfig().redisUrl, { keyPrefix: `${randomUUID()}:` });
   app = await buildApp({
     db: test.db,
     storage: diskStorage(root),
@@ -37,7 +37,6 @@ beforeAll(async () => {
   // Uploads are streamed, which only a real connection shows.
   await app.listen({ host: '127.0.0.1', port: 0 });
   port = (app.server.address() as AddressInfo).port;
-  await redis.del(...(await redis.keys('rate:*')), 'unused');
   const keyFor = async (agentId: number | null) => ({
     authorization: `Bearer ${(await createApiKey(test.db, { name: 'k', agentId, rateLimit: 1000 })).key}`,
   });
