@@ -16,6 +16,14 @@ import nodemailer from 'nodemailer';
 const name = `tilde_e2e_${Date.now()}`;
 const url = new URL(loadConfig().databaseUrl);
 const admin = createDb(url.href);
+// One run at a time on this machine, whichever checkout it is from: they share ports and mail
+// servers. Postgres lets go of the lock if this process dies.
+const turn = await admin.$client.reserve();
+const [free] = await turn`select pg_try_advisory_lock(hashtext('tilde-e2e')) as ok`;
+if (!free!.ok) {
+  console.log('Waiting for another run of these tests to finish…');
+  await turn`select pg_advisory_lock(hashtext('tilde-e2e'))`;
+}
 await admin.execute(sql.raw(`create database ${name}`));
 url.pathname = name;
 const storageDir = await mkdtemp(join(tmpdir(), 'tilde-e2e-'));
@@ -78,6 +86,16 @@ try {
   start('apps/api', ['bun', 'src/main.ts']);
   start('apps/worker', ['bun', 'src/main.ts']);
   start('apps/web', ['bun', '--bun', 'vite', '--port', '5199', '--strictPort']);
+  // Through the web app, so that both it and the API are up.
+  const ready = () =>
+    fetch('http://localhost:5199/api/health').then(
+      (r) => r.ok,
+      () => false,
+    );
+  for (let tries = 0; !(await ready()); tries++) {
+    if (tries === 120) throw new Error('The API or the web app did not start');
+    await Bun.sleep(500);
+  }
 
   const tests = Bun.spawn(['bun', '--bun', 'playwright', 'test', ...process.argv.slice(2)], {
     env,
@@ -90,6 +108,7 @@ try {
   await Promise.all(servers.map((server) => server.exited));
   await db.$client.end();
   await admin.execute(sql.raw(`drop database if exists ${name} with (force)`));
+  turn.release();
   await admin.$client.end();
   await rm(storageDir, { recursive: true, force: true });
 }

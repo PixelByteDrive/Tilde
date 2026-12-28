@@ -207,7 +207,11 @@ test('right-clicking offers what can be done to a thing', async ({ page, context
 
   // A ticket in the list, without opening it.
   await page.getByRole('searchbox').fill('reset');
-  const card = page.getByRole('region', { name: 'Results' }).locator('li');
+  // Not the placeholders shown while a list loads, which have no text.
+  const card = page
+    .getByRole('region', { name: 'Results' })
+    .locator('li')
+    .filter({ hasText: /\S/ });
   await expect(card).toHaveCount(1);
   await card.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Assign' }).hover();
