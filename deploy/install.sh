@@ -64,31 +64,59 @@ add_admin() {
   done
 }
 
+connect() { # how to reach the mail provider
+  compose exec worker bun apps/worker/src/admin.ts add-mailbox "$address" "$history" "$@" <&3
+}
+
+ask_history() {
+  if yes_to 'Bring in its existing mail, closed and read?' n; then history=import; else history=fresh; fi
+}
+
+imap_mailbox() {
+  ask 'IMAP server' "imap.${address#*@}"
+  imap="$answer"
+  ask 'SMTP server' "smtp.${address#*@}"
+  smtp="$answer"
+  ask 'Security, tls or starttls' tls
+  security="$answer"
+  if [ "$security" = starttls ]; then ports='143 587'; else ports='993 465'; fi
+  ask 'IMAP port' "${ports% *}"
+  imap="$imap:$answer"
+  ask 'SMTP port' "${ports#* }"
+  smtp="$smtp:$answer"
+  ask 'User name' "$address"
+  user="$answer"
+  ask_history
+  say 'Now its password, or an app password.'
+  connect --imap "$imap" --smtp "$smtp" --security "$security" --user "$user"
+}
+
+resend_mailbox() {
+  ask_history
+  say 'Now the API key.'
+  connect --resend
+}
+
 add_mailbox() {
   say ''
-  say 'The support mailbox, over IMAP and SMTP. Gmail and Microsoft 365 accounts that only'
-  say 'allow OAuth sign-in cannot be connected yet.'
-  yes_to 'Connect it now?' y || return 0
+  say 'The support mailbox. How does its mail reach you?'
+  say '  1) IMAP and SMTP, with a password or app password. Gmail and Microsoft 365 accounts'
+  say '     that only allow OAuth sign-in cannot be connected yet.'
+  say '  2) Resend, with a full-access API key. Turn on receiving for your domain in Resend'
+  say '     first, and add the MX record it shows.'
+  say '  3) Connect it later, by running this again.'
   while :; do
+    ask 'Choose 1, 2 or 3' "${choice:-1}"
+    case "$answer" in
+      1) connector=imap_mailbox ;;
+      2) connector=resend_mailbox ;;
+      3) return 0 ;;
+      *) continue ;;
+    esac
+    choice="$answer"
     ask 'Support address' "${address:-}"
     address="$answer"
-    ask 'IMAP server' "imap.${address#*@}"
-    imap="$answer"
-    ask 'SMTP server' "smtp.${address#*@}"
-    smtp="$answer"
-    ask 'Security, tls or starttls' tls
-    security="$answer"
-    if [ "$security" = starttls ]; then ports='143 587'; else ports='993 465'; fi
-    ask 'IMAP port' "${ports% *}"
-    imap="$imap:$answer"
-    ask 'SMTP port' "${ports#* }"
-    smtp="$smtp:$answer"
-    ask 'User name' "$address"
-    user="$answer"
-    if yes_to 'Bring in its existing mail, closed and read?' n; then history=import; else history=fresh; fi
-    say 'Now its password, or an app password.'
-    compose exec worker bun apps/worker/src/admin.ts add-mailbox "$address" "$history" \
-      --imap "$imap" --smtp "$smtp" --security "$security" --user "$user" <&3 && return
+    "$connector" && return
     yes_to 'Try again?' y || return 0
   done
 }

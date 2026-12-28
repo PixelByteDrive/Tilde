@@ -7,8 +7,9 @@ You need:
 
 - A server with Docker and Docker Compose, on amd64 or arm64.
 - A domain name pointing at it, with ports 80 and 443 open.
-- A support mailbox reachable over IMAP and SMTP with a password or app password. Gmail and
-  Microsoft 365 accounts that only allow OAuth sign-in cannot be connected yet.
+- A support mailbox: either reachable over IMAP and SMTP with a password or app password, or a
+  domain that receives through [Resend](#resend). Gmail and Microsoft 365 accounts that only allow
+  OAuth sign-in cannot be connected yet.
 
 ## Install
 
@@ -17,7 +18,7 @@ curl -fsSL https://github.com/PixelByteDrive/Tilde/releases/latest/download/inst
 ```
 
 It asks for your domain, makes the secrets, starts Tilde, creates your admin account and connects
-the support mailbox. Everything goes in a `tilde` folder where you ran it. Passwords are typed
+the support mailbox over IMAP and SMTP or Resend, or leaves it for later. Everything goes in a `tilde` folder where you ran it. Passwords are typed
 into Tilde's own prompts and do not end up in shell history. To read the script before running
 it, download it first and run `sh install.sh`.
 
