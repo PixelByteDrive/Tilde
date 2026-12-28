@@ -1,5 +1,32 @@
 import { useEffect, useRef } from 'react';
 import { strings } from '@tilde/shared/strings';
+import { hasSelection } from './RightClick';
+
+/**
+ * A right-click in a frame stays in it, so it is repeated on the frame itself, where the page
+ * can answer with its own menu. As outside, links and selected text keep the browser's.
+ */
+function passOnRightClicks(frame: HTMLIFrameElement, body: HTMLElement) {
+  let selected = false;
+  body.ownerDocument.addEventListener('pointerdown', (event) => {
+    selected = hasSelection(event.target as Node);
+  });
+  body.ownerDocument.addEventListener('contextmenu', (event) => {
+    const target = event.target as Element;
+    if (selected || target.closest('a')) return;
+    const { left, top } = frame.getBoundingClientRect();
+    const repeated = new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: left + event.clientX,
+      clientY: top + event.clientY,
+    });
+    // False when the page has opened a menu.
+    if (frame.dispatchEvent(repeated)) return;
+    event.preventDefault();
+    if (hasSelection(target)) body.ownerDocument.getSelection()?.removeAllRanges();
+  });
+}
 
 /**
  * Mail is written by strangers. It is sanitized on the server, and shown here in a frame
@@ -30,7 +57,8 @@ export function MailFrame({ html }: { html: string }) {
         // The body's height, because the document is never shorter than the frame itself.
         // It changes when the column is resized and the text wraps differently.
         const body = frame.current?.contentDocument?.body;
-        if (!body) return;
+        if (!frame.current || !body) return;
+        passOnRightClicks(frame.current, body);
         observer.current?.disconnect();
         observer.current = new ResizeObserver(() => {
           if (frame.current) frame.current.style.height = `${body.scrollHeight}px`;

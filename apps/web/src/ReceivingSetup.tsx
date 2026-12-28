@@ -16,6 +16,7 @@ import {
 import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
 import { Service } from './Integrations';
+import { copy } from './lib/copy';
 import { Problem } from './Problem';
 
 function explain({ state, domain }: Receiving) {
@@ -23,15 +24,6 @@ function explain({ state, domain }: Receiving) {
   if (state === 'missing') return strings.receiving.missing(domain);
   if (state === 'disabled') return strings.receiving.disabled(domain);
   return strings.receiving.waiting;
-}
-
-async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast.success(strings.receiving.copied);
-  } catch {
-    toast.error(strings.receiving.copyFailed, { description: strings.receiving.copyByHand });
-  }
 }
 
 /** Where Resend can say that mail has arrived, so that nobody waits for the next check. */
@@ -150,7 +142,11 @@ export function ReceivingSetup({ mailboxId }: { mailboxId: number }) {
           </Button>
         )}
         {record && (
-          <Button variant="outline" size="sm" onClick={() => void copy(record.value)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void copy(record.value, strings.receiving.copyByHand)}
+          >
             {strings.receiving.copy}
           </Button>
         )}

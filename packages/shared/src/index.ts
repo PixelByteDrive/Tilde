@@ -44,6 +44,7 @@ export interface Card {
   subject: string;
   status: Status;
   stage: Stage;
+  assigneeIds: number[];
   assigneeNames: string[];
   customerName: string | null;
   customerEmail: string;

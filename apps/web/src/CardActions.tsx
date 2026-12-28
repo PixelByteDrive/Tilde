@@ -13,13 +13,17 @@ import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
 import { SNOOZES } from './snooze';
 
-/** Snooze and resolve without opening the ticket. Shown on hover, or with the keyboard. */
-export function CardActions({ card }: { card: Card }) {
-  const act = useChange(
+/** A change to a ticket from a list, where the only room for an error is a toast. */
+export const useCardAction = (card: Card) =>
+  useChange(
     (action: Record<string, unknown>) =>
       api(`/conversations/${card.id}/actions`, { actions: [action] }),
     (error) => toast.error(strings.card.changeFailed(card.subject), { description: error.message }),
   );
+
+/** Snooze and resolve without opening the ticket. Shown on hover, or with the keyboard. */
+export function CardActions({ card }: { card: Card }) {
+  const act = useCardAction(card);
   const closed = card.status === 'closed';
   const resolve = closed ? strings.ticket.reopen : strings.ticket.resolve;
   return (

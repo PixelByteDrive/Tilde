@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Mailbox } from '@tilde/shared';
-import { useState, type ReactNode } from 'react';
+import { cn } from 'cn';
+import { useState, type ComponentProps } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ContextMenuGroup, ContextMenuItem } from '@/components/ui/context-menu';
 import {
   Item,
   ItemActions,
@@ -18,7 +20,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { strings } from '@tilde/shared/strings';
 import { ago, api } from './api';
 import { Ask } from './Ask';
+import { copy } from './lib/copy';
 import { Problem } from './Problem';
+import { RightClick } from './RightClick';
 import { iconOf, serviceOf, SERVICES } from './services';
 import { PageTitle } from './Settings';
 
@@ -28,20 +32,22 @@ export function Service({
   name,
   detail,
   variant = 'outline',
+  className,
   children,
-}: {
+  ...props
+}: Omit<ComponentProps<typeof Item>, 'variant'> & {
   type: string;
   name: string;
   detail: string;
   variant?: 'outline' | 'plain';
-  children?: ReactNode;
 }) {
   const Icon = iconOf(type);
   return (
     <Item
       role={variant === 'outline' ? 'listitem' : undefined}
       variant={variant === 'outline' ? 'outline' : 'default'}
-      className={variant === 'plain' ? 'p-0' : 'rounded-xl px-4 py-3.5'}
+      className={cn(variant === 'plain' ? 'p-0' : 'rounded-xl px-4 py-3.5', className)}
+      {...props}
     >
       <ItemMedia variant="icon" className="size-9 rounded-md bg-muted">
         <Icon className="size-4.5" />
@@ -118,36 +124,56 @@ export function Integrations() {
         {!!connected?.length && (
           <ItemGroup className="gap-2.5">
             {connected.map((mailbox) => (
-              <Service
+              <RightClick
                 key={mailbox.id}
-                type={mailbox.transportType}
-                name={mailbox.address}
-                detail={about(mailbox)}
+                menu={
+                  <ContextMenuGroup>
+                    <ContextMenuItem onSelect={() => setNaming(mailbox)}>
+                      {strings.integrations.sender}
+                    </ContextMenuItem>
+                    {mailbox.transportType === 'resend' && (
+                      <ContextMenuItem asChild>
+                        <a href={`#settings/integrations/${mailbox.id}`}>
+                          {strings.integrations.dnsRecord}
+                        </a>
+                      </ContextMenuItem>
+                    )}
+                    <ContextMenuItem onSelect={() => void copy(mailbox.address)}>
+                      {strings.copy.email}
+                    </ContextMenuItem>
+                  </ContextMenuGroup>
+                }
               >
-                {mailbox.importing && (
-                  <span className="text-sm text-muted-foreground">
-                    {strings.integrations.importing}
-                  </span>
-                )}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-label={strings.integrations.senderFor(mailbox.address)}
-                  onClick={() => setNaming(mailbox)}
+                <Service
+                  type={mailbox.transportType}
+                  name={mailbox.address}
+                  detail={about(mailbox)}
                 >
-                  {strings.integrations.sender}
-                </Button>
-                {mailbox.transportType === 'resend' && (
-                  <Button variant="outline" size="sm" asChild>
-                    <a
-                      href={`#settings/integrations/${mailbox.id}`}
-                      aria-label={strings.integrations.dnsRecordFor(mailbox.address)}
-                    >
-                      {strings.integrations.dnsRecord}
-                    </a>
+                  {mailbox.importing && (
+                    <span className="text-sm text-muted-foreground">
+                      {strings.integrations.importing}
+                    </span>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={strings.integrations.senderFor(mailbox.address)}
+                    onClick={() => setNaming(mailbox)}
+                  >
+                    {strings.integrations.sender}
                   </Button>
-                )}
-              </Service>
+                  {mailbox.transportType === 'resend' && (
+                    <Button variant="outline" size="sm" asChild>
+                      <a
+                        href={`#settings/integrations/${mailbox.id}`}
+                        aria-label={strings.integrations.dnsRecordFor(mailbox.address)}
+                      >
+                        {strings.integrations.dnsRecord}
+                      </a>
+                    </Button>
+                  )}
+                </Service>
+              </RightClick>
             ))}
           </ItemGroup>
         )}

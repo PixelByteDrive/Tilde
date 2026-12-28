@@ -86,7 +86,7 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
           </Button>
         </SidebarHeader>
         <SidebarContent className="overflow-hidden">
-          <Drawer selected={selected} onOpen={onOpen} />
+          <Drawer me={me} selected={selected} onOpen={onOpen} />
         </SidebarContent>
         <SidebarFooter className="border-t p-0">
           <div className="flex items-center gap-2 px-2 pt-3 pb-1">
