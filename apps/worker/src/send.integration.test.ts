@@ -20,7 +20,7 @@ import { createServer, type AddressInfo, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { saveCredentials } from './mailbox';
+import { saveCredentials } from '@tilde/mailboxes';
 import { deliver, type SenderDeps, startSender } from './send';
 
 const secretKey = 'k'.repeat(32);

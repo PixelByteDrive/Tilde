@@ -41,7 +41,7 @@ jobs:
       COMPOSE_PROJECT_NAME: tilde-ci
     steps:
       - uses: actions/checkout@v7
-      - run: shellcheck deploy/*.sh
+      - run: shellcheck deploy/*.sh deploy/tilde
       - run: docker build -t ghcr.io/pixelbytedrive/tilde:ci .
       - name: Start the production stack
         run: |

@@ -10,10 +10,11 @@ import {
   listAgents,
   listCustomers,
   listMacros,
-  listMailboxes,
   listTags,
   listTeams,
   listViews,
+  removeAccess,
+  setPassword,
   setRole,
   updateCustomer,
 } from '@tilde/db';
@@ -37,12 +38,18 @@ const customerChange = z.strictObject({
   customFields: z.record(z.string().max(50), z.string().max(1000)).optional(),
 });
 const role = z.enum(['admin', 'agent']);
+const password = z.string().min(12).max(200);
 const newAgent = z.object({
   email: z.email().max(320),
   name,
-  password: z.string().min(12).max(200),
+  password,
   role: role.default('agent'),
 });
+/** One thing at a time. A null password takes their access away. */
+const agentChange = z.union([
+  z.strictObject({ role }),
+  z.strictObject({ password: password.nullable() }),
+]);
 const tagPage = z.object({ cursor: id.optional(), limit });
 
 export function resourceRoutes(app: FastifyInstance, { db }: Deps) {
@@ -70,13 +77,16 @@ export function resourceRoutes(app: FastifyInstance, { db }: Deps) {
   });
   app.patch(
     '/agents/:id',
-    { schema: { params: idParams, body: z.object({ role }) } },
-    (request) => {
+    { schema: { params: idParams, body: agentChange } },
+    async (request, reply) => {
       requireAdmin(request);
-      return setRole(db, idOf(request), (request.body as { role: z.infer<typeof role> }).role);
+      const change = request.body as z.infer<typeof agentChange>;
+      if ('role' in change) return setRole(db, idOf(request), change.role);
+      if (change.password === null) await removeAccess(db, idOf(request));
+      else await setPassword(db, idOf(request), change.password);
+      return reply.code(204).send();
     },
   );
-  app.get('/mailboxes', async () => ({ items: await listMailboxes(db) }));
   app.get('/teams', async () => ({ items: await listTeams(db) }));
 
   app.get('/macros', async () => ({ items: await listMacros(db) }));

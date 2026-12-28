@@ -27,42 +27,47 @@ backup cannot read its mailbox passwords.
 
 Before real customers write in, read [deliverability](deliverability.md).
 
+## The `tilde` command
+
+The installer adds a `tilde` command for everyday settings. Run it on the server for a menu, or
+name what you want:
+
+| Command                           | What it does                                    |
+| --------------------------------- | ----------------------------------------------- |
+| `tilde accounts`                  | List who can sign in                            |
+| `tilde add-account [--admin]`     | Add an agent or an admin                        |
+| `tilde reset-password [email]`    | Set a new password and sign them out everywhere |
+| `tilde role [email] [admin/agent]`| Change someone's role                           |
+| `tilde upgrade`                   | Back up, then move to the newest release        |
+| `tilde backup [folder]`           | [Back up](#backups), by default into `backups`  |
+| `tilde status`                    | Show the version and what is running            |
+| `tilde logs [service]`            | Follow the logs                                 |
+
+It goes in `/usr/local/bin`, or `~/.local/bin` if that is not writable. If neither works, run
+`deploy/tilde` in the `tilde` folder.
+
 ## Upgrade
 
-Read the [changelog](https://github.com/PixelByteDrive/Tilde/blob/main/CHANGELOG.md), then run the
-same command from the same place. It offers the newer release and backs up into `tilde/backups`
-before changing anything. It is also how to finish a setup you skipped part of.
+Read the [changelog](https://github.com/PixelByteDrive/Tilde/blob/main/CHANGELOG.md), then run
+`tilde upgrade`. It offers the newer release and backs up into `tilde/backups` before changing
+anything. Running the install command again from the same place does the same, which is how to
+upgrade an install that has no `tilde` command yet, or to finish a setup you skipped part of.
 
 Migrations only go forward, so going back to an older release means setting `TILDE_VERSION` in
 `deploy/.env` back and restoring the backup.
 
-## Resetting a password
+## More mailboxes
 
-Run the install command again and answer `y` to "Reset someone's password?". It asks for their
-email and the new password, and signs them out everywhere. Without the wizard, in the `tilde`
-folder:
+An admin can connect them in Tilde, under Settings, Integrations. Or in the `tilde` folder:
 
 ```sh
-docker compose -f deploy/docker-compose.yml exec api \
-  bun apps/worker/src/admin.ts set-password them@example.org
-```
-
-## More accounts and mailboxes
-
-In the `tilde` folder:
-
-```sh
-docker compose -f deploy/docker-compose.yml exec api \
-  bun apps/worker/src/admin.ts create-agent them@example.org "Their Name"
-
 docker compose -f deploy/docker-compose.yml exec worker \
   bun apps/worker/src/admin.ts add-mailbox sales@example.org fresh \
   --imap imap.example.org:993 --smtp smtp.example.org:465
 ```
 
-Add `--admin` for an admin, and `--security starttls` if your provider uses STARTTLS (usually SMTP
-port 587); it applies to both servers. The same `admin.ts` has the other [commands](api.md): roles,
-API keys and webhooks.
+Add `--security starttls` if your provider uses STARTTLS (usually SMTP port 587); it applies to
+both servers. The same `admin.ts` has the other [commands](api.md): API keys and webhooks.
 
 ### Resend
 

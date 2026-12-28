@@ -4,6 +4,7 @@
  */
 import { createAgent, createDb, mailboxes, migrateDb } from '@tilde/db';
 import { loadConfig } from '@tilde/shared/config';
+import { connectMailbox, saveCredentials } from '@tilde/mailboxes';
 import { diskStorage } from '@tilde/storage';
 import { smtpImapTransport } from '@tilde/transports';
 import { sql } from 'drizzle-orm';
@@ -11,8 +12,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import nodemailer from 'nodemailer';
-import { connectMailbox } from '../apps/worker/src/ingest';
-import { saveCredentials } from '../apps/worker/src/mailbox';
 
 const name = `tilde_e2e_${Date.now()}`;
 const url = new URL(loadConfig().databaseUrl);

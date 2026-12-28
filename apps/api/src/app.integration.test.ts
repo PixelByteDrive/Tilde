@@ -207,6 +207,9 @@ it('starts a new ticket by writing to someone, once', async () => {
   expect(listed.find((m: { id: number }) => m.id === mailboxId)).toEqual({
     id: mailboxId,
     address: expect.stringContaining('@'),
+    transportType: 'smtp-imap',
+    importing: false,
+    lastActivity: expect.stringMatching(/^\d{4}-.*Z$/),
   });
 });
 
@@ -254,4 +257,105 @@ it('keeps managing people, macros and shared views to admins', async () => {
   expect(demoted.json()).toEqual({ error: 'The last admin cannot be made an agent' });
   expect((await send('PATCH', `/agents/${agentId}`, { role: 'admin' })).statusCode).toBe(200);
   expect((await post('/macros', { ...macro, name: 'Now allowed' })).statusCode).toBe(201);
+});
+
+it('lets an admin reset a password, and take access away and give it back', async () => {
+  const add = async (name: string, role: 'admin' | 'agent') => {
+    const person = { email: `${randomUUID()}@example.com`, name, password, role };
+    const { id } = await createAgent(test.db, person);
+    const { key } = await createApiKey(test.db, { name, agentId: id });
+    return { ...person, id, headers: { authorization: `Bearer ${key}` } };
+  };
+  const boss = await add('Chief', 'admin');
+  const bob = await add('Bob', 'agent');
+  const change = (as: typeof boss, id: number, payload: object) =>
+    app.inject({ method: 'PATCH', url: `/agents/${id}`, headers: as.headers, payload });
+  const signIn = (secret: string) =>
+    app.inject({ method: 'POST', url: '/auth/login', payload: { ...bob, password: secret } });
+
+  const { tilde_session } = Object.fromEntries(
+    (await signIn(password)).cookies.map((c) => [c.name, c.value]),
+  );
+  const session = { url: '/me', cookies: { tilde_session: tilde_session! } };
+  expect((await app.inject(session)).statusCode).toBe(200);
+
+  expect((await change(bob, boss.id, { password: null })).statusCode).toBe(403);
+  expect((await change(boss, bob.id, { password: 'short' })).statusCode).toBe(400);
+  expect((await change(boss, bob.id, {})).statusCode).toBe(400);
+  expect((await change(boss, 999_999, { password: null })).statusCode).toBe(404);
+
+  const next = 'another long password';
+  expect((await change(boss, bob.id, { password: next })).statusCode).toBe(204);
+  expect((await app.inject(session)).statusCode).toBe(401);
+  expect((await signIn(password)).statusCode).toBe(401);
+  expect((await signIn(next)).statusCode).toBe(204);
+
+  const hasAccess = async () => {
+    const { items } = (await app.inject({ url: '/agents', headers: boss.headers })).json();
+    return items.find((a: { id: number }) => a.id === bob.id).hasAccess;
+  };
+  expect(await hasAccess()).toBe(true);
+  expect((await change(boss, bob.id, { password: null })).statusCode).toBe(204);
+  expect(await hasAccess()).toBe(false);
+  expect((await signIn(next)).statusCode).toBe(401);
+  expect((await app.inject({ url: '/me', headers: bob.headers })).statusCode).toBe(401);
+  expect((await change(boss, bob.id, { password: next })).statusCode).toBe(204);
+  expect((await signIn(next)).statusCode).toBe(204);
+
+  // Admins without access do not count as someone who can still run the desk.
+  const { items } = (await app.inject({ url: '/agents', headers: boss.headers })).json();
+  for (const { id, role } of items) {
+    if (role === 'admin' && id !== boss.id) await change(boss, id, { password: null });
+  }
+  expect((await change(boss, boss.id, { password: null })).statusCode).toBe(409);
+  expect((await change(boss, boss.id, { role: 'agent' })).statusCode).toBe(409);
+});
+
+it('connects a mailbox once its settings work, for admins only', async () => {
+  const { id } = await createAgent(test.db, {
+    email: `${randomUUID()}@example.com`,
+    name: 'Mail admin',
+    password,
+    role: 'admin',
+  });
+  const { key } = await createApiKey(test.db, { name: 'mail', agentId: id });
+  const as = { authorization: `Bearer ${key}` };
+  const connect = (payload: object, headers = as) =>
+    app.inject({ method: 'POST', url: '/mailboxes', headers, payload });
+  const address = `${randomUUID()}@example.com`;
+  const local = { host: '127.0.0.1', security: 'none' };
+  const good = {
+    type: 'smtp-imap',
+    address,
+    password: 'secret',
+    imap: { ...local, port: 3143 },
+    smtp: { ...local, port: 1026 },
+  };
+  const count = async () => (await app.inject({ url: '/mailboxes', headers: as })).json().items;
+  const before = (await count()).length;
+
+  const { key: other } = await createApiKey(test.db, { name: 'integration', agentId: null });
+  expect((await connect(good, { authorization: `Bearer ${other}` })).statusCode).toBe(403);
+  const plain = { ...good, imap: { ...good.imap, host: 'mail.example.com' } };
+  expect((await connect(plain)).statusCode).toBe(400);
+  const closed = await connect({ ...good, imap: { ...good.imap, port: 1 } });
+  expect(closed.json()).toEqual({
+    error: 'Cannot reach the IMAP server. Check its name and port.',
+  });
+  expect(await count()).toHaveLength(before);
+
+  expect((await connect(good)).statusCode).toBe(201);
+  const again = await connect(good);
+  expect(again.statusCode).toBe(409);
+  expect(again.json()).toEqual({ error: `${address} is already connected` });
+  const saved = (await count()).find((m: { address: string }) => m.address === address);
+  expect(saved).toEqual({
+    id: expect.any(Number),
+    address,
+    transportType: 'smtp-imap',
+    importing: false,
+    lastActivity: null,
+  });
+  const receiving = await app.inject({ url: `/mailboxes/${saved.id}/receiving`, headers: as });
+  expect(receiving.statusCode).toBe(409);
 });

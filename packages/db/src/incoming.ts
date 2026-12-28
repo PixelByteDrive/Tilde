@@ -1,3 +1,4 @@
+import { Rejected } from '@tilde/core';
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import type { Db, Executor, Tx } from './client';
 import { addMessage, createConversation, lockLive } from './conversations';
@@ -181,6 +182,12 @@ export function storeIncoming(db: Db, mail: IncomingMail) {
     }
     return { conversationId, messageId: message.id };
   });
+}
+
+export async function insertMailbox(db: Db, values: typeof mailboxes.$inferInsert) {
+  const [mailbox] = await db.insert(mailboxes).values(values).onConflictDoNothing().returning();
+  if (!mailbox) throw new Rejected(`${values.address} is already connected`);
+  return mailbox;
 }
 
 /** Mailboxes that have been given credentials. */

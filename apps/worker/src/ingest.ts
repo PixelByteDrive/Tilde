@@ -1,49 +1,10 @@
 import { connectedMailboxes, getMailbox, saveSyncCursor } from '@tilde/db';
+import { type Mailbox, openTransport, type SyncState } from '@tilde/mailboxes';
 import type { Folder, InboundMessage, MailTransport } from '@tilde/transports';
 import { type IngestDeps, ingestMessage } from './incoming';
-import { type Mailbox, openTransport } from './mailbox';
-
-/** What mailboxes.sync_cursor holds. Null means nobody has chosen how to start yet. */
-interface SyncState {
-  /** Transport cursor for the inbox. */
-  inbox: string | null;
-  /** Transport cursor for the Sent folder. Unset on mailboxes connected before it was read. */
-  sent?: string;
-  /** Start fresh: nothing received before this is ever filed. */
-  since?: string;
-  /** Present while history is being imported. */
-  import?: { sent: string | null; end: Record<Folder, string> };
-}
 
 /** Allows for the mail server's clock being behind ours. */
 const CLOCK_SKEW_MS = 5 * 60_000;
-
-/**
- * Chooses how a newly connected mailbox starts. `fresh` files only mail arriving from now
- * on. `import` also brings in the inbox and Sent folder as closed, read conversations. The
- * sync job does the work, and resumes it if interrupted.
- */
-export async function connectMailbox(
-  deps: IngestDeps,
-  mailboxId: number,
-  mode: 'import' | 'fresh',
-  open = openTransport,
-) {
-  const mailbox = await getMailbox(deps.db, mailboxId);
-  if (!mailbox) throw new Error(`Mailbox ${mailboxId} not found`);
-  const transport = await open(mailbox, deps.storage, deps.secretKey);
-  const inbox = await transport.latestCursor('inbox');
-  const state: SyncState =
-    mode === 'fresh'
-      ? { inbox, sent: await transport.latestCursor('sent'), since: new Date().toISOString() }
-      : {
-          inbox: null,
-          import: { sent: null, end: { inbox, sent: await transport.latestCursor('sent') } },
-        };
-  if (!(await saveSyncCursor(deps.db, mailboxId, mailbox.syncCursor, JSON.stringify(state)))) {
-    throw new Error(`Mailbox ${mailboxId} changed while connecting. Try again.`);
-  }
-}
 
 /**
  * Files everything waiting in one mailbox. The cursor is saved only after the mail before

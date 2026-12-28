@@ -10,6 +10,24 @@ export interface Agent {
   name: string;
   email: string;
   role: 'admin' | 'agent';
+  /** False once an admin has taken their access away. */
+  hasAccess: boolean;
+}
+
+export interface Mailbox {
+  id: number;
+  address: string;
+  transportType: string;
+  /** Its history is still being brought in. */
+  importing: boolean;
+  lastActivity: string | null;
+}
+
+/** Whether mail to a Resend mailbox can arrive, and the MX record it needs. */
+export interface Receiving {
+  state: 'ready' | 'waiting' | 'disabled' | 'missing';
+  domain: string;
+  record: { name: string; value: string; priority: number } | null;
 }
 
 /** Where the exchange with the customer stands. */

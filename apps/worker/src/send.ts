@@ -3,7 +3,7 @@ import type { Storage } from '@tilde/storage';
 import { type OutboundMessage, sendOutcome, type SendResult } from '@tilde/transports';
 import { Queue, UnrecoverableError, Worker, type ConnectionOptions } from 'bullmq';
 import { eq, sql } from 'drizzle-orm';
-import { openTransport } from './mailbox';
+import { openTransport } from '@tilde/mailboxes';
 
 export interface SenderDeps {
   db: Db;

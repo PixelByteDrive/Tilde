@@ -7,10 +7,11 @@ Sign in with `POST /auth/login` (a session cookie, for the web app) or send
 nobody: its replies are marked automatic, and it has no "mine" or unread markers. Every key and
 session can see and work every ticket.
 
-Agents have a role. An **admin** can also add agents and change roles (`POST /agents`,
-`PATCH /agents/:id`), create and delete macros, and create and delete shared views. An **agent**
-manages only their own views. Integration keys are never admins. Make the first admin with
-`bun run admin create-agent <email> <name> --admin`.
+Agents have a role. An **admin** can also connect mailboxes (`POST /mailboxes`), add agents
+(`POST /agents`), change a role or password (`PATCH /agents/:id`; a `null` password removes access,
+ending their sessions and revoking their keys), create and delete macros, and create and delete shared
+views. An **agent** manages only their own views. Integration keys are never admins. Make the first
+admin with `bun run admin create-agent <email> <name> --admin`.
 
 Keys and webhooks are managed with `bun run admin`, so only someone with access to the server
 can create them.

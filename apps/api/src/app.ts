@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { authRoutes, SESSION_COOKIE } from './auth';
 import { conversationRoutes } from './conversations';
 import { type Deps, handleErrors, withinLimit } from './http';
+import { mailboxRoutes } from './mailboxes';
 import { resourceRoutes } from './resources';
 
 const SESSION_LIMIT = 600;
@@ -72,6 +73,7 @@ export async function buildApp(deps: Deps, options: FastifyServerOptions = {}) {
   app.get('/openapi.json', { config: { public: true } }, () => app.swagger());
   authRoutes(app, deps);
   conversationRoutes(app, deps);
+  mailboxRoutes(app, deps);
   resourceRoutes(app, deps);
   return app;
 }

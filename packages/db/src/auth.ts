@@ -1,5 +1,5 @@
 import { Rejected } from '@tilde/core';
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import type { Executor } from './client';
 import { agents, apiKeys, sessions } from './schema';
@@ -37,15 +37,21 @@ export async function createAgent(
 }
 
 /** Also signs them out everywhere, in case someone else knew the old password. */
-export async function setPassword(db: Executor, email: string, password: string) {
+export async function setPassword(db: Executor, who: string | number, password: string) {
   const passwordHash = await hashPassword(password);
   await db.transaction(async (tx) => {
     const [agent] = await tx
       .update(agents)
       .set({ passwordHash })
-      .where(eq(agents.email, email.trim().toLowerCase()))
+      .where(
+        typeof who === 'number' ? eq(agents.id, who) : eq(agents.email, who.trim().toLowerCase()),
+      )
       .returning({ id: agents.id });
-    if (!agent) throw new Rejected(`No agent with email ${email}`, 404);
+    if (!agent)
+      throw new Rejected(
+        typeof who === 'number' ? `Agent ${who} not found` : `No agent with email ${who}`,
+        404,
+      );
     await tx.delete(sessions).where(eq(sessions.agentId, agent.id));
   });
 }
@@ -120,16 +126,41 @@ export async function revokeApiKey(db: Executor, id: number) {
   if (rows.length === 0) throw new Rejected(`Key ${id} not found`, 404);
 }
 
-/** There is always at least one admin left, once there is one. */
+/** Locks the admins, so two changes at once cannot both think another admin stays. */
+async function isLastAdmin(tx: Executor, agentId: number) {
+  const admins = await tx
+    .select({ id: agents.id })
+    .from(agents)
+    .where(and(eq(agents.role, 'admin'), isNotNull(agents.passwordHash)))
+    .for('update');
+  return admins.length === 1 && admins[0]!.id === agentId;
+}
+
+/**
+ * Ends their sessions and keys, and stops them signing in until they get a new password. What
+ * they wrote and are assigned to stays.
+ */
+export function removeAccess(db: Executor, agentId: number) {
+  return db.transaction(async (tx) => {
+    if (await isLastAdmin(tx, agentId)) throw new Rejected('The last admin has to keep access');
+    const [row] = await tx
+      .update(agents)
+      .set({ passwordHash: null })
+      .where(eq(agents.id, agentId))
+      .returning({ id: agents.id });
+    if (!row) throw new Rejected(`Agent ${agentId} not found`, 404);
+    await tx.delete(sessions).where(eq(sessions.agentId, agentId));
+    await tx
+      .update(apiKeys)
+      .set({ revokedAt: sql`now()` })
+      .where(and(eq(apiKeys.agentId, agentId), isNull(apiKeys.revokedAt)));
+  });
+}
+
+/** There is always at least one admin left who can sign in, once there is one. */
 export function setRole(db: Executor, agentId: number, role: Role) {
   return db.transaction(async (tx) => {
-    // Lock the admins, so two demotions cannot both think the other one stays.
-    const admins = await tx
-      .select({ id: agents.id })
-      .from(agents)
-      .where(eq(agents.role, 'admin'))
-      .for('update');
-    if (role !== 'admin' && admins.length === 1 && admins[0]!.id === agentId) {
+    if (role !== 'admin' && (await isLastAdmin(tx, agentId))) {
       throw new Rejected('The last admin cannot be made an agent');
     }
     const [row] = await tx

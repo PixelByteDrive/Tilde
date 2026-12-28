@@ -16,7 +16,9 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from './api';
 import { Inbox } from './Inbox';
+import { useHash } from './lib/hash';
 import { Problem } from './Problem';
+import { Settings } from './Settings';
 
 function Login() {
   const queries = useQueryClient();
@@ -83,6 +85,7 @@ function Login() {
 }
 
 export function App() {
+  const hash = useHash();
   const me = useQuery({
     queryKey: ['me'],
     // Signed out is data, not an error: a refetch of a failed query drops back to loading,
@@ -95,7 +98,12 @@ export function App() {
     retry: false,
   });
   if (me.data === null) return <Login />;
-  if (me.data) return <Inbox me={me.data.agent} />;
+  if (me.data) {
+    const { agent } = me.data;
+    const [screen, ...path] = hash.split('/');
+    if (screen === 'settings' && agent.role === 'admin') return <Settings me={agent} path={path} />;
+    return <Inbox me={agent} />;
+  }
   return (
     <main className="grid min-h-dvh place-items-center text-muted-foreground">
       {/* Counted, because each new try starts out with no error. */}

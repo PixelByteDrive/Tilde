@@ -4,28 +4,23 @@ import {
   createApiKey,
   createDb,
   agents,
-  mailboxes,
+  listAgents,
   retryDeadDeliveries,
   revokeApiKey,
   setPassword,
   setRole,
 } from '@tilde/db';
+import { addMailbox, type MailboxSettings, type Start } from '@tilde/mailboxes';
 import { loadConfig } from '@tilde/shared/config';
 import { diskStorage } from '@tilde/storage';
-import {
-  resendTransport,
-  type ServerConfig,
-  smtpImapTransport,
-  type SmtpImapConfig,
-} from '@tilde/transports';
+import type { ServerConfig, SmtpImapConfig } from '@tilde/transports';
 import { eq } from 'drizzle-orm';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
-import { connectMailbox } from './ingest';
-import { saveCredentials } from './mailbox';
 
 const USAGE = `bun run admin <command>
   create-agent <email> <name> [--admin]
+  list-agents
   set-role <email> <admin|agent>
   set-password <email>                 also signs them out
   create-key <name> [agent email]      no email makes an integration key
@@ -95,6 +90,10 @@ async function run() {
     const secret = await password('Password');
     const agent = await createAgent(db, { email: first, name, password: secret, role });
     console.log(`Created ${role} ${agent.id}`);
+  } else if (command === 'list-agents') {
+    for (const { email, name, role, hasAccess } of await listAgents(db)) {
+      console.log(`${role.padEnd(6)} ${email}  ${name}${hasAccess ? '' : '  (no access)'}`);
+    }
   } else if (command === 'set-role' && first && (rest[0] === 'admin' || rest[0] === 'agent')) {
     const [agent] = await db.select().from(agents).where(eq(agents.email, first.toLowerCase()));
     if (!agent) throw new Error(`No agent with email ${first}`);
@@ -123,24 +122,12 @@ async function run() {
   } else if (command === 'add-mailbox' && first && ['fresh', 'import'].includes(rest[0] ?? '')) {
     if (!config.secretKey) throw new Error('Set TILDE_SECRET_KEY first');
     const address = first.toLowerCase();
-    let settings;
-    if (values.resend) {
-      settings = { address, apiKey: await password('Resend API key') };
-      await resendTransport(settings).verify();
-    } else {
-      settings = await smtpImapSettings(address);
-      await smtpImapTransport(settings).verify();
-    }
-    const credentialsRef = await saveCredentials(storage, config.secretKey, settings);
-    const [mailbox] = await db
-      .insert(mailboxes)
-      .values({ address, transportType: values.resend ? 'resend' : 'smtp-imap', credentialsRef })
-      .returning();
+    const settings: MailboxSettings = values.resend
+      ? { type: 'resend', config: { address, apiKey: await password('Resend API key') } }
+      : { type: 'smtp-imap', config: await smtpImapSettings(address) };
     const deps = { db, storage, secretKey: config.secretKey };
-    await connectMailbox(deps, mailbox!.id, rest[0] as 'fresh' | 'import');
-    console.log(
-      `Mailbox ${mailbox!.id} connected. The running worker picks it up within a minute.`,
-    );
+    const mailbox = await addMailbox(deps, { address, settings, start: rest[0] as Start });
+    console.log(`Mailbox ${mailbox.id} connected. The running worker picks it up within a minute.`);
   } else {
     throw new Error(USAGE);
   }

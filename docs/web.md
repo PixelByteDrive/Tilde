@@ -26,6 +26,12 @@ ticket in the list offers snooze and resolve.
 Above the list are search, filters (status, assignee, tags) and compose, which writes to someone
 new and starts a ticket. A reply can be sent and the ticket snoozed in one step.
 
+Admins have a settings button beside their name. **Integrations** connects mailboxes: the settings
+are tried against the mail servers and nothing is saved unless they work. **Accounts** adds people,
+changes roles, sets passwords and removes access. Someone without access cannot sign in and their
+API keys are revoked, but what they wrote stays. A new password lets them back in. The last admin
+cannot be removed or made an agent.
+
 Messages longer than five lines are cut short, with **Show more** to read the rest.
 
 People are shown by their initials. IMAP and SMTP carry no profile pictures.

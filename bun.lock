@@ -8,6 +8,7 @@
         "@eslint/js": "^10.0.1",
         "@playwright/test": "1.66",
         "@tilde/db": "workspace:*",
+        "@tilde/mailboxes": "workspace:*",
         "@tilde/shared": "workspace:*",
         "@tilde/storage": "workspace:*",
         "@tilde/transports": "workspace:*",
@@ -31,8 +32,10 @@
         "@fastify/swagger": "^9.10.0",
         "@tilde/core": "workspace:*",
         "@tilde/db": "workspace:*",
+        "@tilde/mailboxes": "workspace:*",
         "@tilde/shared": "workspace:*",
         "@tilde/storage": "workspace:*",
+        "@tilde/transports": "workspace:*",
         "fastify": "^5.12.10",
         "ioredis": "^6.2.0",
         "zod": "^4.6",
@@ -75,6 +78,7 @@
       "dependencies": {
         "@tilde/core": "workspace:*",
         "@tilde/db": "workspace:*",
+        "@tilde/mailboxes": "workspace:*",
         "@tilde/shared": "workspace:*",
         "@tilde/storage": "workspace:*",
         "@tilde/threading": "workspace:*",
@@ -112,6 +116,16 @@
       },
       "devDependencies": {
         "drizzle-kit": "0.31.11",
+      },
+    },
+    "packages/mailboxes": {
+      "name": "@tilde/mailboxes",
+      "version": "0.0.0",
+      "dependencies": {
+        "@tilde/core": "workspace:*",
+        "@tilde/db": "workspace:*",
+        "@tilde/storage": "workspace:*",
+        "@tilde/transports": "workspace:*",
       },
     },
     "packages/rules": {
@@ -578,6 +592,8 @@
     "@tilde/core": ["@tilde/core@workspace:packages/core"],
 
     "@tilde/db": ["@tilde/db@workspace:packages/db"],
+
+    "@tilde/mailboxes": ["@tilde/mailboxes@workspace:packages/mailboxes"],
 
     "@tilde/rules": ["@tilde/rules@workspace:packages/rules"],
 

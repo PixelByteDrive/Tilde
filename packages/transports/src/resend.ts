@@ -1,3 +1,4 @@
+import { ConnectionProblem } from './problem';
 import { sendSmtp, type ServerConfig, verifySmtp } from './smtp';
 import type { InboundMessage, MailTransport } from './types';
 
@@ -21,11 +22,36 @@ interface Received {
   created_at: string;
 }
 
+interface Domain {
+  id: string;
+  name: string;
+}
+
+interface DnsRecord {
+  record: string;
+  type: string;
+  name: string;
+  value: string;
+  priority?: number;
+  status: string;
+}
+
+/** Whether mail to the address can reach Resend. */
+export interface ResendReceiving {
+  /** `missing`: the domain is not in the account. `disabled`: receiving is off for it. */
+  state: 'ready' | 'waiting' | 'disabled' | 'missing';
+  domain: string;
+  /** The MX record to add, once receiving is on. */
+  record: { name: string; value: string; priority: number } | null;
+}
+
 /** A place in the received list: when the email arrived, and its id to break ties. */
 interface Position {
   at: number;
   id: string;
 }
+
+const API_URL = 'https://api.resend.com';
 
 const START: Position = { at: 0, id: '' };
 
@@ -60,6 +86,54 @@ async function readRaw(response: Response, limit: number) {
   return { raw: raw.subarray(0, end < 0 ? limit : end + 4), oversized: true };
 }
 
+/** Reads one thing from the API. Null for something that no longer exists. */
+async function get<T>({ apiKey, apiUrl = API_URL }: ResendConfig, path: string): Promise<T | null> {
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch(`${apiUrl}${path}`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (response.ok) return (await response.json()) as T;
+    await response.body?.cancel();
+    if (response.status === 404) return null;
+    if (response.status !== 429 || attempt === 3) {
+      throw new Error(`Resend: HTTP ${response.status}`);
+    }
+    const seconds = Number(response.headers.get('retry-after')) || 1;
+    await new Promise((resolve) => setTimeout(resolve, Math.min(seconds, 10) * 1000));
+  }
+}
+
+export async function resendReceiving(config: ResendConfig): Promise<ResendReceiving> {
+  const domain = config.address.toLowerCase().split('@').at(-1)!;
+  let found: Domain | undefined;
+  let after: string | undefined;
+  do {
+    const query = new URLSearchParams({ limit: '100', ...(after && { after }) });
+    const page = await get<{ data: Domain[]; has_more?: boolean }>(config, `/domains?${query}`);
+    found = page?.data.find((d) => d.name.toLowerCase() === domain);
+    after = page?.has_more ? page.data.at(-1)?.id : undefined;
+  } while (!found && after);
+
+  const details =
+    found &&
+    (await get<{ capabilities?: { receiving?: string }; records?: DnsRecord[] }>(
+      config,
+      `/domains/${encodeURIComponent(found.id)}`,
+    ));
+  if (!details) return { state: 'missing', domain, record: null };
+  // The other MX record is for bounces of sent mail, and is filed under SPF.
+  const mx = details.records?.find((r) => r.type === 'MX' && r.record !== 'SPF');
+  if (details.capabilities?.receiving !== 'enabled' || !mx) {
+    return { state: 'disabled', domain, record: null };
+  }
+  return {
+    state: mx.status === 'verified' ? 'ready' : 'waiting',
+    domain,
+    record: { name: mx.name, value: mx.value, priority: mx.priority ?? 10 },
+  };
+}
+
 /**
  * Receives through Resend's API and sends through its SMTP server. Resend has no folders, so
  * there is no Sent history.
@@ -67,7 +141,6 @@ async function readRaw(response: Response, limit: number) {
 export function resendTransport(config: ResendConfig): MailTransport {
   const {
     apiKey,
-    apiUrl = 'https://api.resend.com',
     smtp = {
       host: 'smtp.resend.com',
       port: 465,
@@ -80,27 +153,12 @@ export function resendTransport(config: ResendConfig): MailTransport {
   } = config;
   const address = config.address.toLowerCase();
 
-  /** Null for something that no longer exists. */
-  async function get<T>(path: string): Promise<T | null> {
-    for (let attempt = 1; ; attempt++) {
-      const response = await fetch(`${apiUrl}${path}`, {
-        headers: { Authorization: `Bearer ${apiKey}` },
-        signal: AbortSignal.timeout(30_000),
-      });
-      if (response.ok) return (await response.json()) as T;
-      await response.body?.cancel();
-      if (response.status === 404) return null;
-      if (response.status !== 429 || attempt === 3) {
-        throw new Error(`Resend: HTTP ${response.status}`);
-      }
-      const seconds = Number(response.headers.get('retry-after')) || 1;
-      await new Promise((resolve) => setTimeout(resolve, Math.min(seconds, 10) * 1000));
-    }
-  }
-
   async function page(limit: number, after?: string) {
     const query = new URLSearchParams({ limit: String(limit), ...(after && { after }) });
-    const result = await get<{ data: Received[]; has_more: boolean }>(`/emails/receiving?${query}`);
+    const result = await get<{ data: Received[]; has_more: boolean }>(
+      config,
+      `/emails/receiving?${query}`,
+    );
     if (!result) throw new Error('Resend: cannot list received mail');
     return result;
   }
@@ -130,6 +188,7 @@ export function resendTransport(config: ResendConfig): MailTransport {
 
   async function download({ email, at }: { email: Received; at: number }) {
     const full = await get<{ raw: { download_url: string } | null }>(
+      config,
       `/emails/receiving/${encodeURIComponent(email.id)}`,
     );
     if (!full) return null; // Deleted since it was listed.
@@ -178,7 +237,13 @@ export function resendTransport(config: ResendConfig): MailTransport {
     },
 
     async verify() {
-      await page(1);
+      await page(1).catch((error: Error) => {
+        throw new ConnectionProblem(
+          /HTTP 40[013]/.test(error.message)
+            ? 'Resend refused the API key. It needs full access.'
+            : 'Cannot reach Resend. Try again in a moment.',
+        );
+      });
       await verifySmtp(smtp);
     },
 

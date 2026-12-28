@@ -1,0 +1,167 @@
+#!/bin/sh
+# Quick settings for an install: accounts, upgrades, backups. Run `tilde help`.
+# The installer links this onto your PATH.
+set -eu
+
+INSTALLER="${TILDE_INSTALL_URL:-https://github.com/PixelByteDrive/Tilde/releases/latest/download/install.sh}"
+
+USAGE='tilde [command]      with no command, shows a menu
+  accounts                        list who can sign in
+  add-account [--admin]           add an agent or an admin
+  reset-password [email]          also signs them out everywhere
+  role [email] [admin|agent]      change what someone may do
+  upgrade                         back up, then move to the newest release
+  backup [folder]                 back up the database and files
+  status                          show the version and what is running
+  logs [service]                  follow the logs
+  help                            show this'
+
+say() { printf '%s\n' "$*"; }
+die() {
+  printf '%s\n' "$*" >&2
+  exit 1
+}
+ask() { # question
+  printf '%s: ' "$1"
+  IFS= read -r answer || die 'No answer.'
+}
+
+export DOCKER_CLI_HINTS=false
+compose() { docker compose -f deploy/docker-compose.yml "$@"; }
+setting() { sed -n "s/^$1=//p" deploy/.env; }
+admin() { compose exec api bun apps/worker/src/admin.ts "$@"; }
+
+accounts() { admin list-agents; }
+
+add_account() { # [--admin]
+  role="${1:-}"
+  ask 'Their email'
+  email="$answer"
+  ask 'Their name'
+  name="$answer"
+  if [ -z "$role" ]; then
+    ask 'Make them an admin? (y/n)'
+    case "$answer" in [Yy]*) role=--admin ;; esac
+  fi
+  say 'Their password, at least 12 characters.'
+  admin create-agent "$email" "$name" ${role:+"$role"}
+}
+
+reset_password() { # [email]
+  email="${1:-}"
+  if [ -z "$email" ]; then
+    ask 'Their email'
+    email="$answer"
+  fi
+  admin set-password "$email"
+}
+
+change_role() { # [email] [role]
+  email="${1:-}"
+  role="${2:-}"
+  if [ -z "$email" ]; then
+    ask 'Their email'
+    email="$answer"
+  fi
+  if [ -z "$role" ]; then
+    ask 'New role, admin or agent'
+    role="$answer"
+  fi
+  admin set-role "$email" "$role"
+}
+
+# The installer is also the upgrader, so there is one way to do it.
+upgrade() {
+  script="$(mktemp)"
+  if curl -fsSL "$INSTALLER" -o "$script"; then
+    status=0
+    TILDE_DIR="$PWD" sh "$script" || status=$?
+  else
+    status=1
+    say "Could not download $INSTALLER" >&2
+  fi
+  rm -f "$script"
+  return "$status"
+}
+
+back_up() { # [folder, relative to where you ran the command]
+  case "${1:-}" in
+    '') sh deploy/backup.sh backups ;;
+    /*) sh deploy/backup.sh "$1" ;;
+    *) sh deploy/backup.sh "$caller/$1" ;;
+  esac
+}
+
+status() {
+  say "Tilde $(setting TILDE_VERSION) in $PWD"
+  say "https://$(setting TILDE_DOMAIN)"
+  compose ps
+}
+
+menu() {
+  while :; do
+    say ''
+    say "Tilde $(setting TILDE_VERSION)"
+    say '  1) List accounts       5) Upgrade'
+    say '  2) Add an account      6) Back up'
+    say '  3) Reset a password    7) Status'
+    say '  4) Change a role       8) Recent logs'
+    say '  q) Quit'
+    printf 'Choose: '
+    IFS= read -r choice || return 0
+    # A failed action says why, and leaves you at the menu.
+    case "$choice" in
+      1) accounts || true ;;
+      2) add_account || true ;;
+      3) reset_password || true ;;
+      4) change_role || true ;;
+      # This file may have just been replaced, so do not carry on running it.
+      5)
+        upgrade
+        exit
+        ;;
+      6) back_up || true ;;
+      7) status || true ;;
+      8) compose logs --tail 50 api worker || true ;;
+      q | Q) return 0 ;;
+    esac
+  done
+}
+
+main() {
+  command="${1:-menu}"
+  [ $# = 0 ] || shift
+  case "$command" in
+    help | -h | --help)
+      say "$USAGE"
+      return
+      ;;
+  esac
+
+  # Find the install this file belongs to, following the link on PATH.
+  self="$0"
+  while [ -L "$self" ]; do self="$(readlink "$self")"; done
+  caller="$PWD"
+  cd "$(dirname "$self")/.."
+  [ -f deploy/.env ] || die "No Tilde install in $PWD."
+  command -v docker >/dev/null || die 'Docker is not installed.'
+  docker info >/dev/null 2>&1 ||
+    die 'Cannot reach Docker. Start it, or run this as a user who may use it (for example with sudo).'
+
+  case "$command" in
+    menu) menu ;;
+    accounts) accounts ;;
+    add-account) add_account "$@" ;;
+    reset-password) reset_password "$@" ;;
+    role) change_role "$@" ;;
+    upgrade) upgrade ;;
+    backup) back_up "$@" ;;
+    status) status ;;
+    logs) compose logs -f --tail 100 "$@" ;;
+    *) die "$USAGE" ;;
+  esac
+}
+
+# The whole file is read before it runs, so an upgrade can replace it.
+main "$@"
+exit

@@ -6,6 +6,7 @@ import {
   KeyboardIcon,
   LogOutIcon,
   PanelLeftCloseIcon,
+  SettingsIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -90,6 +91,13 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
               {me.role === 'admin' ? 'Admin' : 'Agent'}
             </p>
           </div>
+          {me.role === 'admin' && (
+            <Button variant="ghost" size="icon-sm" quiet asChild>
+              <a href="#settings" aria-label="Settings" title="Settings">
+                <SettingsIcon />
+              </a>
+            </Button>
+          )}
           <Button
             variant="outline"
             size="icon-sm"

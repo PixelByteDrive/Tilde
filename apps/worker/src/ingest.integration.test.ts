@@ -23,8 +23,8 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestDb, type TestDb } from '../../../packages/db/src/testing';
 import { ingestMessage } from './incoming';
-import { connectMailbox, startIngest, syncMailbox } from './ingest';
-import { openTransport, saveCredentials } from './mailbox';
+import { connectMailbox, openTransport, saveCredentials } from '@tilde/mailboxes';
+import { startIngest, syncMailbox } from './ingest';
 
 const secretKey = 'test-secret-key-that-is-long-enough-for-hmac';
 let test: TestDb;
