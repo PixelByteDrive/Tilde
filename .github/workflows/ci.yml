@@ -62,3 +62,7 @@ jobs:
       # A self-hosted runner keeps volumes, and the next run has a new database password.
       - if: always()
         run: docker compose -f deploy/docker-compose.yml down -v
+      # Every build leaves about 1 GB behind. Enough of them filled the disk that a real install on
+      # this machine writes to, which stopped its mail.
+      - if: always()
+        run: docker builder prune -af --max-used-space 2gb
