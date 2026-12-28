@@ -32,6 +32,19 @@
   Links to a merged ticket now open the one that replaced it.
 - In the API: `/rules`, `PATCH /macros/:id` and `PATCH /views/:id`. A macro or rule that names a person,
   team, mailbox, ticket or macro that does not exist is now refused, and errors say which part to fix.
+- Attach files to replies, notes and new messages: choose them, drop them on the message box, or paste
+  them. A message can carry 25 MB. If you run your own reverse proxy in front of Tilde, let it pass
+  request bodies of 26 MB.
+- Everyone can write a signature, under Settings, which now opens for agents too. It goes under the
+  replies and new messages they send, and can be left out of a single one. Nobody has one until they
+  write it.
+- Drafts are kept on the server, so they survive a reload and follow you to another device. New
+  messages you close are under Drafts, above the tickets. Only you can see yours.
+- Backups no longer fail when a file is being uploaded or removed at that moment.
+- In the API: `POST /uploads`, `uploadIds`, `signature` and `draftVersion` when sending, `/drafts`,
+  `/conversations/:id/drafts`, and `PATCH /me`. An agent's key now adds that agent's signature, if they
+  wrote one; send `"signature": false` to leave it out.
+- The upgrade adds two tables and a column. Nothing that is there changes.
 
 ## 0.6.0 - 2026-12-28
 

@@ -95,7 +95,7 @@ test('an admin manages mailboxes and accounts', async ({ page, browser }) => {
   await theirs.screenshot({ path: 'test-results/forgot-password.png' });
   await theirs.getByRole('button', { name: 'Back to sign in' }).click();
   await signIn(theirs, email, 'first long password');
-  await expect(theirs.getByRole('link', { name: 'Settings' })).toBeHidden();
+  await expect(theirs.getByRole('link', { name: 'Settings' })).toBeVisible();
   await theirs.goto('/#settings/accounts');
   await expect(theirs.getByRole('heading', { name: 'Accounts' })).toBeHidden();
 
