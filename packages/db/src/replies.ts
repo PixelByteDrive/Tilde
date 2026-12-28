@@ -101,12 +101,14 @@ export function queueReply(db: Executor, { storage, secretKey }: Outbox, reply: 
     if (to.length === 0 || [...to, ...cc].some((address) => !address.includes('@'))) {
       throw new Rejected(strings.errors.badRecipients, 400);
     }
+    // Gmail only threads a reply whose subject matches, so our placeholder is never sent.
+    const original = subject === strings.mail.noSubject ? '' : subject;
     const outbound: OutboundMessage = {
       ...headers,
       from: { address: mailbox.address, name: mailbox.fromName ?? undefined },
       to,
       cc,
-      subject: reply.opening || /^re:/i.test(subject) ? subject : `Re: ${subject}`,
+      subject: reply.opening || /^re:/i.test(original) ? original : `Re: ${original}`.trimEnd(),
       text: reply.text,
       html: reply.html,
       autoSubmitted: reply.automatic,
