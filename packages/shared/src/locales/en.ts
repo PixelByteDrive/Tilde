@@ -19,6 +19,8 @@ export const strings = {
     password: 'Password',
     save: 'Save',
     send: 'Send',
+    tryAgain: 'Try again',
+    undo: 'Undo',
   },
 
   copy: {
@@ -192,7 +194,7 @@ export const strings = {
 
   merge: {
     title: 'Merge into another ticket',
-    description: 'Choose the ticket to keep. Everything in this one moves there.',
+    description: 'Choose the ticket to keep. Everything in this one moves there, drafts included.',
     search: 'Search for the ticket to keep',
     searchPlaceholder: 'A name, an address, or words from it',
     sameCustomer: (name: string) => `Other tickets from ${name}`,
@@ -230,7 +232,6 @@ export const strings = {
   message: {
     state: { queued: 'Waiting to send', sending: 'Sending…', sent: 'Sent', failed: 'Not sent' },
     internalNote: 'internal note',
-    size: (kilobytes: number) => `${kilobytes} KB`,
     download: (filename: string) => `Download ${filename}`,
     sendAgain: 'Send again',
     emailBody: 'Email body',
@@ -299,6 +300,9 @@ export const strings = {
     accounts: 'Accounts',
     rules: 'Rules',
     macros: 'Macros',
+    signature: 'Signature',
+    team: 'Team',
+    personal: 'Personal',
     location: 'You are here',
   },
 
@@ -621,6 +625,39 @@ export const strings = {
     },
   },
 
+  signature: {
+    title: 'Signature',
+    intro: 'Goes under every reply and new message you send, whichever mailbox it is from.',
+    hint: 'Internal notes and automatic mail never have one, and you can leave it out of a single message. Save it empty to have none. Mail already sent stays as it is.',
+    saved: 'Signature saved',
+    removed: 'Signature removed',
+    yours: 'Your signature',
+    leaveOut: 'Leave out signature',
+    add: 'Add signature',
+  },
+
+  drafts: {
+    title: 'Drafts',
+    noSubject: '(no subject)',
+    nobody: 'To nobody yet',
+    waiting: '(draft)',
+    saving: 'Saving…',
+    saved: 'Draft saved',
+    uploading: 'Uploading…',
+    notSaved: 'Not saved',
+    notSavedYet: 'Not saved. Trying again…',
+    notSavedBecause: (reason: string) => `Not saved. ${reason}`,
+    discard: 'Discard draft',
+    discarded: 'Draft discarded',
+    notDiscarded: 'Could not discard the draft',
+    conflict: 'This draft was changed somewhere else',
+    gone: 'This draft was sent or discarded somewhere else',
+    otherText: (text: string) => `The other version says: “${text}”`,
+    keepMine: 'Keep this version',
+    takeOther: 'Use the other version',
+    discardMine: 'Discard this too',
+  },
+
   /** About files on messages, said by the web app before an upload and by the API after it. */
   files: {
     attach: 'Attach files',
@@ -635,6 +672,7 @@ export const strings = {
     remove: (filename: string) => `Remove ${filename}`,
     added: (filename: string) => `Attached ${filename}`,
     removed: (filename: string) => `Removed ${filename}`,
+    dismiss: (filename: string) => `Dismiss the message about ${filename}`,
     refused: (filename: string, reason: string) => `${filename} is not attached. ${reason}`,
     again: (filename: string) => `Try ${filename} again`,
     tooLarge: 'It is larger than 25 MB.',

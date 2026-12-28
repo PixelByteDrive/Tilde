@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Mailbox } from '@tilde/shared';
-import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
@@ -9,42 +8,46 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner';
 import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
-import { requestKey, useMessageEditor } from './editor';
+import { useDraft } from './drafts';
+import { DropZone } from './Files';
 import { Problem } from './Problem';
 import { RecipientFields } from './RecipientFields';
 import { complete, recipients } from './recipients';
-import { RichText } from './RichText';
+import { canSend, WritingActions, WritingBox } from './Writing';
 
-/** Writes to people who have not written in, which starts a ticket. */
-export function Compose({ onClose }: { onClose: () => void }) {
-  const [people, setPeople] = useState(recipients);
-  const [subject, setSubject] = useState('');
-  const [mailboxId, setMailboxId] = useState<number>();
-  const request = useRef(requestKey());
+/**
+ * Writes to people who have not written in, which starts a ticket. `id` names the draft, which
+ * stays when this is closed.
+ */
+export function Compose({ id, onClose }: { id: string; onClose: () => void }) {
+  const { draft, state } = useDraft({ id });
+  const { subject, mailboxId } = state.body;
   const mailboxes = useQuery({
     queryKey: ['mailboxes'],
     queryFn: () => api<{ items: Mailbox[] }>('/mailboxes'),
     refetchInterval: false,
   });
   const from = mailboxId ?? mailboxes.data?.items[0]?.id;
-  const { editor, empty } = useMessageEditor({
-    label: strings.composer.message,
-    onSubmit: () => submit(),
-  });
+  const people = state.body.recipients ?? recipients();
+  const addresses = complete(people);
 
   const send = useChange(async () => {
-    const { id } = await api<{ id: number }>('/conversations', {
-      ...addresses,
-      subject,
-      html: editor.getHTML(),
-      mailboxId: from,
-      requestId: request.current,
-    });
-    location.hash = String(id);
+    const created = await draft.send(({ body, draftVersion, requestId }) =>
+      api<{ id: number }>('/conversations', {
+        ...addresses,
+        subject: body.subject,
+        html: body.html,
+        uploadIds: body.files.map((file) => file.id),
+        signature: !body.leaveOutSignature,
+        mailboxId: from,
+        draftVersion,
+        requestId,
+      }),
+    );
+    location.hash = String(created.id);
     onClose();
   });
-  const addresses = complete(people);
-  const ready = !empty && addresses && subject.trim() !== '' && !send.isPending;
+  const ready = addresses && subject.trim() !== '' && canSend(state);
   function submit() {
     if (ready) send.mutate();
   }
@@ -52,52 +55,65 @@ export function Compose({ onClose }: { onClose: () => void }) {
   return (
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="gap-3 p-4 sm:max-w-xl" aria-describedby={undefined}>
-        <DialogHeader>
-          <DialogTitle>{strings.compose.title}</DialogTitle>
-        </DialogHeader>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
-        >
-          <FieldGroup className="gap-4">
-            {(mailboxes.data?.items.length ?? 0) > 1 && (
-              <Field>
-                <FieldLabel htmlFor="from">{strings.compose.from}</FieldLabel>
-                <NativeSelect
-                  id="from"
-                  value={from}
-                  onChange={(event) => setMailboxId(Number(event.target.value))}
-                >
-                  {mailboxes.data!.items.map((mailbox) => (
-                    <NativeSelectOption key={mailbox.id} value={mailbox.id}>
-                      {mailbox.address}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </Field>
-            )}
-            <RecipientFields value={people} onChange={setPeople} autoFocus />
-            <Field>
-              <FieldLabel htmlFor="subject">{strings.compose.subject}</FieldLabel>
-              <Input
-                id="subject"
-                value={subject}
-                maxLength={500}
-                onChange={(event) => setSubject(event.target.value)}
+        <DropZone draft={draft}>
+          <DialogHeader className="mb-3">
+            <DialogTitle>{strings.compose.title}</DialogTitle>
+          </DialogHeader>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              submit();
+            }}
+          >
+            <FieldGroup className="gap-4">
+              {(mailboxes.data?.items.length ?? 0) > 1 && (
+                <Field>
+                  <FieldLabel htmlFor="from">{strings.compose.from}</FieldLabel>
+                  <NativeSelect
+                    id="from"
+                    value={from}
+                    onChange={(event) => draft.change({ mailboxId: Number(event.target.value) })}
+                  >
+                    {mailboxes.data!.items.map((mailbox) => (
+                      <NativeSelectOption key={mailbox.id} value={mailbox.id}>
+                        {mailbox.address}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              )}
+              <RecipientFields
+                key={state.epoch}
+                value={people}
+                onChange={(next) => draft.change({ recipients: next })}
+                autoFocus
               />
-            </Field>
-            <Field>
-              <RichText editor={editor} />
-            </Field>
-            <Problem error={send.error} />
-            <Button type="submit" size="sm" className="self-start" disabled={!ready}>
-              {send.isPending && <Spinner data-icon="inline-start" />}
-              {strings.common.send}
-            </Button>
-          </FieldGroup>
-        </form>
+              <Field>
+                <FieldLabel htmlFor="subject">{strings.compose.subject}</FieldLabel>
+                <Input
+                  id="subject"
+                  value={subject}
+                  maxLength={500}
+                  onChange={(event) => draft.change({ subject: event.target.value })}
+                />
+              </Field>
+              <WritingBox
+                draft={draft}
+                state={state}
+                label={strings.composer.message}
+                signed
+                onSubmit={submit}
+              />
+              <Problem error={send.error} />
+              <WritingActions draft={draft} state={state} onDiscard={onClose}>
+                <Button type="submit" size="sm" disabled={!ready}>
+                  {send.isPending && <Spinner data-icon="inline-start" />}
+                  {strings.common.send}
+                </Button>
+              </WritingActions>
+            </FieldGroup>
+          </form>
+        </DropZone>
       </DialogContent>
     </Dialog>
   );

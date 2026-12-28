@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/sidebar';
 import { strings } from '@tilde/shared/strings';
 import { api } from './api';
+import { drafts } from './drafts';
 import { Drawer } from './Drawer';
 import { PersonAvatar } from './PersonAvatar';
 import { ResizeHandle } from './ResizeHandle';
@@ -39,7 +40,9 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
 
   async function signOut() {
     try {
+      await drafts.save();
       await api('/auth/logout', {});
+      drafts.forget();
       await queries.resetQueries();
     } catch (error) {
       toast.error(strings.sidebar.signOutFailed, { description: (error as Error).message });
@@ -95,17 +98,15 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
               <p className="truncate text-sm font-medium">{me.name}</p>
               <p className="truncate text-xs text-muted-foreground">{strings.roles[me.role]}</p>
             </div>
-            {me.role === 'admin' && (
-              <Button variant="ghost" size="icon-sm" quiet asChild>
-                <a
-                  href="#settings"
-                  aria-label={strings.sidebar.settings}
-                  title={strings.sidebar.settings}
-                >
-                  <SettingsIcon />
-                </a>
-              </Button>
-            )}
+            <Button variant="ghost" size="icon-sm" quiet asChild>
+              <a
+                href="#settings"
+                aria-label={strings.sidebar.settings}
+                title={strings.sidebar.settings}
+              >
+                <SettingsIcon />
+              </a>
+            </Button>
             <Button
               variant="outline"
               className="text-muted-foreground"

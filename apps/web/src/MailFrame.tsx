@@ -34,7 +34,13 @@ function passOnRightClicks(frame: HTMLIFrameElement, body: HTMLElement) {
  * colours of its own, so the text can follow the theme. The frame does that by itself, so a
  * change of theme does not load it again.
  */
-export function MailFrame({ html }: { html: string }) {
+export function MailFrame({
+  html,
+  title = strings.message.emailBody,
+}: {
+  html: string;
+  title?: string;
+}) {
   const frame = useRef<HTMLIFrameElement>(null);
   const observer = useRef<ResizeObserver>(null);
   useEffect(() => () => observer.current?.disconnect(), []);
@@ -51,7 +57,7 @@ export function MailFrame({ html }: { html: string }) {
   return (
     <iframe
       ref={frame}
-      title={strings.message.emailBody}
+      title={title}
       className="block h-6 w-full border-0"
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       srcDoc={document}

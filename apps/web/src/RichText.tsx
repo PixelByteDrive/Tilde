@@ -9,7 +9,7 @@ import {
   StrikethroughIcon,
   UnderlineIcon,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   InputGroup,
   InputGroupAddon,
@@ -64,8 +64,8 @@ const TOOLS = [
   },
 ];
 
-/** A message box with its formatting buttons. */
-export function RichText({ editor }: { editor: Editor }) {
+/** A message box with its formatting buttons. `children` go under the text. */
+export function RichText({ editor, children }: { editor: Editor; children?: ReactNode }) {
   const [linking, setLinking] = useState(false);
   const address = useRef<HTMLInputElement>(null);
   const active = useEditorState({
@@ -157,6 +157,7 @@ export function RichText({ editor }: { editor: Editor }) {
         </InputGroupAddon>
       )}
       <EditorContent editor={editor} className="w-full" />
+      {children}
     </InputGroup>
   );
 }

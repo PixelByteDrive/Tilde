@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { Conversation } from '@tilde/shared';
 import { cn } from 'cn';
 import { AlarmClockIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -17,20 +17,16 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useShortcuts } from '@/lib/keys';
 import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
-import { editorAttributes, requestKey, useMessageEditor } from './editor';
+import { useDraft, useSavedDrafts } from './drafts';
+import { DropZone } from './Files';
 import { Problem } from './Problem';
 import { RecipientFields } from './RecipientFields';
-import { complete, recipients, type Recipients } from './recipients';
-import { RichText } from './RichText';
+import { complete, recipients } from './recipients';
 import { ShortcutMenu } from './ShortcutMenu';
 import { SNOOZES } from './snooze';
+import { canSend, useTextFocus, WritingActions, WritingBox } from './Writing';
 
 type Mode = 'reply' | 'note';
-
-/** Unsent text, per ticket, so that moving around loses nothing and crosses nothing over. */
-const drafts = new Map<string, string>();
-/** The recipients someone has changed, per ticket. Any other ticket follows its defaults. */
-const chosen = new Map<number, Recipients>();
 
 const label = (mode: Mode) => (mode === 'reply' ? strings.composer.reply : strings.composer.note);
 
@@ -42,24 +38,15 @@ interface Props {
 
 export function Composer({ id, replyTo }: Props) {
   const [mode, setMode] = useState<Mode>('reply');
-  const [edited, setEdited] = useState(chosen.get(id));
-  const people = edited ?? recipients(replyTo);
+  useSavedDrafts(id);
+  const drafts = {
+    reply: useDraft({ conversationId: id, kind: 'reply' }),
+    note: useDraft({ conversationId: id, kind: 'note' }),
+  };
+  const { draft, state } = drafts[mode];
+  const people = state.body.recipients ?? recipients(replyTo);
   const addresses = complete(people);
-  // The same key is sent again if a send is retried, so it cannot go out twice.
-  const request = useRef(requestKey());
-  // The editor keeps the handlers it was made with, so this reaches the current mode.
-  const current = useRef(mode);
-  const { editor, empty } = useMessageEditor({
-    label: label('reply'),
-    content: drafts.get(`${id}:reply`),
-    onChange: (html) => {
-      drafts.set(`${id}:${current.current}`, html);
-      request.current = requestKey();
-    },
-    onSubmit: () => {
-      if (ready) send.mutate(undefined);
-    },
-  });
+  const text = useTextFocus();
 
   const macros = useQuery({
     queryKey: ['macros'],
@@ -69,16 +56,21 @@ export function Composer({ id, replyTo }: Props) {
 
   /** With `snooze`, the ticket is put away for that many minutes once the reply is queued. */
   const send = useChange(async (snooze: number | undefined) => {
-    const path = `/conversations/${id}/${mode === 'reply' ? 'replies' : 'notes'}`;
-    const html = editor.getHTML();
-    await api(
-      path,
-      mode === 'reply' ? { html, ...addresses, requestId: request.current } : { html },
-    );
-    request.current = requestKey();
-    drafts.delete(`${id}:${mode}`);
-    if (mode === 'reply') choose(undefined);
-    if (current.current === mode) editor.commands.clearContent();
+    await draft.send(({ body, draftVersion, requestId }) => {
+      const message = {
+        html: body.html,
+        uploadIds: body.files.map((file) => file.id),
+        draftVersion,
+      };
+      return mode === 'note'
+        ? api(`/conversations/${id}/notes`, message)
+        : api(`/conversations/${id}/replies`, {
+            ...message,
+            ...addresses,
+            signature: !body.leaveOutSignature,
+            requestId,
+          });
+    });
     if (snooze) {
       const actions = [{ type: 'snooze', minutes: snooze }];
       await api(`/conversations/${id}/actions`, { actions });
@@ -86,88 +78,111 @@ export function Composer({ id, replyTo }: Props) {
   });
   const macro = useChange((macroId: number) => api(`/conversations/${id}/macros/${macroId}`, {}));
 
-  function choose(next: Recipients | undefined) {
-    if (next) chosen.set(id, next);
-    else chosen.delete(id);
-    setEdited(next);
-    request.current = requestKey();
-  }
-
-  function change(next: Mode) {
-    setMode(next);
-    current.current = next;
-    editor.setOptions({
-      editorProps: { ...editor.options.editorProps, attributes: editorAttributes(label(next)) },
-    });
-    editor.commands.setContent(drafts.get(`${id}:${next}`) ?? '', { emitUpdate: false });
-  }
-
   function focus(next: Mode) {
-    if (next !== current.current) change(next);
-    editor.view.focus();
+    if (next === mode) return text.now?.();
+    text.wanted = true;
+    setMode(next);
   }
   useShortcuts({ r: () => focus('reply'), n: () => focus('note') });
 
-  const ready = !empty && !send.isPending && (mode === 'note' || addresses !== null);
+  const ready = canSend(state) && (mode === 'note' || addresses !== null);
+  /** Marks the kind that is not on screen when something is waiting in it. */
+  const waiting = (kind: Mode) =>
+    kind !== mode &&
+    !drafts[kind].draft.blank && (
+      <>
+        <span className="size-1.5 rounded-full bg-info" />
+        <span className="sr-only">{strings.drafts.waiting}</span>
+      </>
+    );
 
   return (
     <>
       <Separator />
-      <div className={cn('grid gap-2 px-4 py-3', mode === 'note' && 'bg-note')}>
-        <div className="flex flex-wrap items-center gap-2">
-          <ToggleGroup
-            type="single"
-            size="sm"
-            value={mode}
-            aria-label={strings.composer.writeA}
-            // Empty when the one already chosen is pressed again.
-            onValueChange={(next) => next && change(next as Mode)}
-          >
-            <ToggleGroupItem value="reply">{label('reply')}</ToggleGroupItem>
-            <ToggleGroupItem value="note">{label('note')}</ToggleGroupItem>
-          </ToggleGroup>
-          {!!macros.data?.items.length && (
-            <ShortcutMenu
-              label={strings.composer.macros}
-              options={macros.data.items.map((m) => ({
-                label: m.name,
-                choose: () => macro.mutate(m.id),
-              }))}
+      <DropZone draft={draft}>
+        {/* Never so tall that the messages above it are gone. What does not fit scrolls. */}
+        <div
+          className={cn(
+            'grid max-h-[75dvh] grid-rows-[minmax(0,1fr)_auto] gap-2 px-4 py-3',
+            mode === 'note' && 'bg-note',
+          )}
+        >
+          <div className="-m-1 grid content-start gap-2 overflow-y-auto p-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <ToggleGroup
+                type="single"
+                size="sm"
+                value={mode}
+                aria-label={strings.composer.writeA}
+                // Empty when the one already chosen is pressed again.
+                onValueChange={(next) => next && setMode(next as Mode)}
+              >
+                <ToggleGroupItem value="reply">
+                  {label('reply')}
+                  {waiting('reply')}
+                </ToggleGroupItem>
+                <ToggleGroupItem value="note">
+                  {label('note')}
+                  {waiting('note')}
+                </ToggleGroupItem>
+              </ToggleGroup>
+              {!!macros.data?.items.length && (
+                <ShortcutMenu
+                  label={strings.composer.macros}
+                  options={macros.data.items.map((m) => ({
+                    label: m.name,
+                    choose: () => macro.mutate(m.id),
+                  }))}
+                />
+              )}
+              {mode === 'note' && (
+                <span className="text-xs text-muted-foreground">{strings.composer.teamOnly}</span>
+              )}
+            </div>
+            {mode === 'reply' && (
+              <RecipientFields
+                key={state.epoch}
+                value={people}
+                onChange={(next) => draft.change({ recipients: next })}
+              />
+            )}
+            <WritingBox
+              draft={draft}
+              state={state}
+              label={label(mode)}
+              signed={mode === 'reply'}
+              focus={text}
+              onSubmit={() => ready && send.mutate(undefined)}
             />
-          )}
-          {mode === 'note' && (
-            <span className="text-xs text-muted-foreground">{strings.composer.teamOnly}</span>
-          )}
+            <Problem error={send.error ?? macro.error} />
+          </div>
+          <WritingActions draft={draft} state={state}>
+            <Button size="sm" disabled={!ready} onClick={() => send.mutate(undefined)}>
+              {send.isPending && <Spinner data-icon="inline-start" />}
+              {mode === 'reply' ? strings.composer.sendReply : strings.composer.addNote}
+            </Button>
+            {mode === 'reply' && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" disabled={!ready}>
+                    <AlarmClockIcon data-icon="inline-start" />
+                    {strings.composer.sendAndSnooze}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="min-w-36">
+                  <DropdownMenuGroup>
+                    {SNOOZES.map(({ label, minutes }) => (
+                      <DropdownMenuItem key={label} onSelect={() => send.mutate(minutes())}>
+                        {label}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </WritingActions>
         </div>
-        {mode === 'reply' && <RecipientFields value={people} onChange={choose} />}
-        <RichText editor={editor} />
-        <Problem error={send.error ?? macro.error} />
-        <div className="flex items-center gap-3">
-          <Button size="sm" disabled={!ready} onClick={() => send.mutate(undefined)}>
-            {send.isPending && <Spinner data-icon="inline-start" />}
-            {mode === 'reply' ? strings.composer.sendReply : strings.composer.addNote}
-          </Button>
-          {mode === 'reply' && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" disabled={!ready}>
-                  <AlarmClockIcon data-icon="inline-start" />
-                  {strings.composer.sendAndSnooze}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="min-w-36">
-                <DropdownMenuGroup>
-                  {SNOOZES.map(({ label, minutes }) => (
-                    <DropdownMenuItem key={label} onSelect={() => send.mutate(minutes())}>
-                      {label}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </div>
-      </div>
+      </DropZone>
     </>
   );
 }

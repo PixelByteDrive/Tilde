@@ -10,6 +10,13 @@ const queries = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchInterval: 5000 } },
 });
 
+// A file dropped beside a message box would otherwise open in place of Tilde.
+for (const type of ['dragover', 'drop'] as const) {
+  addEventListener(type, (event) => {
+    if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+  });
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queries}>
