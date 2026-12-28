@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-27
 
 - Mailboxes can use Resend instead of IMAP and SMTP.
 - The setup wizard asks which of the two to connect, or neither yet.
