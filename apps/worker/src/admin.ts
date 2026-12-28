@@ -11,7 +11,12 @@ import {
 } from '@tilde/db';
 import { loadConfig } from '@tilde/shared/config';
 import { diskStorage } from '@tilde/storage';
-import { type ServerConfig, smtpImapTransport, type SmtpImapConfig } from '@tilde/transports';
+import {
+  resendTransport,
+  type ServerConfig,
+  smtpImapTransport,
+  type SmtpImapConfig,
+} from '@tilde/transports';
 import { eq } from 'drizzle-orm';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
@@ -27,7 +32,8 @@ const USAGE = `bun run admin <command>
   retry-webhooks
   add-mailbox <address> <fresh|import> --imap host:port --smtp host:port
               [--user name] [--security tls|starttls]
-Passwords are asked for, or read from TILDE_PASSWORD.`;
+  add-mailbox <address> <fresh|import> --resend
+Passwords and API keys are asked for, or read from TILDE_PASSWORD.`;
 
 /** Never taken as an argument, which would leave it in shell history and the process list. */
 function password(label: string): Promise<string> {
@@ -63,12 +69,22 @@ const { positionals, values } = parseArgs({
     user: { type: 'string' },
     security: { type: 'string', default: 'tls' },
     admin: { type: 'boolean' },
+    resend: { type: 'boolean' },
   },
 });
 const [command, first, ...rest] = positionals;
 const config = loadConfig();
 const db = createDb(config.databaseUrl);
 const storage = diskStorage(config.storageDir);
+
+async function smtpImapSettings(address: string): Promise<SmtpImapConfig> {
+  const security = values.security as ServerConfig['security'];
+  if (!['tls', 'starttls', 'none'].includes(security)) throw new Error(USAGE);
+  const imap = server(values.imap, security);
+  const smtp = server(values.smtp, security);
+  const auth = { user: values.user ?? address, password: await password('Mailbox password') };
+  return { imap: { ...imap, auth }, smtp: { ...smtp, auth } };
+}
 
 async function run() {
   if (command === 'create-agent' && first && rest[0]) {
@@ -101,18 +117,19 @@ async function run() {
     console.log(`Queued ${await retryDeadDeliveries(db)} again`);
   } else if (command === 'add-mailbox' && first && ['fresh', 'import'].includes(rest[0] ?? '')) {
     if (!config.secretKey) throw new Error('Set TILDE_SECRET_KEY first');
-    const security = values.security as ServerConfig['security'];
-    if (!['tls', 'starttls', 'none'].includes(security)) throw new Error(USAGE);
     const address = first.toLowerCase();
-    const imap = server(values.imap, security);
-    const smtp = server(values.smtp, security);
-    const auth = { user: values.user ?? address, password: await password('Mailbox password') };
-    const settings: SmtpImapConfig = { imap: { ...imap, auth }, smtp: { ...smtp, auth } };
-    await smtpImapTransport(settings).verify();
+    let settings;
+    if (values.resend) {
+      settings = { address, apiKey: await password('Resend API key') };
+      await resendTransport(settings).verify();
+    } else {
+      settings = await smtpImapSettings(address);
+      await smtpImapTransport(settings).verify();
+    }
     const credentialsRef = await saveCredentials(storage, config.secretKey, settings);
     const [mailbox] = await db
       .insert(mailboxes)
-      .values({ address, transportType: 'smtp-imap', credentialsRef })
+      .values({ address, transportType: values.resend ? 'resend' : 'smtp-imap', credentialsRef })
       .returning();
     const deps = { db, storage, secretKey: config.secretKey };
     await connectMailbox(deps, mailbox!.id, rest[0] as 'fresh' | 'import');

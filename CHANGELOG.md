@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Mailboxes can use Resend instead of IMAP and SMTP.
+
 ## 0.1.1 - 2026-12-27
 
 - A one-line install with a setup wizard, which also upgrades.
