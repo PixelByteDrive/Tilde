@@ -34,17 +34,26 @@ its messages may belong to another. **Mark as checked** removes the mark.
 
 Right-clicking (or, on a phone, a long press on a ticket) offers what can be done to a thing:
 
-- **A ticket in a list**: claim, assign, snooze, resolve or reopen, spam, mark as
-  checked, open in a new tab, copy its
-  link or the customer's address.
-- **A message**: copy its text, or send it again if it failed.
+- **A ticket in a list**: claim, assign, snooze, resolve or reopen, merge, spam, mark as checked,
+  open in a new tab, copy its link or the customer's address.
+- **A message**: copy its text, split it off, or send it again if it failed.
 - **The customer, a mailbox or an account**: copy the address, and for the last two what their
   buttons do.
 
 Links and selected text keep the browser's own menu.
 
-Above the list are search, filters (status, assignee, tags) and compose, which writes to
-new people and starts a ticket with the first of them. A reply can be sent and the ticket snoozed in one step.
+Above the list are search, filters (status, assignee, tags, and mailbox and team when there are
+several to choose from) and compose, which writes to new people and starts a
+ticket with the first of them. The filters can be kept as a [view](views.md). A reply can be sent and the ticket snoozed in one step.
+
+The menu beside Resolve has two more:
+
+- **Merge into another ticket** moves everything into a ticket you choose, which is the one that stays.
+  The same customer's other tickets come first, and any other can be searched for. The merged ticket
+  leaves every list, and links to it open the one that stays. It cannot be undone, and spam and trash
+  cannot take part.
+- **Split into a new ticket** moves the messages you choose, with their attachments. At least one has
+  to stay, because a ticket cannot be left empty.
 
 Admins have a settings button beside their name. **Integrations** connects mailboxes: the settings
 are tried against the mail servers and nothing is saved unless they work. **Sender name** is what
@@ -54,6 +63,9 @@ Gmail, for one, uses the photo of the sending address's Google account.
 **Accounts** adds people, changes roles, sends password resets and removes access. Someone without
 access cannot sign in and their API keys are revoked, but what they wrote stays. **Restore** lets
 them back in. The last admin cannot be removed or made an agent.
+
+**Rules** act on tickets by themselves, and **Macros** are steps people run in one go. See
+[Macros and rules](rules.md).
 
 ## Passwords
 

@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Agent, Card } from '@tilde/shared';
 import { strings } from '@tilde/shared/strings';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import {
   ContextMenuCheckboxItem,
   ContextMenuGroup,
@@ -15,6 +15,7 @@ import { api } from './api';
 import { assignChoices } from './assign';
 import { useCardAction } from './CardActions';
 import { copy } from './lib/copy';
+import { canMerge, MergeTicket } from './MergeTicket';
 import { RightClick } from './RightClick';
 import { SNOOZES } from './snooze';
 
@@ -23,7 +24,7 @@ interface Props {
   me: Agent;
 }
 
-function Items({ card, me }: Props) {
+function Items({ card, me, onMerge }: Props & { onMerge: () => void }) {
   const act = useCardAction(card);
   const agents = useQuery({
     queryKey: ['agents'],
@@ -90,6 +91,9 @@ function Items({ card, me }: Props) {
         {(card.status === 'closed' || card.status === 'trash') && (
           <ContextMenuItem onSelect={set('open')}>{strings.ticket.reopen}</ContextMenuItem>
         )}
+        {canMerge(card) && (
+          <ContextMenuItem onSelect={onMerge}>{strings.ticket.merge}</ContextMenuItem>
+        )}
         {card.status === 'spam' ? (
           <ContextMenuItem onSelect={set('open')}>{strings.ticket.notSpam}</ContextMenuItem>
         ) : (
@@ -123,9 +127,13 @@ function Items({ card, me }: Props) {
 
 /** What can be done to a ticket from a list, on right-click or a long press. */
 export function TicketMenu({ children, ...props }: Props & { children: ReactElement }) {
+  const [merging, setMerging] = useState(false);
   return (
-    <RightClick touch menu={<Items {...props} />}>
-      {children}
-    </RightClick>
+    <>
+      <RightClick touch menu={<Items {...props} onMerge={() => setMerging(true)} />}>
+        {children}
+      </RightClick>
+      {merging && <MergeTicket id={props.card.id} onClose={() => setMerging(false)} />}
+    </>
   );
 }

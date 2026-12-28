@@ -6,6 +6,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
+    "@tilde/shared": "workspace:*",
     "zod": "^4.6"
   }
 }

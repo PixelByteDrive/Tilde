@@ -223,7 +223,7 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
 
   const split = z.object({
     messageIds: z.array(id).min(1).max(500),
-    subject: z.string().max(500).optional(),
+    subject: z.string().trim().min(1).max(500).optional(),
   });
   app.post(
     '/conversations/:id/split',

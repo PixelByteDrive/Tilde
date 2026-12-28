@@ -21,6 +21,17 @@
   `POST /conversations` (one address in `to` still works); `replyTo` on a conversation; `author` on
   a message; `needsReview` in lists; and a `mark_checked` action. A reply without `to` still goes to
   the customer only.
+- Rules, for admins, under Settings. Tag, assign, answer, snooze or resolve tickets by themselves, as
+  mail arrives or a ticket changes. Put them in order, and turn them on and off. A rule that writes to
+  customers is marked, because nobody sees its reply before it goes out.
+- Macros can be written and edited under Settings too. One that a rule still runs cannot be deleted.
+- Save the filters above the ticket list as a view, and rename or delete it. Admins can share a view
+  with the team.
+- Filter tickets by mailbox, by team, and by “Someone else”.
+- Merge a ticket into another, or split messages off into a new one, from the menu beside Resolve.
+  Links to a merged ticket now open the one that replaced it.
+- In the API: `/rules`, `PATCH /macros/:id` and `PATCH /views/:id`. A macro or rule that names a person,
+  team, mailbox, ticket or macro that does not exist is now refused, and errors say which part to fix.
 
 ## 0.6.0 - 2026-12-28
 

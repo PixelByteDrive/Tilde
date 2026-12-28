@@ -152,14 +152,6 @@ export function runActions(
   });
 }
 
-export async function createMacro(db: Executor, name: string, actions: unknown) {
-  const [macro] = await db
-    .insert(macros)
-    .values({ name, actions: parseMacroActions(actions) })
-    .returning();
-  return macro!;
-}
-
 export async function runMacro(
   db: Executor,
   context: ActionContext,

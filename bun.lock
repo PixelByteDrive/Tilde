@@ -65,6 +65,8 @@
       },
       "devDependencies": {
         "@tailwindcss/vite": "^4.3",
+        "@tilde/core": "workspace:*",
+        "@tilde/rules": "workspace:*",
         "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
         "@vitejs/plugin-react": "^6.4.0",
@@ -135,6 +137,7 @@
       "name": "@tilde/rules",
       "version": "0.0.0",
       "dependencies": {
+        "@tilde/shared": "workspace:*",
         "zod": "^4.6",
       },
     },

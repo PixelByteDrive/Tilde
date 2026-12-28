@@ -19,6 +19,8 @@ export function Ask({
   description,
   submit,
   destructive,
+  ready = true,
+  className,
   work,
   onClose,
   children,
@@ -27,6 +29,9 @@ export function Ask({
   description: string;
   submit: string;
   destructive?: boolean;
+  /** Whether there is an answer to send yet. */
+  ready?: boolean;
+  className?: string;
   work: (form: Record<string, FormDataEntryValue>) => Promise<unknown>;
   onClose: () => void;
   children?: ReactNode;
@@ -37,7 +42,7 @@ export function Ask({
   });
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent className={className}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -58,7 +63,7 @@ export function Ask({
               <Button
                 type="submit"
                 variant={destructive ? 'destructive' : 'default'}
-                disabled={change.isPending}
+                disabled={!ready || change.isPending}
               >
                 {change.isPending && <Spinner data-icon="inline-start" />}
                 {submit}

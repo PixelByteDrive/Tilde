@@ -64,6 +64,8 @@ export interface View {
   name: string;
   count: number;
   capped: boolean;
+  /** Everyone sees it. Otherwise it is only yours. */
+  shared: boolean;
 }
 
 export interface Customer {

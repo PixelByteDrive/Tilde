@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Agent, Mailbox } from '@tilde/shared';
-import { ArrowLeftIcon, PlugIcon, UsersIcon } from 'lucide-react';
+import { ArrowLeftIcon, ListChecksIcon, PlugIcon, UsersIcon, ZapIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
   Breadcrumb,
@@ -31,11 +31,15 @@ import { Accounts } from './Accounts';
 import { api } from './api';
 import { ConnectMailbox } from './ConnectMailbox';
 import { Integrations } from './Integrations';
+import { Macros } from './Macros';
 import { ReceivingSetup } from './ReceivingSetup';
+import { Rules } from './Rules';
 
 const PAGES = [
   { path: 'integrations', name: strings.settings.integrations, Icon: PlugIcon },
   { path: 'accounts', name: strings.settings.accounts, Icon: UsersIcon },
+  { path: 'rules', name: strings.settings.rules, Icon: ListChecksIcon },
+  { path: 'macros', name: strings.settings.macros, Icon: ZapIcon },
 ];
 
 /** `path` is what follows `#settings/` in the address. For admins only. */
@@ -51,7 +55,12 @@ export function Settings({ me, path }: { me: Agent; path: string[] }) {
   /** What is open below the current page, if anything. */
   let step: string | undefined;
   if (current.path === 'accounts') content = <Accounts me={me} />;
-  else if (item === 'resend' || item === 'smtp-imap') {
+  else if (current.path === 'rules' || current.path === 'macros') {
+    const rules = current.path === 'rules';
+    const words = rules ? strings.rules : strings.macros;
+    content = rules ? <Rules item={item} /> : <Macros item={item} />;
+    if (item) step = item === 'new' ? words.add : words.edit;
+  } else if (item === 'resend' || item === 'smtp-imap') {
     content = <ConnectMailbox key={item} type={item} />;
     step = item === 'resend' ? strings.connect.resendTitle : strings.connect.smtpImapTitle;
   } else if (Number(item)) {

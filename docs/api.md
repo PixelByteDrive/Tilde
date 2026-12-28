@@ -10,9 +10,9 @@ session can see and work every ticket.
 Agents have a role. An **admin** can also connect mailboxes (`POST /mailboxes`), add agents
 (`POST /agents`, which emails them a link to choose a password), send a password reset or restore
 access (`POST /agents/:id/password-reset`), change a role or remove access (`PATCH /agents/:id`;
-`{"password": null}` removes access, ending their sessions and revoking their keys), create and delete macros, and create and delete shared
-views. An **agent** manages only their own views. Integration keys are never admins. Make the first
-admin with `bun run admin create-agent <email> <name> --admin`.
+`{"password": null}` removes access, ending their sessions and revoking their keys), and manage rules,
+macros and shared views. An **agent** manages only their own views. Integration keys are never admins.
+Make the first admin with `bun run admin create-agent <email> <name> --admin`.
 
 Keys and webhooks are managed with `bun run admin`, so only someone with access to the server
 can create them.
@@ -39,6 +39,18 @@ clears it.
 
 Tickets carry a `stage`: `new` until someone replies, then `waiting` on the customer, or `replied`
 once they have answered.
+
+Rules are at `/rules`, for admins only: `GET` lists them in the order they run, `POST` adds one at the
+end, `PATCH /rules/:id` changes any of `name`, `trigger`, `conditions`, `actions` and `enabled`, and
+`PUT /rules/order` takes `ids`, every rule's id in the new order. It answers 409 if a rule was added or
+deleted in the meantime. `PATCH /macros/:id` changes a macro's `name` or `actions`, and deleting one that
+a rule runs answers 409. `PATCH /views/:id` renames a view. What rules and macros can hold is in
+[Macros and rules](rules.md).
+
+The `merge` action moves everything in a ticket into `targetId`, for good. The merged ticket stays
+readable by its id, with `mergedIntoId` saying which one replaced it.
+`POST /conversations/:id/split` moves `messageIds` to a new ticket, with an optional `subject`, and
+answers with its `id`. At least one message has to stay.
 
 Lists take `limit` (up to 200) and return `nextCursor`; pass it back as `cursor`. Over the limit
 (120 requests a minute for a key, 600 for a signed-in agent, 10 login tries per email) the answer

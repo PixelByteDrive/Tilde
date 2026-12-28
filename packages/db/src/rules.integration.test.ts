@@ -2,10 +2,11 @@ import type { Storage } from '@tilde/storage';
 import { eq, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { createMacro, runMacro } from './actions';
+import { runMacro } from './actions';
+import { createMacro, createRule } from './automation';
 import { createConversation, getConversation } from './conversations';
 import { storeIncoming } from './incoming';
-import { createRule, processNextEvent } from './rules';
+import { processNextEvent } from './rules';
 import * as s from './schema';
 import { createTestDb, type TestDb } from './testing';
 
@@ -120,10 +121,13 @@ it('never answers automated mail, and marks the reply it does send as automatic'
 });
 
 it('a failing rule leaves nothing behind and does not stop the next', async () => {
+  const { mailboxId, customerId } = await test.seed();
+  const gone = await createConversation(test.db, { subject: 'Gone', mailboxId, customerId });
   await onMail([
     { type: 'add_tag', tag: 'half' },
-    { type: 'merge', targetId: 999_999 },
+    { type: 'merge', targetId: gone.id },
   ]);
+  await test.db.delete(s.conversations).where(eq(s.conversations.id, gone.id));
   await onMail([{ type: 'add_tag', tag: 'next' }], [], 2);
   const id = await mail('Hi');
   await drain();
