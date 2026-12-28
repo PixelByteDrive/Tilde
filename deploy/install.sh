@@ -64,6 +64,16 @@ add_admin() {
   done
 }
 
+reset_password() {
+  say ''
+  say 'The new password is asked for last. It signs the person out everywhere.'
+  while :; do
+    ask 'Their email'
+    compose exec api bun apps/worker/src/admin.ts set-password "$answer" <&3 && return
+    yes_to 'Try again?' y || return 0
+  done
+}
+
 connect() { # how to reach the mail provider
   compose exec worker bun apps/worker/src/admin.ts add-mailbox "$address" "$history" "$@" <&3
 }
@@ -163,7 +173,12 @@ main() {
   compose up -d --wait --wait-timeout 300 api worker web ||
     die "Tilde did not start. See: cd $(pwd) && docker compose -f deploy/docker-compose.yml logs"
 
-  [ "$(count agents)" != 0 ] || add_admin
+  if [ "$(count agents)" = 0 ]; then
+    add_admin
+  else
+    say ''
+    while yes_to "Reset someone's password?" n; do reset_password; done
+  fi
   [ "$(count mailboxes)" != 0 ] || add_mailbox
 
   say ''
