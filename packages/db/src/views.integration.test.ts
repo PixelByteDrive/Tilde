@@ -124,6 +124,69 @@ describe(`views over ${SEEDED} conversations`, () => {
     expect(bySubject.items.map((i) => i.id)).toEqual([77]);
   });
 
+  it('finds people, and words by how they begin, quickly', async () => {
+    const [edith] = await test.db
+      .insert(s.customers)
+      .values({ primaryEmail: 'edith.c@example.org', name: 'Edith Clarke' })
+      .returning();
+    await test.db.insert(s.customers).values({ primaryEmail: 'g@navy.example', name: 'Grace' });
+    const [mailbox] = await test.db.select().from(s.mailboxes);
+    const [ticket, other] = await test.db
+      .insert(s.conversations)
+      .values(
+        ['Broken scanner', 'Scanner question'].map((subject) => ({
+          subject,
+          mailboxId: mailbox!.id,
+          customerId: edith!.id,
+        })),
+      )
+      .returning();
+    const [first, second] = [ticket!.id, other!.id];
+    await test.db.insert(s.participants).values([
+      { conversationId: first, address: 'g@navy.example', role: 'cc' },
+      { conversationId: first, address: 'someone.new@example.net', role: 'to' },
+    ]);
+    const search = async (query: string) => {
+      const { items } = await searchConversations(test.db, query, { agentId: ann });
+      return items.map((i) => i.id).sort((x, y) => x - y);
+    };
+
+    expect(await search('Brok')).toEqual([first]);
+    expect(await search('zepp leak')).toEqual([4242]);
+    // A customer by name or address, and others on the ticket.
+    for (const query of [
+      'Edith',
+      'clar',
+      'clarke edith',
+      '"Edith Clarke"',
+      'edith.c@example.org',
+    ]) {
+      expect(await search(query), query).toEqual([first, second]);
+    }
+    for (const query of ['Grace', 'g@navy.example', 'someone.new@exam', 'new@example.net']) {
+      expect(await search(query), query).toEqual([first]);
+    }
+    // Only the beginning of a word, and a quoted one in full.
+    expect(await search('canner')).toEqual([]);
+    expect(await search('"Brok"')).toEqual([]);
+    expect(await search('"edith clar"')).toEqual([]);
+    for (const query of ['zepp', 'Edith', 'edith.c@example.org']) {
+      // The best of three, since other tests run at the same time.
+      const runs = [];
+      for (let n = 0; n < 3; n++) runs.push((await timed(() => search(query))).ms);
+      expect(Math.min(...runs), query).toBeLessThan(300);
+    }
+    // What is excluded is excluded wherever it is found.
+    expect(await search('scanner -broken')).toEqual([second]);
+    expect(await search('scanner -grace')).toEqual([second]);
+    expect(await search('edith -"scanner question"')).toEqual([first]);
+    expect(await search('zeppelin or broken')).toEqual([4242, first]);
+    // Nothing in a search is a pattern or an operator.
+    for (const query of ['%', "it's", 'a\\', '(', 'foo:*', '!!', '&|', '-', '"', 'x\0y', '_dith']) {
+      expect(await search(query), query).toEqual([]);
+    }
+  });
+
   it('shows shared views and your own, and refuses bad filters', async () => {
     await createView(test.db, { name: 'Shared', filters: {}, ownerId: null });
     await createView(test.db, { name: 'Bobs', filters: {}, ownerId: bob });

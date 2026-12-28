@@ -11,10 +11,10 @@ import {
   conversationTags,
   customers,
   messages,
-  searchable,
   tags,
   views,
 } from './schema';
+import { matching } from './search';
 
 /** Matches the list indexes. */
 const activity = sql`coalesce(${conversations.lastMessageAt}, ${conversations.createdAt})`;
@@ -87,6 +87,7 @@ async function cards(
       subject: conversations.subject,
       status: conversations.status,
       stage,
+      needsReview: conversations.needsReview,
       assigneeIds,
       assigneeNames,
       customerName: customers.name,
@@ -129,7 +130,15 @@ async function paged(
     after = sql`(${activity}, ${conversations.id}) < (${at}::timestamptz, ${Number(id)})`;
   }
   const size = Math.min(Math.max(limit, 1), 200);
-  const found = await cards(db, agentId, and(condition, after), size + 1);
+  const wanted = and(condition, after);
+  // Picking the page first lets Postgres see how few cards have details to look up.
+  const page = db
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(wanted)
+    .orderBy(desc(activity), desc(conversations.id))
+    .limit(size + 1);
+  const found = await cards(db, agentId, inArray(conversations.id, page), size + 1);
   const items = found.slice(0, size);
   const last = items.at(-1);
   return { items, nextCursor: found.length > size ? `${last!.activity}|${last!.id}` : null };
@@ -151,27 +160,20 @@ export async function countView(db: Executor, filters: ViewFilters, agentId: num
   return { count: row!.count, capped: row!.count === COUNT_CAP };
 }
 
-/** Finds words in subjects, messages and notes. Spam and trash are left out. */
+/** Finds words in subjects, messages, notes and people. Spam and trash are left out. */
 export function searchConversations(
   db: Executor,
   query: string,
   options: PageOptions,
   filters: ViewFilters = {},
 ) {
-  const words = sql`websearch_to_tsquery('simple', ${query.slice(0, 500)})`;
-  const matching = sql`${conversations.id} in (
-    select ${conversations.id} from ${conversations}
-      where ${searchable(conversations.subject)} @@ ${words}
-    union
-    select ${messages.conversationId} from ${messages}
-      where ${searchable(messages.bodyText)} @@ ${words})`;
   return paged(
     db,
     and(
       where(filters, options.agentId),
       // Unless asked for by status.
       filters.status ? undefined : notInArray(conversations.status, ['spam', 'trash']),
-      matching,
+      matching(query.slice(0, 500)),
     ),
     options,
   );
