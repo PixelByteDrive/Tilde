@@ -175,7 +175,8 @@ test('shows formatted mail without running anything in it', async ({ page }) => 
   await page.getByRole('button', { name: /Hostile formatting/ }).click();
 
   await expect(page.frameLocator('iframe[title="Email body"]').locator('b')).toHaveText('there');
-  await expect(page).toHaveTitle('Tilde');
+  // Only the number of unread tickets can go before the name. Mail cannot write there.
+  await expect(page).toHaveTitle(/^(\(\d+\) )?Tilde$/);
 
   // A long message is cut short until asked for.
   const message = page.locator('article[data-direction="inbound"]');

@@ -21,7 +21,7 @@ Messages, Message-IDs, participants and tags move to the target. The source stay
 ## Ticket operations
 
 Every change writes its row to the `events` outbox in the same transaction: assignment
-(`conversation.assigned`), status changes including snooze and wake
+(`conversation.assigned`, with `byAgentId`, which is null for a rule), status changes including snooze and wake
 (`conversation.status_changed`), merge (`conversation.merged`) and split
 (`conversation.split`).
 
@@ -36,6 +36,8 @@ Every change writes its row to the `events` outbox in the same transaction: assi
 - `drafts` holds what someone is writing: at most one reply and one note per person and ticket, and
   any number of new messages, which have no ticket. `version` changes on every save, and a save has to
   name the one it started from. Merging moves drafts to the target, and joins two by the same person.
+- For a new message that sends something on, `drafts.recipients` also holds `forwardOf`, the original
+  ticket.
 - `uploads` holds files that are not sent yet. Each belongs to one agent or one integration key.
   Sending turns it into a row in `attachments` with the same `storage_key`. An hourly job removes
   uploads that have been in no draft for a day, unless an attachment has the same file. More than one
@@ -45,7 +47,8 @@ Every change writes its row to the `events` outbox in the same transaction: assi
 ## Unread markers
 
 `conversation_reads` holds the last message each agent has seen. A conversation is unread for an
-agent when it has a later message they did not write. After a merge, unread mail stays unread.
+agent when it has a later message they did not write. After a merge, unread mail stays unread. Marking a
+conversation as unread moves that back to before the last message someone else wrote.
 
 ## Upgrades
 

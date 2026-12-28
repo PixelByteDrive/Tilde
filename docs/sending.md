@@ -10,6 +10,11 @@ uploads, which only whoever made them can use and only once, and `files` that ar
 as those of an earlier message. A message's files can be 25 MB together, because mail providers
 commonly refuse more.
 
+Forwarding (`prepareForward`) uses the same: it makes uploads that point at the files of the original
+message, so nothing is copied. Our signed reply addresses are replaced by the mailbox's own in what is
+forwarded, because whoever has one can write into the customer's ticket. The new message starts a
+ticket, and `composeConversation` leaves the note on the original in the same transaction.
+
 `queueReply` also adds the writer's signature, to both the formatted and the plain version. Mail
 that no person wrote gets none.
 

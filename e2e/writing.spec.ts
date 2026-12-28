@@ -356,8 +356,8 @@ test('a new message is kept when its window closes', async ({ page }) => {
   await shot(page, 'draft-compose-phone');
   const overflow = await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth');
   expect(overflow).toBeLessThanOrEqual(0);
+  // The window stays open when a phone is turned.
   await page.setViewportSize({ width: 1280, height: 800 });
-  await row.click();
 
   await box(dialog, 'Message').press('ControlOrMeta+Enter');
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(`Workshop ${run}`);
@@ -379,6 +379,7 @@ test('a signature goes on replies, never on notes', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Signature' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Settings' }).getByRole('link')).toHaveText([
     'Signature',
+    'Notifications',
   ]);
   const editor = box(page, 'Signature');
   await editor.click();

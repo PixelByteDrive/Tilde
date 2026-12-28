@@ -2,7 +2,7 @@
 
 A view is a saved set of filters: status, assignee (`none`, `me`, `others` or an agent), team,
 mailbox, channel, language and tags. All must match. Every agent has Unclaimed, Mine, Teammates,
-Snoozed and Closed, and can save more.
+Snoozed, Closed, Spam and Trash, and can save more.
 
 To save one, choose filters above the ticket list, then **Save as a view…** in the same menu. It
 appears below the built-in groups, with a menu to rename or delete it. A view is yours alone, unless an
