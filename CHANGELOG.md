@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 - 2026-12-28
 
 - The setup wizard can reset someone's password: run it again. There is also an
   `admin.ts set-password` command.
