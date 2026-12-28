@@ -23,6 +23,7 @@ import { CardActions } from './CardActions';
 import { Compose } from './Compose';
 import { filtering, filterQuery, FilterMenu, NO_FILTERS } from './Filters';
 import { Problem } from './Problem';
+import { SaveView, ViewMenu } from './SaveView';
 import { StageBadge } from './stage';
 import { TicketMenu } from './TicketMenu';
 
@@ -137,6 +138,7 @@ export function Drawer(props: Props) {
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState(NO_FILTERS);
   const [composing, setComposing] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(remembered);
   const views = useQuery({ queryKey: ['views'], queryFn: () => api<{ items: View[] }>('/views') });
 
@@ -166,7 +168,7 @@ export function Drawer(props: Props) {
             onChange={(event) => setSearch(event.target.value)}
           />
         </InputGroup>
-        <FilterMenu value={filters} onChange={setFilters} />
+        <FilterMenu value={filters} onChange={setFilters} onSave={() => setSaving(true)} />
         <Button
           variant="ghost"
           size="icon-sm"
@@ -179,6 +181,18 @@ export function Drawer(props: Props) {
         </Button>
       </div>
       {composing && <Compose onClose={() => setComposing(false)} />}
+      {saving && (
+        <SaveView
+          filters={filters}
+          me={props.me}
+          // Shows the new view in place of what it was made from.
+          onSaved={(id) => {
+            toggle(`saved-${id}`, true);
+            setFilters(NO_FILTERS);
+          }}
+          onClose={() => setSaving(false)}
+        />
+      )}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [&>*]:shrink-0">
         {(views.isPending || (!views.data && views.error)) && (
           <SidebarGroup>
@@ -216,7 +230,7 @@ export function Drawer(props: Props) {
                 <SidebarGroup className="p-0" role="region" aria-label={title}>
                   <SidebarGroupLabel asChild>
                     <CollapsibleTrigger className="group/trigger w-full gap-1.5 text-muted-foreground hover:bg-sidebar-accent">
-                      {title}
+                      <span className="truncate">{title}</span>
                       {(view.count > 0 || view.capped) && (
                         <span className="tabular-nums">
                           ({view.count}
@@ -226,6 +240,7 @@ export function Drawer(props: Props) {
                       <ChevronRightIcon className="ml-auto stroke-[1.5] transition-transform group-data-[state=open]/trigger:rotate-90" />
                     </CollapsibleTrigger>
                   </SidebarGroupLabel>
+                  <ViewMenu view={view} me={props.me} />
                   <CollapsibleContent>
                     <SidebarGroupContent>
                       <Cards path={path} {...props} />

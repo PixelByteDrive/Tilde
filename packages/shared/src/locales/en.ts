@@ -136,7 +136,7 @@ export const strings = {
     shareHint: 'Everyone sees it in their list, and any admin can rename or delete it.',
     save: 'Save view',
     saved: (name: string) => `Saved “${name}”. It is at the bottom of the list.`,
-    moreActions: (name: string) => `More actions for the view ${name}`,
+    change: (name: string) => `Change the view ${name}`,
     rename: 'Rename',
     delete: 'Delete',
     renameTitle: 'Rename this view',
