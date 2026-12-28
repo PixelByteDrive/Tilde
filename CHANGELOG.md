@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3 - 2026-12-28
 
 - Formatting or linking text in a new message no longer sends it, or loses it.
 - Tickets open at their latest message, with a button to jump back to it.
