@@ -42,9 +42,20 @@ configure() {
       *) break ;;
     esac
   done
+  say ''
+  say 'Other names that should open Tilde too, separated by spaces. Each must point here.'
+  while :; do
+    ask 'Other hostnames, or Enter for none'
+    others="$(printf '%s' "$answer" | tr ',' ' ' | xargs)"
+    case "$others" in
+      *[!A-Za-z0-9.\ -]*) say 'Just the names, like mail.example.org help.example.org.' ;;
+      *) break ;;
+    esac
+  done
   (
     umask 077
     sed -e "s|^TILDE_DOMAIN=.*|TILDE_DOMAIN=$domain|" \
+      -e "s|^TILDE_OTHER_HOSTNAMES=.*|TILDE_OTHER_HOSTNAMES=$others|" \
       -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(secret 24)|" \
       -e "s|^TILDE_SECRET_KEY=.*|TILDE_SECRET_KEY=$(secret 32)|" \
       deploy/.env.example >deploy/.env

@@ -56,6 +56,13 @@ upgrade an install that has no `tilde` command yet, or to finish a setup you ski
 Migrations only go forward, so going back to an older release means setting `TILDE_VERSION` in
 `deploy/.env` back and restoring the backup.
 
+## More hostnames
+
+The installer asks for other names that should open Tilde. To change them later, set
+`TILDE_OTHER_HOSTNAMES` in `deploy/.env`, separated by spaces, and run
+`docker compose -f deploy/docker-compose.yml up -d web` in the `tilde` folder. Each name must
+point at this server, so Caddy can get its certificate. Sign-ins are separate for each name.
+
 ## More mailboxes
 
 An admin can connect them in Tilde, under Settings, Integrations. Or in the `tilde` folder:

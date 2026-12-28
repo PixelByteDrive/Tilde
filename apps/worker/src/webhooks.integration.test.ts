@@ -3,7 +3,7 @@ import { addWebhook, changeStatus, createConversation, retryDeadDeliveries } fro
 import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createTestDb, type TestDb } from '../../../packages/db/src/testing';
 import { deliverDue } from './webhooks';
 
@@ -92,4 +92,19 @@ it('dead-letters after the last attempt, and can be retried by hand', async () =
   await expect(retryDeadDeliveries(test.db)).resolves.toBe(1);
   await deliver();
   expect(received).toHaveLength(4);
+});
+
+it('times retries by the database clock, even when the worker clock runs ahead', async () => {
+  await addWebhook(test.db, secretKey, { url });
+  answers = [500];
+  await closeSomething();
+  const later = Date.now() + 1000;
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(later);
+  try {
+    await deliver();
+    await deliver();
+  } finally {
+    clock.mockRestore();
+  }
+  expect(received).toHaveLength(2);
 });

@@ -1,5 +1,5 @@
 # Caddy gets and renews the TLS certificate for this name by itself.
-{$TILDE_DOMAIN} {
+{$TILDE_DOMAIN} {$TILDE_OTHER_HOSTNAMES} {
 	encode zstd gzip
 	header {
 		# Mail is shown in a frame that inherits this, then tightens it further.
