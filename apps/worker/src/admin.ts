@@ -7,6 +7,7 @@ import {
   mailboxes,
   retryDeadDeliveries,
   revokeApiKey,
+  setPassword,
   setRole,
 } from '@tilde/db';
 import { loadConfig } from '@tilde/shared/config';
@@ -26,6 +27,7 @@ import { saveCredentials } from './mailbox';
 const USAGE = `bun run admin <command>
   create-agent <email> <name> [--admin]
   set-role <email> <admin|agent>
+  set-password <email>                 also signs them out
   create-key <name> [agent email]      no email makes an integration key
   revoke-key <id>
   add-webhook <url> [event type ...]
@@ -98,6 +100,9 @@ async function run() {
     if (!agent) throw new Error(`No agent with email ${first}`);
     await setRole(db, agent.id, rest[0]);
     console.log(`${first} is now ${rest[0] === 'admin' ? 'an admin' : 'an agent'}`);
+  } else if (command === 'set-password' && first) {
+    await setPassword(db, first, await password('New password'));
+    console.log(`Password changed for ${first}. They are signed out everywhere.`);
   } else if (command === 'create-key' && first) {
     let agentId: number | null = null;
     if (rest[0]) {

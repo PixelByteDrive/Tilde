@@ -18,18 +18,36 @@ const derive = (password: string, salt: Buffer) =>
 
 export type Role = (typeof agents.$inferSelect)['role'];
 
+async function hashPassword(password: string) {
+  if (password.length < 12) throw new Rejected('A password needs at least 12 characters', 400);
+  const salt = randomBytes(16);
+  return `${salt.toString('hex')}:${(await derive(password, salt)).toString('hex')}`;
+}
+
 export async function createAgent(
   db: Executor,
   { email, name, password, role }: { email: string; name: string; password: string; role?: Role },
 ) {
-  if (password.length < 12) throw new Rejected('A password needs at least 12 characters', 400);
-  const salt = randomBytes(16);
-  const passwordHash = `${salt.toString('hex')}:${(await derive(password, salt)).toString('hex')}`;
+  const passwordHash = await hashPassword(password);
   const [agent] = await db
     .insert(agents)
     .values({ email: email.trim().toLowerCase(), name, passwordHash, role })
     .returning({ id: agents.id, email: agents.email, name: agents.name, role: agents.role });
   return agent!;
+}
+
+/** Also signs them out everywhere, in case someone else knew the old password. */
+export async function setPassword(db: Executor, email: string, password: string) {
+  const passwordHash = await hashPassword(password);
+  await db.transaction(async (tx) => {
+    const [agent] = await tx
+      .update(agents)
+      .set({ passwordHash })
+      .where(eq(agents.email, email.trim().toLowerCase()))
+      .returning({ id: agents.id });
+    if (!agent) throw new Rejected(`No agent with email ${email}`, 404);
+    await tx.delete(sessions).where(eq(sessions.agentId, agent.id));
+  });
 }
 
 /** Returns a session token, or null. Takes as long for an unknown email as for a wrong password. */

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The setup wizard can reset someone's password: run it again. There is also an
+  `admin.ts set-password` command.
+
 ## 0.2.1 - 2026-12-27
 
 - The login screen no longer flickers to "Loading…" and wipes what you typed.

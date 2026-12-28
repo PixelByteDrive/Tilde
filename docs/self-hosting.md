@@ -36,6 +36,17 @@ before changing anything. It is also how to finish a setup you skipped part of.
 Migrations only go forward, so going back to an older release means setting `TILDE_VERSION` in
 `deploy/.env` back and restoring the backup.
 
+## Resetting a password
+
+Run the install command again and answer `y` to "Reset someone's password?". It asks for their
+email and the new password, and signs them out everywhere. Without the wizard, in the `tilde`
+folder:
+
+```sh
+docker compose -f deploy/docker-compose.yml exec api \
+  bun apps/worker/src/admin.ts set-password them@example.org
+```
+
 ## More accounts and mailboxes
 
 In the `tilde` folder:
