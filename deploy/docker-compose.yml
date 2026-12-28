@@ -81,6 +81,7 @@ services:
     restart: unless-stopped
     environment:
       TILDE_DOMAIN: ${TILDE_DOMAIN:?set it in deploy/.env}
+      TILDE_OTHER_HOSTNAMES: ${TILDE_OTHER_HOSTNAMES:-}
     ports: ['${HTTP_PORT:-80}:80', '${HTTPS_PORT:-443}:443', '${HTTPS_PORT:-443}:443/udp']
     volumes: ['caddy:/data', 'caddy-config:/config']
     depends_on:

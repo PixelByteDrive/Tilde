@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 - 2026-12-28
+
+- Tilde can answer to more than one hostname. The installer asks on a new install; on an existing
+  one, upgrade, set `TILDE_OTHER_HOSTNAMES` in `deploy/.env`, then run
+  `docker compose -f deploy/docker-compose.yml up -d web`.
+
 ## 0.4.0 - 2026-12-28
 
 - A new look for the inbox, sign-in and settings, with a favicon. Tilde is now always dark and no
