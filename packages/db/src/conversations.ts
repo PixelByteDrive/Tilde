@@ -188,7 +188,7 @@ export async function mergeConversations(db: Executor, sourceId: number, targetI
  * Records that an agent has seen a conversation up to the given message. Anything that
  * arrives afterwards stays unread, and an older tab cannot move the marker backwards.
  */
-export function markRead(db: Db, agentId: number, conversationId: number, messageId: number) {
+export function markRead(db: Executor, agentId: number, conversationId: number, messageId: number) {
   return db.transaction(async (tx) => {
     const liveId = await lockLive(tx, conversationId);
     const [message] = await tx
@@ -205,6 +205,36 @@ export function markRead(db: Db, agentId: number, conversationId: number, messag
           lastReadMessageId: sql`greatest(${conversationReads.lastReadMessageId}, ${messageId})`,
         },
       });
+  });
+}
+
+/** The last message someone else wrote, or null for a conversation that is all your own. */
+async function lastFromOthers(tx: Tx, agentId: number, conversationId: number) {
+  const [row] = await tx
+    .select({ id: sql<number | null>`max(${messages.id})`.mapWith(Number) })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, conversationId),
+        sql`${messages.authorAgentId} is distinct from ${agentId}`,
+      ),
+    );
+  return row!.id || null;
+}
+
+/** Moves an agent's marker back to before the last message someone else wrote. */
+export function markUnread(db: Executor, agentId: number, conversationId: number) {
+  return db.transaction(async (tx) => {
+    const liveId = await lockLive(tx, conversationId);
+    const last = await lastFromOthers(tx, agentId, liveId);
+    if (last === null) throw new Rejected(strings.errors.nothingToRead);
+    // Without a marker it is unread already.
+    await tx
+      .update(conversationReads)
+      .set({ lastReadMessageId: sql`least(${conversationReads.lastReadMessageId}, ${last - 1})` })
+      .where(
+        and(eq(conversationReads.agentId, agentId), eq(conversationReads.conversationId, liveId)),
+      );
   });
 }
 

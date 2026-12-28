@@ -26,9 +26,13 @@ export async function assigneesOf(db: Executor, conversationId: number) {
 export interface Assignment {
   /** Replaces everyone with this one agent. Null clears. */
   assigneeId?: number | null;
+  /** Replaces everyone with these. */
+  all?: number[];
   add?: number;
   remove?: number;
   teamId?: number | null;
+  /** Whoever makes the change. Null or left out for a rule. */
+  by?: number | null;
 }
 
 /**
@@ -38,7 +42,7 @@ export interface Assignment {
 export function assignConversation(
   db: Executor,
   conversationId: number,
-  { assigneeId, add, remove, teamId }: Assignment,
+  { assigneeId, all, add, remove, teamId, by = null }: Assignment,
 ) {
   return db.transaction(async (tx) => {
     // The lock makes adding and removing safe when two people do it at once.
@@ -47,6 +51,7 @@ export function assignConversation(
     const previous = await assigneesOf(tx, id);
     let next = previous;
     if (assigneeId !== undefined) next = assigneeId === null ? [] : [assigneeId];
+    if (all !== undefined) next = [...new Set(all)].sort((a, b) => a - b);
     if (add !== undefined && !next.includes(add)) next = [...next, add].sort((a, b) => a - b);
     if (remove !== undefined) next = next.filter((agent) => agent !== remove);
     const team = teamId === undefined ? before!.teamId : teamId;
@@ -73,6 +78,7 @@ export function assignConversation(
         teamId: team,
         previousAssigneeIds: previous,
         previousTeamId: before!.teamId,
+        byAgentId: by,
       },
     });
     return { ...after!, assigneeIds: next };

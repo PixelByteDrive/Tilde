@@ -47,6 +47,8 @@ export interface Reply extends Outgoing {
   signature?: boolean;
   /** For the first message of a ticket, whose subject gets no "Re:". */
   opening?: boolean;
+  /** Has someone else's message under it, which the signature goes above. */
+  forwarded?: boolean;
   /** Repeating a request (a double click, a client retry) returns the first message. */
   requestId?: string;
 }
@@ -129,7 +131,7 @@ export function queueReply(db: Executor, { storage, secretKey }: Outbox, reply: 
       reply.agentId === null || reply.automatic || reply.signature === false
         ? null
         : await getSignature(tx, reply.agentId);
-    const { text, html } = signature ? sign(reply, signature) : reply;
+    const { text, html } = signature ? sign(reply, signature, reply.forwarded) : reply;
     // Gmail only threads a reply whose subject matches, so our placeholder is never sent.
     const original = subject === strings.mail.noSubject ? '' : subject;
     const outbound: StoredOutbound = {

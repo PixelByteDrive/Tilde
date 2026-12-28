@@ -136,8 +136,59 @@ export interface Draft {
   subject: string;
   mailboxId: number | null;
   leaveOutSignature: boolean;
+  /** The ticket a new message sends something on from. */
+  forwardOf: number | null;
   files: Upload[];
   /** New on every save. The next save names it, so that it cannot undo a newer one. */
   version: string;
   updatedAt: string;
+}
+
+/** What a new message begins with when it sends on a message, or a whole ticket. */
+export interface Forward {
+  subject: string;
+  /** The message as text to edit, under the usual lines about it. */
+  html: string;
+  mailboxId: number;
+  files: Upload[];
+  /** The names of files that did not fit. */
+  leftOut: string[];
+}
+
+/** Something to tell the person who is signed in, unless they turned that off. */
+export interface Notification {
+  /** Of the event, so the same in every tab and every time it is asked for. */
+  id: number;
+  kind: 'new' | 'answer' | 'assigned';
+  conversationId: number;
+  subject: string;
+  customer: string;
+  /** Who assigned it. Null for a rule. */
+  by: string | null;
+}
+
+/** How many tickets one request can change. */
+export const MAX_BULK = 200;
+
+/** What is needed to put a ticket back as it was. Only what the change touched is in it. */
+export interface TicketState {
+  status?: { is: Status; snoozedUntil: string | null };
+  assigneeIds?: number[];
+  tags?: string[];
+  /** The last message this person has read. */
+  read?: number | null;
+}
+/** Undoes one change, as long as the ticket is still how that left it. */
+export interface BulkUndo {
+  id: number;
+  now: TicketState;
+  before: TicketState;
+}
+export interface BulkResult {
+  id: number;
+  ok: boolean;
+  /** Why it could not be changed. */
+  error?: string;
+  /** Left out when nothing changed. */
+  undo?: BulkUndo;
 }

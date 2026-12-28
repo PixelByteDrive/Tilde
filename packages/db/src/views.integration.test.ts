@@ -2,6 +2,7 @@ import { DEFAULT_VIEWS } from '@tilde/core';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDb, type TestDb } from './testing';
+import { MAX_UNREAD, notificationsFor } from './notifications';
 import * as s from './schema';
 import { countView, createView, listViews, queryView, searchConversations } from './views';
 
@@ -29,7 +30,8 @@ beforeAll(async () => {
     insert into conversations
       (subject, status, mailbox_id, customer_id, last_message_at, snoozed_until)
     select 'Ticket ' || n,
-      (case when n % 20 = 0 then 'open' when n % 997 = 0 then 'snoozed' else 'closed' end)
+      (case when n % 20 = 0 then 'open' when n % 997 = 0 then 'snoozed'
+        when n % 1009 = 0 then 'spam' when n % 1013 = 0 then 'trash' else 'closed' end)
         ::conversation_status,
       ${mailboxId}::bigint, ${customerId}::bigint,
       timestamptz '2026-01-01' + n * interval '1 minute',
@@ -67,6 +69,12 @@ describe(`views over ${SEEDED} conversations`, () => {
       ]),
     );
     expect(result[0].items.length).toBeGreaterThan(0);
+    expect(ms).toBeLessThan(300);
+  });
+
+  it('looks for something to tell people in under 300 ms', async () => {
+    const { result, ms } = await timed(() => notificationsFor(test.db, ann));
+    expect(result.unread).toBe(MAX_UNREAD);
     expect(ms).toBeLessThan(300);
   });
 

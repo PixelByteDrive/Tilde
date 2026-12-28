@@ -265,6 +265,31 @@ export const strings = {
 
   compose: { title: 'New message', from: 'From', subject: 'Subject' },
 
+  forward: {
+    title: 'Forward',
+    message: 'Forward…',
+    last: 'Forward the last message…',
+    conversation: 'Forward the conversation…',
+    failed: 'Could not forward it',
+    subject: (subject: string) => `Fwd: ${subject}`.trimEnd(),
+    /** Begins what is sent on. The signature is put above it. */
+    marker: '---------- Forwarded message ----------',
+    from: 'From',
+    date: 'Date',
+    to: 'To',
+    cc: 'Cc',
+    about: (subject: string) => `Subject: ${subject}`,
+    shortened: '[This message was shortened, because it is too long to send on.]',
+    earlierLeftOut: (count: number) =>
+      `[${count === 1 ? '1 earlier message is' : `${count} earlier messages are`} left out, because this would be too long.]`,
+    /** Why a file is not on it, after “x is not attached.” */
+    noRoom:
+      'The files on one message can be 25 MB together. Download it from the ticket and send it in a message of its own, or send a link to it.',
+    /** The note on the original ticket. `link` turns the words into a link to the new one. */
+    note: (people: string[], bcc: number, link: (words: string) => string) =>
+      `Forwarded to ${listed(people)}${bcc > 0 ? `, and ${bcc} more on Bcc,` : ''} as ${link('a ticket of its own')}.`,
+  },
+
   editor: {
     formatting: 'Formatting',
     bold: 'Bold',
@@ -702,7 +727,23 @@ export const strings = {
     badRecipients: 'A message needs valid recipient addresses',
     chooseMailbox: 'Choose the mailbox to send from',
     nothingToAssign: 'Nothing to assign',
-    badTransition: (event: string, from: string) => `Cannot ${event} a ${from} conversation`,
+    badTransition: (event: string, from: string) => {
+      const verbs: Record<string, string> = { close: 'resolve', spam: 'mark as spam' };
+      const tickets: Record<string, string> = {
+        open: 'an open ticket',
+        closed: 'a resolved ticket',
+        spam: 'a ticket in spam',
+        trash: 'a ticket in the trash',
+      };
+      return `Cannot ${verbs[event] ?? event} ${tickets[from] ?? `a ${from} ticket`}`;
+    },
+    changedSince: 'It has changed since',
+    wasMerged: 'It was merged into another ticket',
+    nothingToRead: 'Cannot mark it as unread: nobody else has written on it',
+    notesStay: 'Internal notes stay with your team. They cannot be forwarded.',
+    nothingToForward: 'There is no message on this ticket to forward',
+    badTimeZone: 'Not a time zone',
+    notInBulk: 'That cannot be done to several tickets at once',
     viewNotFound: (view: string | number) => `View ${view} not found`,
     conversationNotFound: (id: number) => `Conversation ${id} not found`,
     someConversationNotFound: 'Conversation not found',

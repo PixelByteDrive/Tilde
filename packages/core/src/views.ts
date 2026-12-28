@@ -28,4 +28,6 @@ export const DEFAULT_VIEWS = [
   { name: 'Teammates', filters: { status: ['open'], assignee: 'others' } },
   { name: 'Snoozed', filters: { status: ['snoozed'] } },
   { name: 'Closed', filters: { status: ['closed'] } },
+  { name: 'Spam', filters: { status: ['spam'] } },
+  { name: 'Trash', filters: { status: ['trash'] } },
 ] satisfies { name: string; filters: ViewFilters }[];

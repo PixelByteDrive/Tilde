@@ -278,8 +278,11 @@ export const drafts = pgTable(
     /** Null for a new message, which has no ticket yet. */
     conversationId: ref().references(() => conversations.id, { onDelete: 'cascade' }),
     bodyHtml: text().notNull().default(''),
-    /** Null for a reply that goes to whoever the ticket suggests. */
-    recipients: jsonb().$type<DraftRecipients>(),
+    /**
+     * Null for a reply that goes to whoever the ticket suggests. `forwardOf` is the ticket that
+     * a new message sends something on from.
+     */
+    recipients: jsonb().$type<DraftRecipients & { forwardOf?: number }>(),
     subject: text().notNull().default(''),
     mailboxId: ref().references(() => mailboxes.id, { onDelete: 'set null' }),
     leaveOutSignature: boolean().notNull().default(false),

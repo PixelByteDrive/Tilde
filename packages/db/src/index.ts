@@ -18,3 +18,6 @@ export * from './queries';
 export * from './drafts';
 export * from './files';
 export * from './signatures';
+export * from './bulk';
+export * from './forward';
+export * from './notifications';

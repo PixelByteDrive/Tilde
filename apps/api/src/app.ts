@@ -7,11 +7,14 @@ import { z } from 'zod';
 import { strings } from '@tilde/shared/strings';
 import { ruleRoutes } from './automation';
 import { authRoutes, SESSION_COOKIE } from './auth';
+import { bulkRoutes } from './bulk';
 import { conversationRoutes } from './conversations';
 import { draftRoutes } from './drafts';
 import { type Deps, handleErrors, withinLimit } from './http';
+import { forwardRoutes } from './forward';
 import { inboundRoutes } from './inbound';
 import { mailboxRoutes } from './mailboxes';
+import { notificationRoutes } from './notifications';
 import { resourceRoutes } from './resources';
 import { uploadRoutes } from './uploads';
 
@@ -77,7 +80,10 @@ export async function buildApp(deps: Deps, options: FastifyServerOptions = {}) {
   app.get('/health', { config: { public: true } }, (): Health => ({ status: 'ok' }));
   app.get('/openapi.json', { config: { public: true } }, () => app.swagger());
   authRoutes(app, deps);
+  bulkRoutes(app, deps);
   conversationRoutes(app, deps);
+  forwardRoutes(app, deps);
+  notificationRoutes(app, deps);
   draftRoutes(app, deps);
   uploadRoutes(app, deps);
   mailboxRoutes(app, deps);

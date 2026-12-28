@@ -14,6 +14,7 @@ import {
   listMessages,
   listViews,
   markRead,
+  markUnread,
   queryView,
   queueReply,
   retryMessage,
@@ -81,7 +82,10 @@ function written(request: FastifyRequest) {
 
 const actions = z.object({ actions: z.array(z.record(z.string(), z.unknown())).min(1).max(50) });
 
-export function conversationRoutes(app: FastifyInstance, { db, storage, secretKey }: Deps) {
+export function conversationRoutes(
+  app: FastifyInstance,
+  { db, storage, secretKey, publicUrl }: Deps,
+) {
   /** Integrations have no unread markers or "mine", which agent 0 gives them. */
   const viewer = (request: FastifyRequest) => request.principal.agentId ?? 0;
   const context = (request: FastifyRequest) => ({
@@ -142,11 +146,14 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
     subject: z.string().trim().min(1).max(500),
     mailboxId: id.optional(),
     requestId: z.string().max(100).optional(),
+    /** The ticket this sends something on from, which gets a note that says so. */
+    forwardOf: id.optional(),
   });
   app.post('/conversations', { schema: { body: compose } }, async (request, response) => {
     if (!secretKey) return response.code(503).send({ error: strings.errors.mailNotConfigured });
     const { agentId } = request.principal;
-    const mail = request.body as z.infer<typeof compose>;
+    const { forwardOf, ...mail } = request.body as z.infer<typeof compose>;
+    const linkTo = (ticket: number) => `${publicUrl}/#${ticket}`;
     const created = await composeConversation(
       db,
       { storage, secretKey },
@@ -154,6 +161,7 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
         ...mail,
         ...written(request),
         to: [mail.to].flat(),
+        forward: forwardOf ? { of: forwardOf, linkTo } : undefined,
         agentId,
         automatic: agentId === null,
       },
@@ -251,6 +259,16 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
       const { messageId } = request.body as z.infer<typeof read>;
       await markRead(db, agentOf(request), idOf(request), messageId);
       return response.code(204).send();
+    },
+  );
+
+  /** For whoever asks alone. */
+  app.post(
+    '/conversations/:id/unread',
+    { schema: { params: idParams } },
+    async (request, reply) => {
+      await markUnread(db, agentOf(request), idOf(request));
+      return reply.code(204).send();
     },
   );
 
