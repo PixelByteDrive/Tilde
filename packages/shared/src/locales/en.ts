@@ -18,6 +18,15 @@ export const strings = {
     send: 'Send',
   },
 
+  copy: {
+    link: 'Copy link',
+    text: 'Copy text',
+    name: 'Copy name',
+    email: 'Copy email address',
+    copied: 'Copied',
+    failed: 'Could not copy',
+  },
+
   roles: { admin: 'Admin', agent: 'Agent' },
 
   status: { open: 'Open', snoozed: 'Snoozed', closed: 'Resolved', spam: 'Spam', trash: 'Trash' },
@@ -146,6 +155,7 @@ export const strings = {
     snoozeTicket: 'Snooze ticket',
     resolveTicket: 'Resolve ticket',
     reopenTicket: 'Reopen ticket',
+    openInNewTab: 'Open in new tab',
     changeFailed: (subject: string) => `Could not change “${subject}”`,
   },
 
@@ -339,8 +349,6 @@ export const strings = {
     waiting:
       "Add this record where your domain's DNS is managed. If the domain already receives mail somewhere else, use a subdomain so that mail keeps arriving there.",
     pending: 'Waiting for the record. DNS changes can take a few minutes. You can leave this page.',
-    copied: 'Copied',
-    copyFailed: 'Could not copy',
     copyByHand: 'Select the mail server and copy it instead.',
     type: 'Type',
     mailServer: 'Mail server',

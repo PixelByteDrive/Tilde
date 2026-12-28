@@ -25,6 +25,12 @@ const assigned = (agentId?: number) => sql`exists (select 1 from ${conversationA
   where ${conversationAssignees.conversationId} = ${conversations.id}
   ${agentId === undefined ? sql`` : sql`and ${conversationAssignees.agentId} = ${agentId}`})`;
 
+// Postgres sends these as text, being 64-bit.
+const assigneeIds = sql<number[]>`array(select ${conversationAssignees.agentId}
+  from ${conversationAssignees}
+  where ${conversationAssignees.conversationId} = ${conversations.id}
+  order by ${conversationAssignees.agentId})`.mapWith((ids: string[]) => ids.map(Number));
+
 const assigneeNames = sql<string[]>`array(select ${agents.name} from ${conversationAssignees}
   join ${agents} on ${agents.id} = ${conversationAssignees.agentId}
   where ${conversationAssignees.conversationId} = ${conversations.id}
@@ -81,6 +87,7 @@ async function cards(
       subject: conversations.subject,
       status: conversations.status,
       stage,
+      assigneeIds,
       assigneeNames,
       customerName: customers.name,
       customerEmail: customers.primaryEmail,

@@ -88,6 +88,7 @@ describe(`views over ${SEEDED} conversations`, () => {
     );
     expect(unclaimed!.items.every((i) => i.assigneeNames.length === 0)).toBe(true);
     expect(mine!.items.every((i) => i.assigneeNames.includes('Ann'))).toBe(true);
+    expect(mine!.items.every((i) => i.assigneeIds.includes(ann))).toBe(true);
     // Other tickets are those someone else has and I do not.
     expect(theirs!.items.every((i) => i.assigneeNames.join() === 'Bob')).toBe(true);
     const shared = await queryView(test.db, { assignee: bob }, { agentId: ann, limit: 200 });

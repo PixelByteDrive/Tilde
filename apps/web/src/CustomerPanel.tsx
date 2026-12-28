@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import type { Card, Conversation, Page } from '@tilde/shared';
+import type { Agent, Card, Conversation, Page } from '@tilde/shared';
 import { UserIcon, XIcon } from 'lucide-react';
 import { useId, type FormEvent, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ContextMenuGroup, ContextMenuItem } from '@/components/ui/context-menu';
 import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -14,9 +15,17 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { strings } from '@tilde/shared/strings';
 import { ago, api, useChange } from './api';
+import { copy } from './lib/copy';
 import { PersonAvatar } from './PersonAvatar';
 import { Problem } from './Problem';
+import { RightClick } from './RightClick';
 import { StageBadge } from './stage';
+import { TicketMenu } from './TicketMenu';
+
+interface Props {
+  ticket: Conversation;
+  me: Agent;
+}
 
 /** Reads a small form's fields and empties it. */
 function fields(event: FormEvent<HTMLFormElement>) {
@@ -39,16 +48,16 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** Beside the ticket where there is room for it. */
-export function CustomerPanel({ ticket }: { ticket: Conversation }) {
+export function CustomerPanel({ ticket, me }: Props) {
   return (
     <aside className="hidden w-64 shrink-0 overflow-y-auto border-l p-4 lg:block">
-      <Customer ticket={ticket} />
+      <Customer ticket={ticket} me={me} />
     </aside>
   );
 }
 
 /** Opens the same panel where there is no room beside the ticket. */
-export function CustomerSheet({ ticket }: { ticket: Conversation }) {
+export function CustomerSheet({ ticket, me }: Props) {
   return (
     <Sheet>
       <SheetTrigger asChild>
@@ -73,14 +82,14 @@ export function CustomerSheet({ ticket }: { ticket: Conversation }) {
           <SheetTitle>{strings.customer.title}</SheetTitle>
         </SheetHeader>
         <div className="overflow-y-auto px-4 pb-4">
-          <Customer ticket={ticket} />
+          <Customer ticket={ticket} me={me} />
         </div>
       </SheetContent>
     </Sheet>
   );
 }
 
-function Customer({ ticket }: { ticket: Conversation }) {
+function Customer({ ticket, me }: Props) {
   // The panel can be on the page twice, so its fields cannot share fixed ids.
   const ids = useId();
   const { customer, id } = ticket;
@@ -98,13 +107,28 @@ function Customer({ ticket }: { ticket: Conversation }) {
 
   return (
     <div className="flex flex-col gap-3.5 text-sm wrap-anywhere">
-      <div className="flex items-center gap-3">
-        <PersonAvatar name={customer.name ?? customer.primaryEmail} />
-        <div className="min-w-0">
-          <h3 className="font-semibold">{customer.name ?? strings.customer.title}</h3>
-          <p className="text-xs text-muted-foreground">{customer.primaryEmail}</p>
+      <RightClick
+        menu={
+          <ContextMenuGroup>
+            <ContextMenuItem onSelect={() => void copy(customer.primaryEmail)}>
+              {strings.copy.email}
+            </ContextMenuItem>
+            {customer.name && (
+              <ContextMenuItem onSelect={() => void copy(customer.name!)}>
+                {strings.copy.name}
+              </ContextMenuItem>
+            )}
+          </ContextMenuGroup>
+        }
+      >
+        <div className="flex items-center gap-3">
+          <PersonAvatar name={customer.name ?? customer.primaryEmail} />
+          <div className="min-w-0">
+            <h3 className="font-semibold">{customer.name ?? strings.customer.title}</h3>
+            <p className="text-xs text-muted-foreground">{customer.primaryEmail}</p>
+          </div>
         </div>
-      </div>
+      </RightClick>
       <Section title={strings.customer.details}>
         {Object.entries(customer.customFields).map(([name, value]) => (
           <dl key={name}>
@@ -177,23 +201,19 @@ function Customer({ ticket }: { ticket: Conversation }) {
       </Section>
       <Section title={strings.customer.otherTickets}>
         {others.map((card) => (
-          <Item
-            key={card.id}
-            variant="muted"
-            size="xs"
-            className="rounded-[10px] bg-card px-2.5 py-2"
-            asChild
-          >
-            <a href={`#${card.id}`}>
-              <ItemContent>
-                {/* Lighter than the heading above, so that the two are told apart. */}
-                <ItemTitle className="font-normal">{card.subject}</ItemTitle>
-                <ItemDescription className="flex items-center gap-1">
-                  <StageBadge status={card.status} stage={card.stage} /> · {ago(card.activity)}
-                </ItemDescription>
-              </ItemContent>
-            </a>
-          </Item>
+          <TicketMenu key={card.id} card={card} me={me}>
+            <Item variant="muted" size="xs" className="rounded-[10px] bg-card px-2.5 py-2" asChild>
+              <a href={`#${card.id}`}>
+                <ItemContent>
+                  {/* Lighter than the heading above, so that the two are told apart. */}
+                  <ItemTitle className="font-normal">{card.subject}</ItemTitle>
+                  <ItemDescription className="flex items-center gap-1">
+                    <StageBadge status={card.status} stage={card.stage} /> · {ago(card.activity)}
+                  </ItemDescription>
+                </ItemContent>
+              </a>
+            </Item>
+          </TicketMenu>
         ))}
         {history.isPending && <Skeleton className="h-12" />}
         <Problem error={history.data ? null : history.error} />

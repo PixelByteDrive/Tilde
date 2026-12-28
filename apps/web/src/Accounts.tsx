@@ -5,6 +5,11 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuSeparator,
+} from '@/components/ui/context-menu';
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -27,8 +32,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
 import { Ask } from './Ask';
+import { copy } from './lib/copy';
 import { PersonAvatar } from './PersonAvatar';
 import { Problem } from './Problem';
+import { RightClick } from './RightClick';
 import { PageTitle } from './Settings';
 
 function RoleOptions() {
@@ -48,82 +55,108 @@ function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: As
     (error) => toast.error(strings.accounts.roleFailed, { description: error.message }),
   );
   return (
-    <Item
-      className="rounded-xl px-4 py-3.5"
-      role="listitem"
-      variant="outline"
-      aria-label={agent.name}
-    >
-      <ItemMedia>
-        <PersonAvatar name={agent.name} />
-      </ItemMedia>
-      <ItemContent className="min-w-0 gap-0">
-        <ItemTitle>
-          {agent.name}
-          {agent.id === me.id && (
-            <span className="text-muted-foreground">{strings.accounts.you}</span>
+    <RightClick
+      menu={
+        <>
+          <ContextMenuGroup>
+            <ContextMenuItem onSelect={() => ask({ what: 'reset', agent })}>
+              {agent.hasAccess ? strings.accounts.sendReset : strings.accounts.restoreAccess}
+            </ContextMenuItem>
+            <ContextMenuItem onSelect={() => void copy(agent.email)}>
+              {strings.copy.email}
+            </ContextMenuItem>
+          </ContextMenuGroup>
+          {agent.hasAccess && agent.id !== me.id && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem
+                variant="destructive"
+                onSelect={() => ask({ what: 'remove', agent })}
+              >
+                {strings.accounts.removeAccess}
+              </ContextMenuItem>
+            </>
           )}
-        </ItemTitle>
-        <ItemDescription className="truncate">{agent.email}</ItemDescription>
-      </ItemContent>
-      <ItemActions>
-        {agent.hasAccess ? (
-          <>
-            {agent.invited && (
-              <span className="text-sm text-muted-foreground">{strings.accounts.invited}</span>
+        </>
+      }
+    >
+      <Item
+        className="rounded-xl px-4 py-3.5"
+        role="listitem"
+        variant="outline"
+        aria-label={agent.name}
+      >
+        <ItemMedia>
+          <PersonAvatar name={agent.name} />
+        </ItemMedia>
+        <ItemContent className="min-w-0 gap-0">
+          <ItemTitle>
+            {agent.name}
+            {agent.id === me.id && (
+              <span className="text-muted-foreground">{strings.accounts.you}</span>
             )}
-            <NativeSelect
-              size="sm"
-              aria-label={strings.accounts.roleOf(agent.name)}
-              value={agent.role}
-              disabled={setRole.isPending}
-              onChange={(event) => setRole.mutate(event.target.value)}
-            >
-              <RoleOptions />
-            </NativeSelect>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  quiet
-                  aria-label={strings.accounts.moreActions(agent.name)}
-                >
-                  <EllipsisIcon />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="min-w-44">
-                <DropdownMenuGroup>
-                  <DropdownMenuItem onSelect={() => ask({ what: 'reset', agent })}>
-                    {strings.accounts.sendReset}
-                  </DropdownMenuItem>
-                  {agent.id !== me.id && (
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onSelect={() => ask({ what: 'remove', agent })}
-                    >
-                      {strings.accounts.removeAccess}
+          </ItemTitle>
+          <ItemDescription className="truncate">{agent.email}</ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          {agent.hasAccess ? (
+            <>
+              {agent.invited && (
+                <span className="text-sm text-muted-foreground">{strings.accounts.invited}</span>
+              )}
+              <NativeSelect
+                size="sm"
+                aria-label={strings.accounts.roleOf(agent.name)}
+                value={agent.role}
+                disabled={setRole.isPending}
+                onChange={(event) => setRole.mutate(event.target.value)}
+              >
+                <RoleOptions />
+              </NativeSelect>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    quiet
+                    aria-label={strings.accounts.moreActions(agent.name)}
+                  >
+                    <EllipsisIcon />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-44">
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem onSelect={() => ask({ what: 'reset', agent })}>
+                      {strings.accounts.sendReset}
                     </DropdownMenuItem>
-                  )}
-                </DropdownMenuGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </>
-        ) : (
-          <>
-            <span className="text-sm text-muted-foreground">{strings.accounts.noAccess}</span>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label={strings.accounts.restoreFor(agent.name)}
-              onClick={() => ask({ what: 'reset', agent })}
-            >
-              {strings.accounts.restore}
-            </Button>
-          </>
-        )}
-      </ItemActions>
-    </Item>
+                    {agent.id !== me.id && (
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onSelect={() => ask({ what: 'remove', agent })}
+                      >
+                        {strings.accounts.removeAccess}
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          ) : (
+            <>
+              <span className="text-sm text-muted-foreground">{strings.accounts.noAccess}</span>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={strings.accounts.restoreFor(agent.name)}
+                onClick={() => ask({ what: 'reset', agent })}
+              >
+                {strings.accounts.restore}
+              </Button>
+            </>
+          )}
+        </ItemActions>
+      </Item>
+    </RightClick>
   );
 }
 

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import type { Card, Page, View } from '@tilde/shared';
+import type { Agent, Card, Page, View } from '@tilde/shared';
 import { cn } from 'cn';
 import { ChevronRightIcon, SearchIcon, SquarePenIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -24,8 +24,10 @@ import { Compose } from './Compose';
 import { filtering, filterQuery, FilterMenu, NO_FILTERS } from './Filters';
 import { Problem } from './Problem';
 import { StageBadge } from './stage';
+import { TicketMenu } from './TicketMenu';
 
 interface Props {
+  me: Agent;
   selected: number | null;
   onOpen: (id: number) => void;
 }
@@ -49,7 +51,7 @@ function Waiting() {
   ));
 }
 
-function Cards({ path, selected, onOpen }: Props & { path: string }) {
+function Cards({ path, me, selected, onOpen }: Props & { path: string }) {
   const list = useInfiniteQuery({
     queryKey: ['list', path],
     queryFn: ({ pageParam }) =>
@@ -61,39 +63,43 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
   return (
     <SidebarMenu>
       {cards.map((card) => (
-        <SidebarMenuItem key={card.id}>
-          <SidebarMenuButton
-            data-ticket={card.id}
-            isActive={card.id === selected}
-            aria-current={card.id === selected}
-            className="h-auto flex-col items-stretch gap-0.5 rounded-lg py-2 leading-[1.45]"
-            onClick={() => onOpen(card.id)}
-          >
-            <span className="flex justify-between gap-2 text-xs text-muted-foreground">
-              <span className="truncate">
-                {card.customerName ? (
-                  <>
-                    {card.customerName} <span className="font-light">({card.customerEmail})</span>
-                  </>
-                ) : (
-                  card.customerEmail
-                )}
+        <TicketMenu key={card.id} card={card} me={me}>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              data-ticket={card.id}
+              isActive={card.id === selected}
+              aria-current={card.id === selected}
+              className="h-auto flex-col items-stretch gap-0.5 rounded-lg py-2 leading-[1.45] group-data-[state=open]/menu-item:bg-sidebar-accent"
+              onClick={() => onOpen(card.id)}
+            >
+              <span className="flex justify-between gap-2 text-xs text-muted-foreground">
+                <span className="truncate">
+                  {card.customerName ? (
+                    <>
+                      {card.customerName} <span className="font-light">({card.customerEmail})</span>
+                    </>
+                  ) : (
+                    card.customerEmail
+                  )}
+                </span>
+                <span>{ago(card.activity)}</span>
               </span>
-              <span>{ago(card.activity)}</span>
-            </span>
-            <span className="flex items-center gap-1.5">
-              {card.unread && <span className="sr-only">{strings.drawer.unread}</span>}
-              <span className={cn('truncate', card.unread && 'font-semibold')}>{card.subject}</span>
-            </span>
-            <span className="flex justify-between gap-2 text-xs text-muted-foreground">
-              <span className="truncate">
-                {card.assigneeNames.join(', ') || strings.drawer.unclaimed}
+              <span className="flex items-center gap-1.5">
+                {card.unread && <span className="sr-only">{strings.drawer.unread}</span>}
+                <span className={cn('truncate', card.unread && 'font-semibold')}>
+                  {card.subject}
+                </span>
               </span>
-              <StageBadge status={card.status} stage={card.stage} />
-            </span>
-          </SidebarMenuButton>
-          <CardActions card={card} />
-        </SidebarMenuItem>
+              <span className="flex justify-between gap-2 text-xs text-muted-foreground">
+                <span className="truncate">
+                  {card.assigneeNames.join(', ') || strings.drawer.unclaimed}
+                </span>
+                <StageBadge status={card.status} stage={card.stage} />
+              </span>
+            </SidebarMenuButton>
+            <CardActions card={card} />
+          </SidebarMenuItem>
+        </TicketMenu>
       ))}
       {list.isSuccess && cards.length === 0 && (
         <li>

@@ -23,6 +23,16 @@ Each ticket says where it stands: **New ticket** (nobody has replied), **Respons
 answered), **Follow up** (your team replied last and is waiting on them), **Snoozed** or **Resolved**. Hovering a
 ticket in the list offers snooze and resolve.
 
+Right-clicking (or, on a phone, a long press on a ticket) offers what can be done to a thing:
+
+- **A ticket in a list**: claim, assign, snooze, resolve or reopen, spam, open in a new tab, copy its
+  link or the customer's address.
+- **A message**: copy its text, or send it again if it failed.
+- **The customer, a mailbox or an account**: copy the address, and for the last two what their
+  buttons do.
+
+Links and selected text keep the browser's own menu.
+
 Above the list are search, filters (status, assignee, tags) and compose, which writes to someone
 new and starts a ticket. A reply can be sent and the ticket snoozed in one step.
 

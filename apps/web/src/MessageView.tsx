@@ -11,9 +11,12 @@ import {
   AttachmentTrigger,
 } from '@/components/ui/attachment';
 import { Button } from '@/components/ui/button';
+import { ContextMenuGroup, ContextMenuItem } from '@/components/ui/context-menu';
 import { strings } from '@tilde/shared/strings';
 import { Clamp } from './Clamp';
+import { copy } from './lib/copy';
 import { MailFrame } from './MailFrame';
+import { RightClick } from './RightClick';
 
 interface Props {
   message: Message;
@@ -30,63 +33,79 @@ const LOOK = {
 export function MessageView({ message, author, onRetry }: Props) {
   const failed = message.sentStatus === 'failed';
   return (
-    <article
-      data-direction={message.direction}
-      className={cn(
-        'grid gap-1 rounded-xl border px-3 py-2.5 text-sm leading-[1.45]',
-        LOOK[message.direction],
-      )}
-    >
-      <div className="flex justify-between gap-2 text-[12.5px] text-muted-foreground">
-        <span>
-          {author}
-          {message.direction === 'note' && ` · ${strings.message.internalNote}`}
-        </span>
-        <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString()}</time>
-      </div>
-      <Clamp>
-        {message.bodyHtml ? (
-          <MailFrame html={message.bodyHtml} />
-        ) : (
-          <div className="break-words whitespace-pre-wrap">{message.bodyText}</div>
-        )}
-      </Clamp>
-      {message.attachments.length > 0 && (
-        <AttachmentGroup>
-          {message.attachments.map((file) => (
-            <Attachment key={file.id} size="sm">
-              <AttachmentMedia>
-                <FileIcon />
-              </AttachmentMedia>
-              <AttachmentContent>
-                <AttachmentTitle>{file.filename}</AttachmentTitle>
-                <AttachmentDescription>
-                  {strings.message.size(Math.ceil(file.size / 1024))}
-                </AttachmentDescription>
-              </AttachmentContent>
-              <AttachmentTrigger asChild>
-                <a
-                  href={`/api/attachments/${file.id}`}
-                  download
-                  aria-label={strings.message.download(file.filename)}
-                />
-              </AttachmentTrigger>
-            </Attachment>
-          ))}
-        </AttachmentGroup>
-      )}
-      {message.sentStatus && (
-        <div className="flex items-center justify-end gap-2">
-          <span className={cn('text-xs text-muted-foreground', failed && 'text-destructive')}>
-            {strings.message.state[message.sentStatus]}
-          </span>
+    <RightClick
+      menu={
+        <ContextMenuGroup>
+          <ContextMenuItem
+            disabled={!message.bodyText}
+            onSelect={() => void copy(message.bodyText)}
+          >
+            {strings.copy.text}
+          </ContextMenuItem>
           {failed && (
-            <Button variant="outline" size="xs" onClick={onRetry}>
-              {strings.message.sendAgain}
-            </Button>
+            <ContextMenuItem onSelect={onRetry}>{strings.message.sendAgain}</ContextMenuItem>
           )}
+        </ContextMenuGroup>
+      }
+    >
+      <article
+        data-direction={message.direction}
+        className={cn(
+          'grid gap-1 rounded-xl border px-3 py-2.5 text-sm leading-[1.45]',
+          LOOK[message.direction],
+        )}
+      >
+        <div className="flex justify-between gap-2 text-[12.5px] text-muted-foreground">
+          <span>
+            {author}
+            {message.direction === 'note' && ` · ${strings.message.internalNote}`}
+          </span>
+          <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString()}</time>
         </div>
-      )}
-    </article>
+        <Clamp>
+          {message.bodyHtml ? (
+            <MailFrame html={message.bodyHtml} />
+          ) : (
+            <div className="break-words whitespace-pre-wrap">{message.bodyText}</div>
+          )}
+        </Clamp>
+        {message.attachments.length > 0 && (
+          <AttachmentGroup>
+            {message.attachments.map((file) => (
+              <Attachment key={file.id} size="sm">
+                <AttachmentMedia>
+                  <FileIcon />
+                </AttachmentMedia>
+                <AttachmentContent>
+                  <AttachmentTitle>{file.filename}</AttachmentTitle>
+                  <AttachmentDescription>
+                    {strings.message.size(Math.ceil(file.size / 1024))}
+                  </AttachmentDescription>
+                </AttachmentContent>
+                <AttachmentTrigger asChild>
+                  <a
+                    href={`/api/attachments/${file.id}`}
+                    download
+                    aria-label={strings.message.download(file.filename)}
+                  />
+                </AttachmentTrigger>
+              </Attachment>
+            ))}
+          </AttachmentGroup>
+        )}
+        {message.sentStatus && (
+          <div className="flex items-center justify-end gap-2">
+            <span className={cn('text-xs text-muted-foreground', failed && 'text-destructive')}>
+              {strings.message.state[message.sentStatus]}
+            </span>
+            {failed && (
+              <Button variant="outline" size="xs" onClick={onRetry}>
+                {strings.message.sendAgain}
+              </Button>
+            )}
+          </div>
+        )}
+      </article>
+    </RightClick>
   );
 }

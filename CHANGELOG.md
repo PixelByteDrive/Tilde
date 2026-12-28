@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 - 2026-12-28
+
+- Right-click menus: on tickets in the list, messages, the customer, mailboxes and accounts. Links
+  and selected text keep the browser's own menu.
+- Tickets in a list carry `assigneeIds` in the API, beside `assigneeNames`.
+
 ## 0.5.0 - 2026-12-28
 
 - Nobody sets another person's password any more. New accounts, resets and restored access are

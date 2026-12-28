@@ -26,6 +26,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useShortcuts } from '@/lib/keys';
 import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
+import { assignChoices } from './assign';
 import { Composer } from './Composer';
 import { MessageView } from './MessageView';
 import { Problem } from './Problem';
@@ -138,18 +139,13 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                 label={strings.ticket.assign}
                 shortcut="a"
                 options={[
-                  // Someone without access can be taken off a ticket, but not put on one.
-                  ...agents
-                    .filter((a) => a.hasAccess || ticket.assigneeIds.includes(a.id))
-                    .map((agent) => {
-                      const checked = ticket.assigneeIds.includes(agent.id);
-                      const type = checked ? 'remove_assignee' : 'add_assignee';
-                      return {
-                        label: agent.name,
-                        checked,
-                        choose: () => act.mutate({ type, agentId: agent.id }),
-                      };
+                  ...assignChoices(agents, ticket.assigneeIds).map(
+                    ({ agent, checked, action }) => ({
+                      label: agent.name,
+                      checked,
+                      choose: () => act.mutate(action),
                     }),
+                  ),
                   {
                     label: strings.ticket.unassignEveryone,
                     choose: () => act.mutate({ type: 'assign', assigneeId: null }),
@@ -194,7 +190,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                   </DropdownMenuContent>
                 </DropdownMenu>
               </ButtonGroup>
-              <CustomerSheet ticket={ticket} />
+              <CustomerSheet ticket={ticket} me={me} />
             </div>
           </div>
           <Problem error={act.error ?? retry.error} />
@@ -236,7 +232,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
         </div>
         <Composer id={id} to={ticket.customer.primaryEmail} />
       </section>
-      <CustomerPanel ticket={ticket} />
+      <CustomerPanel ticket={ticket} me={me} />
     </>
   );
 }

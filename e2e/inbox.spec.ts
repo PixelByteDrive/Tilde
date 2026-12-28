@@ -187,3 +187,107 @@ test('shows formatted mail without running anything in it', async ({ page }) => 
   await page.getByRole('button', { name: 'Customer' }).click();
   await expect(page.getByRole('dialog', { name: 'Customer' })).toContainText('mallory@example.net');
 });
+
+test('right-clicking offers what can be done to a thing', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const copied = () => page.evaluate<string>('navigator.clipboard.readText()');
+  const menu = page.getByRole('menu').first();
+  const choose = (name: string) => page.getByRole('menuitem', { name, exact: true }).click();
+
+  await page.goto('/');
+  await page.getByLabel('Email').fill('ann@example.com');
+  await page.getByLabel('Password').fill('correct horse battery');
+  await page.keyboard.press('Enter');
+
+  // A ticket in the list, without opening it.
+  await page.getByRole('searchbox').fill('reset');
+  const card = page.getByRole('region', { name: 'Results' }).locator('li');
+  await expect(card).toHaveCount(1);
+  await card.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Assign' }).hover();
+  await page.getByRole('menuitemcheckbox', { name: 'Bob' }).waitFor();
+  await page.screenshot({ path: 'test-results/menu-ticket.png' });
+  await page.getByRole('menuitem', { name: 'Unassign everyone' }).click();
+  await expect(card).toContainText('Unclaimed');
+  await expect(menu).toBeHidden();
+  await card.click({ button: 'right' });
+  await choose('Claim');
+  await expect(card).toContainText('Ann');
+  await card.click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Resolve' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Claim' })).toBeHidden();
+  await choose('Spam');
+  // Search leaves spam out, and a ticket there offers only what it allows.
+  await expect(card).toHaveText('Nothing here.');
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Spam' }).click();
+  await page.keyboard.press('Escape');
+  await expect(card).toContainText('Cannot reset');
+  await card.click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Assign' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Resolve' })).toBeHidden();
+  await expect(page.getByRole('menuitem', { name: 'Snooze' })).toBeHidden();
+  await choose('Not spam');
+  await expect(card).toHaveText('Nothing here.');
+  await page.getByRole('button', { name: 'Filter' }).click();
+  await page.getByRole('menuitem', { name: 'Clear filters' }).click();
+  await expect(card).toContainText('Cannot reset');
+  await card.click({ button: 'right' });
+  await choose('Copy link');
+  await expect(page.getByText('Copied')).toBeVisible();
+  const link = await copied();
+  expect(link).toMatch(/^http:\/\/localhost:5199\/#\d+$/);
+  await card.click({ button: 'right' });
+  const opened = context.waitForEvent('page');
+  await choose('Open in new tab');
+  await expect(await opened).toHaveURL(link);
+  await expect(page.getByText('No ticket open')).toBeVisible();
+
+  // A message in the frame that mail is shown in.
+  await page.getByRole('searchbox').fill('Hostile');
+  await card.getByRole('button', { name: /Hostile/ }).click();
+  const article = page.locator('article[data-direction="inbound"]');
+  const text = article.frameLocator('iframe').getByText('A long line of the story.').first();
+  // On a word, which macOS selects by itself. That is not text someone selected.
+  const word = { button: 'right', position: { x: 20, y: 8 } } as const;
+  await text.click(word);
+  await expect(page.getByRole('menuitem', { name: 'Copy text' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/menu-message.png' });
+  const frame = (await article.locator('iframe').boundingBox())!;
+  const place = (await menu.boundingBox())!;
+  expect(place.y).toBeGreaterThan(frame.y);
+  await choose('Copy text');
+  await expect.poll(copied).toContain('A long line of the story.');
+  await expect(menu).toBeHidden();
+  // Selected text keeps the browser's menu, inside the frame and out.
+  await text.selectText();
+  await text.click({ button: 'right' });
+  await page.waitForTimeout(300);
+  await expect(menu).toBeHidden();
+  const email = page.locator('aside').getByText('mallory@example.net');
+  await email.selectText();
+  await email.click({ button: 'right' });
+  await page.waitForTimeout(300);
+  await expect(menu).toBeHidden();
+  await page.evaluate('getSelection().removeAllRanges()');
+  await email.click(word);
+  await choose('Copy email address');
+  await expect.poll(copied).toBe('mallory@example.net');
+
+  // A mailbox and an account in settings.
+  await page.getByRole('link', { name: 'Settings' }).click();
+  const mailbox = page.getByRole('region', { name: 'Connected' }).getByRole('listitem').first();
+  await mailbox.click({ button: 'right' });
+  await choose('Sender name');
+  await expect(page.getByRole('dialog')).toContainText('How your mail appears');
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'Accounts' }).click();
+  await page.getByRole('listitem', { name: 'Bob' }).click({ button: 'right' });
+  await page.screenshot({ path: 'test-results/menu-account.png' });
+  await choose('Remove access');
+  await expect(page.getByRole('dialog')).toContainText('Remove access for Bob?');
+  await page.keyboard.press('Escape');
+  await page.getByRole('listitem', { name: 'Ann' }).click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Send password reset' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Remove access' })).toBeHidden();
+});
