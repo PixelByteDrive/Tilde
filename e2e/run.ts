@@ -24,6 +24,14 @@ if (!free!.ok) {
   console.log('Waiting for another run of these tests to finish…');
   await turn`select pg_advisory_lock(hashtext('tilde-e2e'))`;
 }
+// A checkout from before there was a lock may still be running them. Its servers would answer in
+// place of ours.
+const answers = (port: number) =>
+  fetch(`http://localhost:${port}`).then(
+    () => true,
+    () => false,
+  );
+while ((await answers(5199)) || (await answers(3399))) await Bun.sleep(1000);
 await admin.execute(sql.raw(`create database ${name}`));
 url.pathname = name;
 const storageDir = await mkdtemp(join(tmpdir(), 'tilde-e2e-'));
