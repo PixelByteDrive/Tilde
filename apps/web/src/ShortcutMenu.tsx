@@ -5,6 +5,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -30,24 +31,26 @@ export function ShortcutMenu({ label, shortcut, options }: Props) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-44">
-        {options.map(({ label, choose, checked }) =>
-          checked === undefined ? (
-            <DropdownMenuItem key={label} onSelect={choose}>
-              {label}
-            </DropdownMenuItem>
-          ) : (
-            <DropdownMenuCheckboxItem
-              key={label}
-              checked={checked}
-              onSelect={(event) => {
-                event.preventDefault();
-                choose();
-              }}
-            >
-              {label}
-            </DropdownMenuCheckboxItem>
-          ),
-        )}
+        <DropdownMenuGroup>
+          {options.map(({ label, choose, checked }) =>
+            checked === undefined ? (
+              <DropdownMenuItem key={label} onSelect={choose}>
+                {label}
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuCheckboxItem
+                key={label}
+                checked={checked}
+                onSelect={(event) => {
+                  event.preventDefault();
+                  choose();
+                }}
+              >
+                {label}
+              </DropdownMenuCheckboxItem>
+            ),
+          )}
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

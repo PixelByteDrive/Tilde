@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Formatting or linking text in a new message no longer sends it, or loses it.
+- Tickets open at their latest message, with a button to jump back to it.
+- On narrow windows the customer's details open from a button on the ticket.
+- Snoozing or resolving from the ticket list says so when it fails.
+- Attachments are shown as cards, and loading and empty screens are clearer.
+
 ## 0.2.2 - 2026-12-28
 
 - The setup wizard can reset someone's password: run it again. There is also an

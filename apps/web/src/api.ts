@@ -23,10 +23,16 @@ export async function api<T = void>(path: string, body?: unknown, method?: strin
   return (type.includes('json') ? await response.json() : undefined) as T;
 }
 
-/** A change to the desk. Everything on screen is fetched again afterwards. */
-export function useChange<T = void>(work: (input: T) => Promise<unknown>) {
+/**
+ * A change to the desk. Everything on screen is fetched again afterwards. `onError` is for
+ * changes made where there is no room to show what went wrong.
+ */
+export function useChange<T = void>(
+  work: (input: T) => Promise<unknown>,
+  onError?: (error: Error) => void,
+) {
   const queries = useQueryClient();
-  return useMutation({ mutationFn: work, onSettled: () => queries.invalidateQueries() });
+  return useMutation({ mutationFn: work, onError, onSettled: () => queries.invalidateQueries() });
 }
 
 export function ago(date: string) {

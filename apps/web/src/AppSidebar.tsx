@@ -7,12 +7,14 @@ import {
   LogOutIcon,
   PanelLeftCloseIcon,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
+  SidebarSeparator,
   useSidebar,
 } from '@/components/ui/sidebar';
 import { api } from './api';
@@ -35,34 +37,52 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
   const { toggleSidebar } = useSidebar();
 
   async function signOut() {
-    await api('/auth/logout', {});
-    await queries.resetQueries();
+    try {
+      await api('/auth/logout', {});
+      await queries.resetQueries();
+    } catch (error) {
+      toast.error('Could not sign out', { description: (error as Error).message });
+    }
   }
 
   return (
     <Sidebar>
-      <SidebarHeader className="flex-row items-center gap-1 px-3 pt-3 [&_button:not(:hover)]:text-muted-foreground [&_svg]:stroke-[1.5]">
+      <SidebarHeader className="flex-row items-center gap-1 px-3 pt-3">
         <strong className="mr-auto">Tilde</strong>
-        <Button variant="ghost" size="icon-sm" aria-label="Back" onClick={() => history.back()}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          quiet
+          aria-label="Back"
+          onClick={() => history.back()}
+        >
           <ArrowLeftIcon />
         </Button>
         <Button
           variant="ghost"
           size="icon-sm"
+          quiet
           aria-label="Forward"
           onClick={() => history.forward()}
         >
           <ArrowRightIcon />
         </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Close drawer" onClick={toggleSidebar}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          quiet
+          aria-label="Close drawer"
+          onClick={toggleSidebar}
+        >
           <PanelLeftCloseIcon />
         </Button>
       </SidebarHeader>
       <SidebarContent>
         <Drawer selected={selected} onOpen={onOpen} />
       </SidebarContent>
+      <SidebarSeparator className="data-horizontal:w-auto" />
       <SidebarFooter>
-        <div className="flex items-center gap-2 border-t px-2 py-3 [&_button:not(:hover)]:text-muted-foreground [&_svg]:stroke-[1.5]">
+        <div className="flex items-center gap-2 px-2 py-2">
           <PersonAvatar name={me.name} />
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-sm font-medium">{me.name}</p>
@@ -73,13 +93,14 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
           <Button
             variant="outline"
             size="icon-sm"
+            quiet
             aria-label="Keyboard shortcuts"
             title="Keyboard shortcuts (?)"
             onClick={onHelp}
           >
             <KeyboardIcon />
           </Button>
-          <Button variant="ghost" size="icon-sm" aria-label="Sign out" onClick={signOut}>
+          <Button variant="ghost" size="icon-sm" quiet aria-label="Sign out" onClick={signOut}>
             <LogOutIcon />
           </Button>
         </div>

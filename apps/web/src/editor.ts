@@ -6,6 +6,8 @@ export const editorAttributes = (label: string) => ({
   role: 'textbox',
   'aria-multiline': 'true',
   'aria-label': label,
+  // The surrounding InputGroup shows its focus.
+  'data-slot': 'input-group-control',
   class: 'rich max-h-64 min-h-24 overflow-y-auto px-3 py-2 text-sm outline-none',
 });
 

@@ -4,10 +4,17 @@ Built from [shadcn/ui](https://ui.shadcn.com) components (Radix, Tailwind). They
 `apps/web/src/components/ui`; add more with `bunx --bun shadcn@latest add <name>` from `apps/web`.
 Light or dark follows the system.
 
+Screens follow [shadcn's rules](https://github.com/shadcn-ui/ui/tree/main/skills/shadcn): compose
+its components, and style with their variants and the theme's colours. Colours of our own (`info`,
+`success`, `warning`, `note`) are in `styles.css`. Three components carry variants of our own, which
+`shadcn add --overwrite` would drop: `quiet` on Button, the coloured statuses on Badge, and `ghost`
+on InputGroup. A button inside a form sends it unless it has `type="button"`.
+
 Tickets are in a drawer on the left, in collapsible groups: Unclaimed, My tickets, Other tickets,
 Snoozed, Resolved, then saved views. Its divider can be dragged, or focused and moved with the arrow keys;
 double-click it to reset. Whoever is signed in is at the bottom. The thread and composer are in the
-middle, the customer on the right (hidden on narrow screens).
+middle, the customer on the right (behind a button on narrow screens). A ticket opens at its latest
+message.
 
 The message box formats bold, italic, underline, strikethrough, lists, quotes and links
 ([Tiptap](https://tiptap.dev)). The usual Ctrl or ⌘ shortcuts work, and `- ` or `1. ` starts a list.
