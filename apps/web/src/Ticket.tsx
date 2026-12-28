@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Agent, Conversation, Message, Page } from '@tilde/shared';
 import { CheckIcon, ChevronDownIcon, RotateCcwIcon } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
@@ -28,10 +28,12 @@ import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
 import { assignChoices } from './assign';
 import { Composer } from './Composer';
+import { canMerge, MergeTicket, useReplacement } from './MergeTicket';
 import { MessageView } from './MessageView';
 import { Problem } from './Problem';
 import { ShortcutMenu } from './ShortcutMenu';
 import { SNOOZES } from './snooze';
+import { SplitTicket } from './SplitTicket';
 import { StageBadge } from './stage';
 import { CustomerPanel, CustomerSheet } from './CustomerPanel';
 
@@ -76,7 +78,10 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
     if (latest) markRead(latest);
   }, [latest, markRead]);
 
-  const ticket = conversation.data;
+  const ticket = useReplacement(conversation.data);
+  const [merging, setMerging] = useState(false);
+  /** The message to begin with, or 0 for none. */
+  const [splitting, setSplitting] = useState<number>();
   const closed = ticket?.status === 'closed';
   const claim = () => act.mutate({ type: 'add_assignee', agentId: me.id });
   const toggle = () => act.mutate({ type: 'set_status', status: closed ? 'open' : 'closed' });
@@ -191,6 +196,16 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="min-w-36">
                     <DropdownMenuGroup>
+                      {canMerge(ticket) && (
+                        <>
+                          <DropdownMenuItem onSelect={() => setMerging(true)}>
+                            {strings.ticket.merge}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setSplitting(0)}>
+                            {strings.ticket.split}
+                          </DropdownMenuItem>
+                        </>
+                      )}
                       <DropdownMenuItem
                         onSelect={() => set(ticket.status === 'spam' ? 'open' : 'spam')}
                       >
@@ -215,7 +230,15 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                   <MessageScrollerContent className="gap-2.5 p-4">
                     {messages.data.map((message) => (
                       <MessageScrollerItem key={message.id} messageId={String(message.id)}>
-                        <MessageView message={message} onRetry={() => retry.mutate(message.id)} />
+                        <MessageView
+                          message={message}
+                          onSplit={
+                            canMerge(ticket) && messages.data.length > 1
+                              ? () => setSplitting(message.id)
+                              : undefined
+                          }
+                          onRetry={() => retry.mutate(message.id)}
+                        />
                       </MessageScrollerItem>
                     ))}
                   </MessageScrollerContent>
@@ -234,6 +257,15 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
         <Composer id={id} replyTo={ticket.replyTo} />
       </section>
       <CustomerPanel ticket={ticket} me={me} />
+      {merging && <MergeTicket id={id} onClose={() => setMerging(false)} />}
+      {splitting !== undefined && messages.data && (
+        <SplitTicket
+          ticket={ticket}
+          messages={messages.data}
+          first={splitting}
+          onClose={() => setSplitting(undefined)}
+        />
+      )}
     </>
   );
 }

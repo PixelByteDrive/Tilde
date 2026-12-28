@@ -21,6 +21,8 @@ import { RightClick } from './RightClick';
 interface Props {
   message: Message;
   onRetry: () => void;
+  /** Left out where the message cannot leave the ticket. */
+  onSplit?: () => void;
 }
 
 const LOOK = {
@@ -29,7 +31,7 @@ const LOOK = {
   note: 'bg-note',
 };
 
-export function MessageView({ message, onRetry }: Props) {
+export function MessageView({ message, onRetry, onSplit }: Props) {
   const failed = message.sentStatus === 'failed';
   const { author } = message;
   return (
@@ -45,6 +47,7 @@ export function MessageView({ message, onRetry }: Props) {
           {failed && (
             <ContextMenuItem onSelect={onRetry}>{strings.message.sendAgain}</ContextMenuItem>
           )}
+          {onSplit && <ContextMenuItem onSelect={onSplit}>{strings.ticket.split}</ContextMenuItem>}
         </ContextMenuGroup>
       }
     >
