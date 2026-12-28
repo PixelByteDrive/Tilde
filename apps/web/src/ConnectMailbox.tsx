@@ -15,7 +15,7 @@ const STARTS = strings.connect.starts;
 
 function Server({ name, label, port }: { name: string; label: string; port: number }) {
   return (
-    <div className="grid grid-cols-[1fr_5rem_7.5rem] gap-3">
+    <div className="grid sm:grid-cols-[minmax(0,1fr)_5rem_7.5rem] gap-3">
       <Field>
         <FieldLabel htmlFor={name}>{strings.connect.server(label)}</FieldLabel>
         <Input
@@ -89,7 +89,7 @@ export function ConnectMailbox({ type }: { type: 'resend' | 'smtp-imap' }) {
 
   return (
     <form
-      className="mx-auto grid w-full max-w-lg gap-6"
+      className="mx-auto grid w-full max-w-[480px] gap-5"
       onSubmit={(event) => {
         event.preventDefault();
         connect.mutate(new FormData(event.currentTarget));

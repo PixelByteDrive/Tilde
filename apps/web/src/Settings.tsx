@@ -25,7 +25,7 @@ export function Settings({ me, path }: { me: Agent; path: string[] }) {
 
   return (
     <>
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3">
+      <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b px-4 py-3 sm:min-h-14 sm:px-6">
         <Button variant="ghost" size="sm" quiet asChild>
           <a href="#">
             <ArrowLeftIcon data-icon="inline-start" />
@@ -52,7 +52,7 @@ export function Settings({ me, path }: { me: Agent; path: string[] }) {
           })}
         </nav>
       </header>
-      <main className="mx-auto w-full max-w-2xl px-4 py-8">{content}</main>
+      <main className="mx-auto w-full max-w-[672px] px-4 py-8">{content}</main>
     </>
   );
 }
@@ -69,7 +69,7 @@ export function PageTitle({
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="grid gap-1">
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 className="text-[17px] font-semibold">{title}</h2>
         <p className="text-sm text-muted-foreground">{children}</p>
       </div>
       {action}

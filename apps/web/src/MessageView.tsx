@@ -10,7 +10,6 @@ import {
   AttachmentTitle,
   AttachmentTrigger,
 } from '@/components/ui/attachment';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { strings } from '@tilde/shared/strings';
 import { Clamp } from './Clamp';
@@ -23,9 +22,9 @@ interface Props {
 }
 
 const LOOK = {
-  inbound: 'bg-card',
-  outbound: 'ml-[8%] bg-muted/50',
-  note: 'border-note/30 bg-note/10',
+  inbound: 'bg-background',
+  outbound: 'ml-[8%] bg-card',
+  note: 'bg-note',
 };
 
 export function MessageView({ message, author, onRetry }: Props) {
@@ -33,9 +32,12 @@ export function MessageView({ message, author, onRetry }: Props) {
   return (
     <article
       data-direction={message.direction}
-      className={cn('grid gap-2 rounded-xl border p-3 text-sm', LOOK[message.direction])}
+      className={cn(
+        'grid gap-1 rounded-xl border px-3 py-2.5 text-sm leading-[1.45]',
+        LOOK[message.direction],
+      )}
     >
-      <div className="flex justify-between gap-2 text-xs text-muted-foreground">
+      <div className="flex justify-between gap-2 text-[12.5px] text-muted-foreground">
         <span>
           {author}
           {message.direction === 'note' && ` · ${strings.message.internalNote}`}
@@ -75,9 +77,9 @@ export function MessageView({ message, author, onRetry }: Props) {
       )}
       {message.sentStatus && (
         <div className="flex items-center justify-end gap-2">
-          <Badge variant={failed ? 'danger' : 'muted'}>
+          <span className={cn('text-xs text-muted-foreground', failed && 'text-destructive')}>
             {strings.message.state[message.sentStatus]}
-          </Badge>
+          </span>
           {failed && (
             <Button variant="outline" size="xs" onClick={onRetry}>
               {strings.message.sendAgain}

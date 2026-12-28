@@ -133,7 +133,12 @@ function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: As
     (error) => toast.error(strings.accounts.roleFailed, { description: error.message }),
   );
   return (
-    <Item role="listitem" variant="outline" aria-label={agent.name}>
+    <Item
+      className="rounded-xl px-4 py-3.5"
+      role="listitem"
+      variant="outline"
+      aria-label={agent.name}
+    >
       <ItemMedia>
         <PersonAvatar name={agent.name} />
       </ItemMedia>

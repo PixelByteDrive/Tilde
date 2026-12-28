@@ -88,7 +88,7 @@ export function Composer({ id, to }: { id: number; to: string }) {
   return (
     <>
       <Separator />
-      <div className={cn('grid gap-2 p-4', mode === 'note' && 'bg-note/10')}>
+      <div className={cn('grid gap-2 px-4 py-3', mode === 'note' && 'bg-note')}>
         <div className="flex flex-wrap items-center gap-2">
           <ToggleGroup
             type="single"
@@ -124,7 +124,7 @@ export function Composer({ id, to }: { id: number; to: string }) {
           {mode === 'reply' && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="secondary" size="sm" disabled={!ready}>
+                <Button variant="outline" size="sm" disabled={!ready}>
                   <AlarmClockIcon data-icon="inline-start" />
                   {strings.composer.sendAndSnooze}
                 </Button>

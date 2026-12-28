@@ -75,7 +75,7 @@ export function FilterMenu({
           <ListFilterIcon />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-96 min-w-48">
+      <DropdownMenuContent align="start" className="max-h-96 min-w-[200px] rounded-[10px] p-1.5">
         <DropdownMenuGroup>
           <DropdownMenuLabel>{strings.filters.status}</DropdownMenuLabel>
           {STATUSES.map(([status, label]) => (

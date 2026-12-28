@@ -109,7 +109,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
     <>
       <section className="flex min-w-0 flex-1 flex-col" aria-label={strings.ticket.label}>
         <header className="grid gap-2 px-4 py-3">
-          <h2 className="pr-8 text-lg font-semibold">{ticket.subject}</h2>
+          <h2 className="text-lg leading-[1.45] font-semibold break-words">{ticket.subject}</h2>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
@@ -206,7 +206,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
             <MessageScrollerProvider autoScroll defaultScrollPosition="end">
               <MessageScroller>
                 <MessageScrollerViewport aria-label={strings.ticket.messages}>
-                  <MessageScrollerContent className="gap-3 p-4">
+                  <MessageScrollerContent className="gap-2.5 p-4">
                     {messages.data.map((message) => (
                       <MessageScrollerItem key={message.id} messageId={String(message.id)}>
                         <MessageView

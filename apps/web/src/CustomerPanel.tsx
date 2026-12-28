@@ -97,7 +97,7 @@ function Customer({ ticket }: { ticket: Conversation }) {
   const others = history.data?.items.filter((card) => card.id !== id) ?? [];
 
   return (
-    <div className="flex flex-col gap-4 text-sm wrap-anywhere">
+    <div className="flex flex-col gap-3.5 text-sm wrap-anywhere">
       <div className="flex items-center gap-3">
         <PersonAvatar name={customer.name ?? customer.primaryEmail} />
         <div className="min-w-0">
@@ -177,7 +177,13 @@ function Customer({ ticket }: { ticket: Conversation }) {
       </Section>
       <Section title={strings.customer.otherTickets}>
         {others.map((card) => (
-          <Item key={card.id} variant="muted" size="xs" asChild>
+          <Item
+            key={card.id}
+            variant="muted"
+            size="xs"
+            className="rounded-[10px] bg-card px-2.5 py-2"
+            asChild
+          >
             <a href={`#${card.id}`}>
               <ItemContent>
                 {/* Lighter than the heading above, so that the two are told apart. */}

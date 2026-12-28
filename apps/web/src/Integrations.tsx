@@ -37,7 +37,7 @@ export function Service({
     <Item
       role={variant === 'outline' ? 'listitem' : undefined}
       variant={variant === 'outline' ? 'outline' : 'default'}
-      className={variant === 'plain' ? 'p-0' : undefined}
+      className={variant === 'plain' ? 'p-0' : 'rounded-xl px-4 py-3.5'}
     >
       <ItemMedia variant="icon" className="size-9 rounded-md bg-muted">
         <Icon className="size-4.5" />

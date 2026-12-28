@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-28
 
+- A new look for the inbox, sign-in and settings, with a favicon. Tilde is now always dark and no
+  longer follows the system setting.
 - Resend mailboxes can take a webhook, so new mail arrives at once instead of within 30 seconds.
 - Password prompts in the command line show their label again.
 - Tall dialogs scroll instead of running off the screen.

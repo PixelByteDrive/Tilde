@@ -43,15 +43,15 @@ function Login() {
 
   return (
     <main className="grid min-h-dvh place-items-center p-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle>{strings.appName}</CardTitle>
+      <Card className="w-full max-w-sm gap-4 [--card-spacing:1.25rem]">
+        <CardHeader className="gap-1">
+          <CardTitle className="text-base font-medium">{strings.appName}</CardTitle>
           <CardDescription>{strings.login.intro}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit}>
-            <FieldGroup>
-              <Field>
+            <FieldGroup className="gap-4">
+              <Field className="gap-2">
                 <FieldLabel htmlFor="email">{strings.common.email}</FieldLabel>
                 <Input
                   id="email"
@@ -62,7 +62,7 @@ function Login() {
                   autoFocus
                 />
               </Field>
-              <Field>
+              <Field className="gap-2">
                 <FieldLabel htmlFor="password">{strings.common.password}</FieldLabel>
                 <Input
                   id="password"
@@ -72,7 +72,7 @@ function Login() {
                   required
                 />
               </Field>
-              <Button type="submit" disabled={pending}>
+              <Button type="submit" size="sm" disabled={pending}>
                 {pending && <Spinner data-icon="inline-start" />}
                 {strings.login.signIn}
               </Button>
