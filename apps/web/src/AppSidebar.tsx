@@ -18,6 +18,7 @@ import {
   SidebarSeparator,
   useSidebar,
 } from '@/components/ui/sidebar';
+import { strings } from '@tilde/shared/strings';
 import { api } from './api';
 import { Drawer } from './Drawer';
 import { PersonAvatar } from './PersonAvatar';
@@ -42,19 +43,19 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
       await api('/auth/logout', {});
       await queries.resetQueries();
     } catch (error) {
-      toast.error('Could not sign out', { description: (error as Error).message });
+      toast.error(strings.sidebar.signOutFailed, { description: (error as Error).message });
     }
   }
 
   return (
     <Sidebar>
       <SidebarHeader className="flex-row items-center gap-1 px-3 pt-3">
-        <strong className="mr-auto">Tilde</strong>
+        <strong className="mr-auto">{strings.appName}</strong>
         <Button
           variant="ghost"
           size="icon-sm"
           quiet
-          aria-label="Back"
+          aria-label={strings.sidebar.back}
           onClick={() => history.back()}
         >
           <ArrowLeftIcon />
@@ -63,7 +64,7 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
           variant="ghost"
           size="icon-sm"
           quiet
-          aria-label="Forward"
+          aria-label={strings.sidebar.forward}
           onClick={() => history.forward()}
         >
           <ArrowRightIcon />
@@ -72,7 +73,7 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
           variant="ghost"
           size="icon-sm"
           quiet
-          aria-label="Close drawer"
+          aria-label={strings.sidebar.closeDrawer}
           onClick={toggleSidebar}
         >
           <PanelLeftCloseIcon />
@@ -87,13 +88,15 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
           <PersonAvatar name={me.name} />
           <div className="min-w-0 flex-1 leading-tight">
             <p className="truncate text-sm font-medium">{me.name}</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {me.role === 'admin' ? 'Admin' : 'Agent'}
-            </p>
+            <p className="truncate text-xs text-muted-foreground">{strings.roles[me.role]}</p>
           </div>
           {me.role === 'admin' && (
             <Button variant="ghost" size="icon-sm" quiet asChild>
-              <a href="#settings" aria-label="Settings" title="Settings">
+              <a
+                href="#settings"
+                aria-label={strings.sidebar.settings}
+                title={strings.sidebar.settings}
+              >
                 <SettingsIcon />
               </a>
             </Button>
@@ -102,13 +105,19 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
             variant="outline"
             size="icon-sm"
             quiet
-            aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts (?)"
+            aria-label={strings.sidebar.shortcuts}
+            title={strings.sidebar.shortcutsHint}
             onClick={onHelp}
           >
             <KeyboardIcon />
           </Button>
-          <Button variant="ghost" size="icon-sm" quiet aria-label="Sign out" onClick={signOut}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            quiet
+            aria-label={strings.sidebar.signOut}
+            onClick={signOut}
+          >
             <LogOutIcon />
           </Button>
         </div>

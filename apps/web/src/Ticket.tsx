@@ -24,6 +24,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useShortcuts } from '@/lib/keys';
+import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
 import { Composer } from './Composer';
 import { MessageView } from './MessageView';
@@ -48,7 +49,7 @@ async function allMessages(id: number) {
 
 function Waiting() {
   return (
-    <div className="flex flex-col gap-3 p-4" role="status" aria-label="Loading">
+    <div className="flex flex-col gap-3 p-4" role="status" aria-label={strings.common.loading}>
       <Skeleton className="h-28 rounded-xl" />
       <Skeleton className="ml-[8%] h-20 rounded-xl" />
       <Skeleton className="h-28 rounded-xl" />
@@ -95,7 +96,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
     return (
       <Empty>
         <EmptyHeader>
-          <EmptyTitle>Cannot open this ticket</EmptyTitle>
+          <EmptyTitle>{strings.ticket.cannotOpen}</EmptyTitle>
           <EmptyDescription>{conversation.error.message}</EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -106,7 +107,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
 
   return (
     <>
-      <section className="flex min-w-0 flex-1 flex-col" aria-label="Ticket">
+      <section className="flex min-w-0 flex-1 flex-col" aria-label={strings.ticket.label}>
         <header className="grid gap-2 px-4 py-3">
           <h2 className="pr-8 text-lg font-semibold">{ticket.subject}</h2>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -116,19 +117,25 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
             >
               <StageBadge status={ticket.status} stage={ticket.stage} />
               {ticket.snoozedUntil && (
-                <span>snoozed until {new Date(ticket.snoozedUntil).toLocaleString()}</span>
+                <span>
+                  {strings.ticket.snoozedUntil(new Date(ticket.snoozedUntil).toLocaleString())}
+                </span>
               )}
-              <span>{ticket.assigneeIds.map((a) => names.get(a)).join(', ') || 'Unclaimed'}</span>
-              {ticket.needsReview && <Badge variant="destructive">check the threading</Badge>}
+              <span>
+                {ticket.assigneeIds.map((a) => names.get(a)).join(', ') || strings.drawer.unclaimed}
+              </span>
+              {ticket.needsReview && (
+                <Badge variant="destructive">{strings.ticket.checkThreading}</Badge>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               {!ticket.assigneeIds.includes(me.id) && (
                 <Button size="sm" onClick={claim}>
-                  Claim
+                  {strings.ticket.claim}
                 </Button>
               )}
               <ShortcutMenu
-                label="Assign"
+                label={strings.ticket.assign}
                 shortcut="a"
                 options={[
                   // Someone without access can be taken off a ticket, but not put on one.
@@ -144,13 +151,13 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                       };
                     }),
                   {
-                    label: 'Unassign everyone',
+                    label: strings.ticket.unassignEveryone,
                     choose: () => act.mutate({ type: 'assign', assigneeId: null }),
                   },
                 ]}
               />
               <ShortcutMenu
-                label="Snooze"
+                label={strings.ticket.snooze}
                 shortcut="s"
                 options={SNOOZES.map(({ label, minutes }) => ({
                   label,
@@ -164,11 +171,15 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                   ) : (
                     <CheckIcon data-icon="inline-start" />
                   )}
-                  {closed ? 'Reopen' : 'Resolve'}
+                  {closed ? strings.ticket.reopen : strings.ticket.resolve}
                 </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="icon-sm" aria-label="More actions">
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={strings.ticket.moreActions}
+                    >
                       <ChevronDownIcon />
                     </Button>
                   </DropdownMenuTrigger>
@@ -177,7 +188,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                       <DropdownMenuItem
                         onSelect={() => set(ticket.status === 'spam' ? 'open' : 'spam')}
                       >
-                        {ticket.status === 'spam' ? 'Not spam' : 'Spam'}
+                        {ticket.status === 'spam' ? strings.ticket.notSpam : strings.ticket.spam}
                       </DropdownMenuItem>
                     </DropdownMenuGroup>
                   </DropdownMenuContent>
@@ -194,7 +205,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
             // Opens at the latest message, and stays there unless scrolled away.
             <MessageScrollerProvider autoScroll defaultScrollPosition="end">
               <MessageScroller>
-                <MessageScrollerViewport aria-label="Messages">
+                <MessageScrollerViewport aria-label={strings.ticket.messages}>
                   <MessageScrollerContent className="gap-3 p-4">
                     {messages.data.map((message) => (
                       <MessageScrollerItem key={message.id} messageId={String(message.id)}>
@@ -204,7 +215,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                             message.direction === 'inbound'
                               ? (ticket.customer.name ?? ticket.customer.primaryEmail)
                               : (names.get(message.authorAgentId ?? 0) ??
-                                'Automatic or other mail app')
+                                strings.ticket.unknownAuthor)
                           }
                           onRetry={() => retry.mutate(message.id)}
                         />

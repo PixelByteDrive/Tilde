@@ -98,6 +98,7 @@
       "name": "@tilde/core",
       "version": "0.0.0",
       "dependencies": {
+        "@tilde/shared": "workspace:*",
         "zod": "^4.6",
       },
     },
@@ -124,6 +125,7 @@
       "dependencies": {
         "@tilde/core": "workspace:*",
         "@tilde/db": "workspace:*",
+        "@tilde/shared": "workspace:*",
         "@tilde/storage": "workspace:*",
         "@tilde/transports": "workspace:*",
       },
@@ -150,6 +152,9 @@
     "packages/storage": {
       "name": "@tilde/storage",
       "version": "0.0.0",
+      "dependencies": {
+        "@tilde/shared": "workspace:*",
+      },
     },
     "packages/threading": {
       "name": "@tilde/threading",
@@ -162,6 +167,7 @@
       "name": "@tilde/transports",
       "version": "0.0.0",
       "dependencies": {
+        "@tilde/shared": "workspace:*",
         "imapflow": "^2.15.2",
         "nodemailer": "^11.3.0",
       },

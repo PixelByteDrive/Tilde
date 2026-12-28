@@ -115,13 +115,17 @@ async function importHistory(
   return save();
 }
 
-/** Watches every connected mailbox and files new mail. Returns a function that stops. */
+/**
+ * Watches every connected mailbox and files new mail. Returns a function that stops, whose
+ * `sync` checks one mailbox now.
+ */
 export function startIngest(
   deps: IngestDeps,
   { open = openTransport, refreshMs = 60_000 } = {},
-): () => Promise<void> {
+): (() => Promise<void>) & { sync: (mailboxId: number) => void } {
   interface Watched {
     credentialsRef: string | null;
+    sync: () => void;
     stop: () => Promise<void>;
   }
   const watched = new Map<number, Watched>();
@@ -152,6 +156,7 @@ export function startIngest(
     const unwatch = transport.watch(sync);
     watched.set(id, {
       credentialsRef,
+      sync,
       async stop() {
         closed = true;
         await unwatch();
@@ -182,10 +187,11 @@ export function startIngest(
   tick();
   const timer = setInterval(tick, refreshMs);
 
-  return async () => {
+  async function stop() {
     stopped = true;
     clearInterval(timer);
     await refreshing;
     await Promise.all([...watched.values()].map((w) => w.stop()));
-  };
+  }
+  return Object.assign(stop, { sync: (mailboxId: number) => watched.get(mailboxId)?.sync() });
 }

@@ -1,5 +1,6 @@
 import { Rejected } from '@tilde/core';
 import type { Storage } from '@tilde/storage';
+import { strings } from '@tilde/shared/strings';
 import type { Executor } from './client';
 import { createConversation } from './conversations';
 import { findOrCreateCustomer } from './incoming';
@@ -38,7 +39,7 @@ export async function composeConversation(
       let from = mailboxId;
       if (!from) {
         const [only, another] = await listMailboxes(tx);
-        if (!only || another) throw new Rejected('Choose the mailbox to send from', 400);
+        if (!only || another) throw new Rejected(strings.errors.chooseMailbox, 400);
         from = only.id;
       }
       const conversation = await createConversation(tx, {

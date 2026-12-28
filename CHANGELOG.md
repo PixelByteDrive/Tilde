@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Resend mailboxes can take a webhook, so new mail arrives at once instead of within 30 seconds.
+- Password prompts in the command line show their label again.
+- Tall dialogs scroll instead of running off the screen.
+
 ## 0.3.0 - 2026-12-28
 
 - Settings, for admins. Under Integrations, connect a mailbox over Resend or IMAP and SMTP without

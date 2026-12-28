@@ -1,5 +1,6 @@
 import { MailIcon, ServerIcon } from 'lucide-react';
 import type { ComponentType, SVGProps } from 'react';
+import { strings } from '@tilde/shared/strings';
 import { GoogleIcon, MicrosoftIcon, ResendIcon } from './BrandIcons';
 
 export interface Service {
@@ -15,27 +16,23 @@ export interface Service {
 export const SERVICES: Service[] = [
   {
     type: 'resend',
-    name: 'Resend',
-    detail: 'An API key and one DNS record',
+    ...strings.services.resend,
     icon: ResendIcon,
   },
   {
     type: 'smtp-imap',
-    name: 'IMAP and SMTP',
-    detail: 'Any mailbox with a password or app password',
+    ...strings.services.smtpImap,
     icon: ServerIcon,
   },
   {
     type: 'microsoft',
-    name: 'Microsoft 365',
-    detail: 'Sign in with Microsoft',
+    ...strings.services.microsoft,
     icon: MicrosoftIcon,
     later: true,
   },
   {
     type: 'google',
-    name: 'Google Workspace and Gmail',
-    detail: 'Sign in with Google',
+    ...strings.services.google,
     icon: GoogleIcon,
     later: true,
   },

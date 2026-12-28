@@ -17,35 +17,24 @@ import type { ServerConfig, SmtpImapConfig } from '@tilde/transports';
 import { eq } from 'drizzle-orm';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
+import { strings } from '@tilde/shared/strings';
 
-const USAGE = `bun run admin <command>
-  create-agent <email> <name> [--admin]
-  list-agents
-  set-role <email> <admin|agent>
-  set-password <email>                 also signs them out
-  create-key <name> [agent email]      no email makes an integration key
-  revoke-key <id>
-  add-webhook <url> [event type ...]
-  retry-webhooks
-  add-mailbox <address> <fresh|import> --imap host:port --smtp host:port
-              [--user name] [--security tls|starttls]
-  add-mailbox <address> <fresh|import> --resend
-Passwords and API keys are asked for, or read from TILDE_PASSWORD.`;
+const USAGE = strings.admin.usage;
 
 /** Never taken as an argument, which would leave it in shell history and the process list. */
 function password(label: string): Promise<string> {
   if (process.env.TILDE_PASSWORD) return Promise.resolve(process.env.TILDE_PASSWORD);
   const reader = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-  process.stdout.write(`${label}: `);
-  // Stop readline from echoing what is typed.
-  (reader as unknown as { _writeToOutput: () => void })._writeToOutput = () => {};
-  return new Promise((resolve) =>
-    reader.question('', (answer) => {
+  return new Promise((resolve) => {
+    // readline clears the line when it prompts, so the label has to be its prompt.
+    reader.question(`${label}: `, (answer) => {
       reader.close();
       process.stdout.write('\n');
       resolve(answer);
-    }),
-  );
+    });
+    // Only now: stop readline from echoing what is typed.
+    (reader as unknown as { _writeToOutput: () => void })._writeToOutput = () => {};
+  });
 }
 
 function server(value: string | undefined, security: ServerConfig['security']) {
@@ -53,7 +42,7 @@ function server(value: string | undefined, security: ServerConfig['security']) {
   if (!host || !Number(port)) throw new Error(USAGE);
   // Without encryption the password would cross the network in clear text.
   if (security === 'none' && !['localhost', '127.0.0.1'].includes(host)) {
-    throw new Error('--security none is only for a mail server on this machine');
+    throw new Error(strings.admin.unencryptedRemote);
   }
   return { host, port: Number(port), security };
 }
@@ -79,7 +68,10 @@ async function smtpImapSettings(address: string): Promise<SmtpImapConfig> {
   if (!['tls', 'starttls', 'none'].includes(security)) throw new Error(USAGE);
   const imap = server(values.imap, security);
   const smtp = server(values.smtp, security);
-  const auth = { user: values.user ?? address, password: await password('Mailbox password') };
+  const auth = {
+    user: values.user ?? address,
+    password: await password(strings.admin.mailboxPasswordPrompt),
+  };
   return { imap: { ...imap, auth }, smtp: { ...smtp, auth } };
 }
 
@@ -87,47 +79,54 @@ async function run() {
   if (command === 'create-agent' && first && rest[0]) {
     const name = rest.join(' ');
     const role = values.admin ? 'admin' : 'agent';
-    const secret = await password('Password');
+    const secret = await password(strings.admin.passwordPrompt);
     const agent = await createAgent(db, { email: first, name, password: secret, role });
-    console.log(`Created ${role} ${agent.id}`);
+    console.log(strings.admin.created(role, agent.id));
   } else if (command === 'list-agents') {
     for (const { email, name, role, hasAccess } of await listAgents(db)) {
-      console.log(`${role.padEnd(6)} ${email}  ${name}${hasAccess ? '' : '  (no access)'}`);
+      console.log(
+        `${role.padEnd(6)} ${email}  ${name}${hasAccess ? '' : `  ${strings.admin.noAccess}`}`,
+      );
     }
   } else if (command === 'set-role' && first && (rest[0] === 'admin' || rest[0] === 'agent')) {
     const [agent] = await db.select().from(agents).where(eq(agents.email, first.toLowerCase()));
-    if (!agent) throw new Error(`No agent with email ${first}`);
+    if (!agent) throw new Error(strings.errors.noAgentWithEmail(first));
     await setRole(db, agent.id, rest[0]);
-    console.log(`${first} is now ${rest[0] === 'admin' ? 'an admin' : 'an agent'}`);
+    console.log(
+      rest[0] === 'admin' ? strings.admin.nowAdmin(first) : strings.admin.nowAgent(first),
+    );
   } else if (command === 'set-password' && first) {
-    await setPassword(db, first, await password('New password'));
-    console.log(`Password changed for ${first}. They are signed out everywhere.`);
+    await setPassword(db, first, await password(strings.admin.newPasswordPrompt));
+    console.log(strings.admin.passwordChanged(first));
   } else if (command === 'create-key' && first) {
     let agentId: number | null = null;
     if (rest[0]) {
       const [agent] = await db.select().from(agents).where(eq(agents.email, rest[0].toLowerCase()));
-      if (!agent) throw new Error(`No agent with email ${rest[0]}`);
+      if (!agent) throw new Error(strings.errors.noAgentWithEmail(rest[0]));
       agentId = agent.id;
     }
     const { id, key } = await createApiKey(db, { name: first, agentId });
-    console.log(`Key ${id}, shown only now:\n${key}`);
+    console.log(strings.admin.keyCreated(id, key));
   } else if (command === 'revoke-key' && Number(first)) {
     await revokeApiKey(db, Number(first));
-    console.log('Revoked');
+    console.log(strings.admin.revoked);
   } else if (command === 'add-webhook' && first) {
     const { id, secret } = await addWebhook(db, config.secretKey, { url: first, eventTypes: rest });
-    console.log(`Webhook ${id}. Signing secret, shown only now:\n${secret}`);
+    console.log(strings.admin.webhookCreated(id, secret));
   } else if (command === 'retry-webhooks') {
-    console.log(`Queued ${await retryDeadDeliveries(db)} again`);
+    console.log(strings.admin.requeued(await retryDeadDeliveries(db)));
   } else if (command === 'add-mailbox' && first && ['fresh', 'import'].includes(rest[0] ?? '')) {
-    if (!config.secretKey) throw new Error('Set TILDE_SECRET_KEY first');
+    if (!config.secretKey) throw new Error(strings.admin.setSecretKey);
     const address = first.toLowerCase();
     const settings: MailboxSettings = values.resend
-      ? { type: 'resend', config: { address, apiKey: await password('Resend API key') } }
+      ? {
+          type: 'resend',
+          config: { address, apiKey: await password(strings.admin.resendKeyPrompt) },
+        }
       : { type: 'smtp-imap', config: await smtpImapSettings(address) };
     const deps = { db, storage, secretKey: config.secretKey };
     const mailbox = await addMailbox(deps, { address, settings, start: rest[0] as Start });
-    console.log(`Mailbox ${mailbox.id} connected. The running worker picks it up within a minute.`);
+    console.log(strings.admin.mailboxConnected(mailbox.id));
   } else {
     throw new Error(USAGE);
   }

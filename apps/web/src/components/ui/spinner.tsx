@@ -1,12 +1,13 @@
 import { cn } from 'cn';
 import { Loader2Icon } from 'lucide-react';
+import { strings } from '@tilde/shared/strings';
 
 function Spinner({ className, ...props }: React.ComponentProps<'svg'>) {
   return (
     <Loader2Icon
       data-slot="spinner"
       role="status"
-      aria-label="Loading"
+      aria-label={strings.common.loading}
       className={cn('size-4 animate-spin', className)}
       {...props}
     />

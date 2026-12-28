@@ -3,6 +3,7 @@ import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { strings } from '@tilde/shared/strings';
 import type { Db, Executor } from './client';
 
 const migrationsFolder = fileURLToPath(new URL('../drizzle', import.meta.url));
@@ -28,9 +29,7 @@ export async function pendingMigrations(db: Executor): Promise<Migration[]> {
   const files = readMigrationFiles({ migrationsFolder });
   if (applied > (files.at(-1)?.folderMillis ?? 0)) {
     // Older code would run against tables it does not understand.
-    throw new Error(
-      'This database was upgraded by a newer version of Tilde. Upgrade Tilde, or restore a backup.',
-    );
+    throw new Error(strings.errors.databaseTooNew);
   }
   const journal = JSON.parse(readFileSync(`${migrationsFolder}/meta/_journal.json`, 'utf8')) as {
     entries: { tag: string; when: number }[];

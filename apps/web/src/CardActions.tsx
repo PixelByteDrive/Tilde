@@ -9,6 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
 import { SNOOZES } from './snooze';
 
@@ -17,15 +18,21 @@ export function CardActions({ card }: { card: Card }) {
   const act = useChange(
     (action: Record<string, unknown>) =>
       api(`/conversations/${card.id}/actions`, { actions: [action] }),
-    (error) => toast.error(`Could not change “${card.subject}”`, { description: error.message }),
+    (error) => toast.error(strings.card.changeFailed(card.subject), { description: error.message }),
   );
   const closed = card.status === 'closed';
-  const resolve = closed ? 'Reopen' : 'Resolve';
+  const resolve = closed ? strings.ticket.reopen : strings.ticket.resolve;
   return (
     <span className="absolute top-1 right-1 hidden gap-1 rounded-md bg-sidebar-accent group-focus-within/menu-item:flex group-hover/menu-item:flex has-data-[state=open]:flex">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-xs" quiet aria-label="Snooze ticket" title="Snooze">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            quiet
+            aria-label={strings.card.snoozeTicket}
+            title={strings.card.snooze}
+          >
             <AlarmClockIcon />
           </Button>
         </DropdownMenuTrigger>
@@ -46,7 +53,7 @@ export function CardActions({ card }: { card: Card }) {
         variant="ghost"
         size="xs"
         quiet
-        aria-label={`${resolve} ticket`}
+        aria-label={closed ? strings.card.reopenTicket : strings.card.resolveTicket}
         onClick={() => act.mutate({ type: 'set_status', status: closed ? 'open' : 'closed' })}
       >
         {closed ? (

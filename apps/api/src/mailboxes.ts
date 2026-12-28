@@ -1,9 +1,15 @@
 import { Rejected } from '@tilde/core';
 import { getMailbox, listMailboxes } from '@tilde/db';
-import { addMailbox, type MailboxSettings, openCredentials } from '@tilde/mailboxes';
+import {
+  addMailbox,
+  type MailboxSettings,
+  openCredentials,
+  setWebhookSecret,
+} from '@tilde/mailboxes';
 import { type ResendConfig, resendReceiving } from '@tilde/transports';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { strings } from '@tilde/shared/strings';
 import { type Deps, idParams, requireAdmin } from './http';
 
 const server = z
@@ -14,12 +20,18 @@ const server = z
   })
   // Without encryption the password would cross the network in clear text.
   .refine((s) => s.security !== 'none' || ['localhost', '127.0.0.1'].includes(s.host), {
-    message: 'No encryption is only for a mail server on this machine',
+    message: strings.errors.unencryptedRemote,
   });
 const common = {
   address: z.email().max(320),
   start: z.enum(['fresh', 'import']).default('fresh'),
 };
+const webhook = z.object({
+  secret: z
+    .string()
+    .trim()
+    .regex(/^whsec_[A-Za-z0-9+/]{16,200}={0,2}$/, strings.errors.badWebhookSecret),
+});
 const newMailbox = z.discriminatedUnion('type', [
   z.object({ type: z.literal('resend'), ...common, apiKey: z.string().trim().min(1).max(500) }),
   z.object({
@@ -60,12 +72,25 @@ export function mailboxRoutes(app: FastifyInstance, { db, storage, secretKey }: 
     requireAdmin(request);
     const { id } = request.params as z.infer<typeof idParams>;
     const mailbox = await getMailbox(db, id);
-    if (!mailbox) throw new Rejected(`Mailbox ${id} not found`, 404);
-    if (mailbox.transportType !== 'resend') throw new Rejected('Only Resend needs a DNS record');
+    if (!mailbox) throw new Rejected(strings.errors.mailboxNotFound(id), 404);
+    if (mailbox.transportType !== 'resend') throw new Rejected(strings.errors.notResend);
     const config = (await openCredentials(mailbox, storage, secretKey)) as ResendConfig;
-    return resendReceiving(config).catch((error: Error) => {
+    const receiving = await resendReceiving(config).catch((error: Error) => {
       request.log.warn({ mailboxId: id, reason: error.message }, 'Cannot check receiving');
-      throw new Rejected('Resend did not answer. Try again in a moment.');
+      throw new Rejected(strings.errors.resendSilent);
     });
+    return { ...receiving, webhook: Boolean(config.webhookSecret) };
   });
+
+  app.put(
+    '/mailboxes/:id/webhook',
+    { schema: { params: idParams, body: webhook } },
+    async (request, reply) => {
+      requireAdmin(request);
+      const { id } = request.params as z.infer<typeof idParams>;
+      const { secret } = request.body as z.infer<typeof webhook>;
+      await setWebhookSecret({ db, storage, secretKey }, id, secret);
+      return reply.code(204).send();
+    },
+  );
 }

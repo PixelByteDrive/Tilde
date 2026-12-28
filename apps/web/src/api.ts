@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { strings } from '@tilde/shared/strings';
 
 export class ApiError extends Error {
   constructor(
@@ -17,7 +18,7 @@ export async function api<T = void>(path: string, body?: unknown, method?: strin
   });
   if (!response.ok) {
     const { error } = (await response.json().catch(() => ({}))) as { error?: string };
-    throw new ApiError(error ?? `Request failed (${response.status})`, response.status);
+    throw new ApiError(error ?? strings.api.requestFailed(response.status), response.status);
   }
   const type = response.headers.get('content-type') ?? '';
   return (type.includes('json') ? await response.json() : undefined) as T;
@@ -37,7 +38,7 @@ export function useChange<T = void>(
 
 export function ago(date: string) {
   const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(date)) / 60_000));
-  if (minutes < 60) return `${minutes}m`;
-  if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
-  return `${Math.floor(minutes / 1440)}d`;
+  if (minutes < 60) return strings.time.minutes(minutes);
+  if (minutes < 1440) return strings.time.hours(Math.floor(minutes / 60));
+  return strings.time.days(Math.floor(minutes / 1440));
 }

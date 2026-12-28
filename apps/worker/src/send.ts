@@ -4,6 +4,7 @@ import { type OutboundMessage, sendOutcome, type SendResult } from '@tilde/trans
 import { Queue, UnrecoverableError, Worker, type ConnectionOptions } from 'bullmq';
 import { eq, sql } from 'drizzle-orm';
 import { openTransport } from '@tilde/mailboxes';
+import { strings } from '@tilde/shared/strings';
 
 export interface SenderDeps {
   db: Db;
@@ -105,7 +106,7 @@ async function failInterrupted(db: Db) {
     await whileLocked(db, id, async () => {
       await setSendStatus(db, id, ['sending'], 'failed', 'message.failed', {
         reason: 'delivery_unknown',
-        error: 'Sending was interrupted. The message may or may not have been delivered.',
+        error: strings.errors.sendInterrupted,
       });
     });
   }

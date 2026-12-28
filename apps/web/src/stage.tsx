@@ -9,15 +9,16 @@ import {
   Trash2Icon,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { strings } from '@tilde/shared/strings';
 
 const LOOKS = {
-  new: ['New ticket', SparkleIcon, 'info'],
-  replied: ['Response', ReplyIcon, 'success'],
-  waiting: ['Follow up', MessageCircleMoreIcon, 'warning'],
-  closed: ['Resolved', CircleCheckIcon, 'success'],
-  snoozed: ['Snoozed', AlarmClockIcon, 'muted'],
-  spam: ['Spam', BanIcon, 'danger'],
-  trash: ['Trash', Trash2Icon, 'muted'],
+  new: [strings.stage.new, SparkleIcon, 'info'],
+  replied: [strings.stage.replied, ReplyIcon, 'success'],
+  waiting: [strings.stage.waiting, MessageCircleMoreIcon, 'warning'],
+  closed: [strings.status.closed, CircleCheckIcon, 'success'],
+  snoozed: [strings.status.snoozed, AlarmClockIcon, 'muted'],
+  spam: [strings.status.spam, BanIcon, 'danger'],
+  trash: [strings.status.trash, Trash2Icon, 'muted'],
 } as const;
 
 /** How a ticket stands, in words, an icon and a colour. Only an open ticket has a stage. */

@@ -32,6 +32,7 @@ import {
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
+import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
 import { PersonAvatar } from './PersonAvatar';
 import { Problem } from './Problem';
@@ -40,8 +41,8 @@ import { PageTitle } from './Settings';
 function RoleOptions() {
   return (
     <>
-      <NativeSelectOption value="agent">Agent</NativeSelectOption>
-      <NativeSelectOption value="admin">Admin</NativeSelectOption>
+      <NativeSelectOption value="agent">{strings.roles.agent}</NativeSelectOption>
+      <NativeSelectOption value="admin">{strings.roles.admin}</NativeSelectOption>
     </>
   );
 }
@@ -50,7 +51,7 @@ function RoleOptions() {
 function PasswordField() {
   return (
     <Field>
-      <FieldLabel htmlFor="password">Password</FieldLabel>
+      <FieldLabel htmlFor="password">{strings.common.password}</FieldLabel>
       <Input
         id="password"
         name="password"
@@ -61,9 +62,7 @@ function PasswordField() {
         spellCheck={false}
         required
       />
-      <FieldDescription>
-        At least 12 characters. Pass it on yourself: Tilde does not email it.
-      </FieldDescription>
+      <FieldDescription>{strings.accounts.passwordHint}</FieldDescription>
     </Field>
   );
 }
@@ -108,7 +107,7 @@ function Ask({
             <Problem error={change.error} />
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={onClose}>
-                Cancel
+                {strings.common.cancel}
               </Button>
               <Button
                 type="submit"
@@ -131,7 +130,7 @@ type Asking = { what: 'add' } | { what: 'password' | 'remove'; agent: Agent };
 function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: Asking) => void }) {
   const setRole = useChange(
     (role: string) => api(`/agents/${agent.id}`, { role }, 'PATCH'),
-    (error) => toast.error('Could not change the role', { description: error.message }),
+    (error) => toast.error(strings.accounts.roleFailed, { description: error.message }),
   );
   return (
     <Item role="listitem" variant="outline" aria-label={agent.name}>
@@ -141,7 +140,9 @@ function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: As
       <ItemContent className="min-w-0 gap-0">
         <ItemTitle>
           {agent.name}
-          {agent.id === me.id && <span className="text-muted-foreground">(you)</span>}
+          {agent.id === me.id && (
+            <span className="text-muted-foreground">{strings.accounts.you}</span>
+          )}
         </ItemTitle>
         <ItemDescription className="truncate">{agent.email}</ItemDescription>
       </ItemContent>
@@ -150,7 +151,7 @@ function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: As
           <>
             <NativeSelect
               size="sm"
-              aria-label={`Role of ${agent.name}`}
+              aria-label={strings.accounts.roleOf(agent.name)}
               value={agent.role}
               disabled={setRole.isPending}
               onChange={(event) => setRole.mutate(event.target.value)}
@@ -163,7 +164,7 @@ function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: As
                   variant="ghost"
                   size="icon-sm"
                   quiet
-                  aria-label={`More actions for ${agent.name}`}
+                  aria-label={strings.accounts.moreActions(agent.name)}
                 >
                   <EllipsisIcon />
                 </Button>
@@ -171,14 +172,14 @@ function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: As
               <DropdownMenuContent align="end" className="min-w-44">
                 <DropdownMenuGroup>
                   <DropdownMenuItem onSelect={() => ask({ what: 'password', agent })}>
-                    Set a new password
+                    {strings.accounts.setNewPassword}
                   </DropdownMenuItem>
                   {agent.id !== me.id && (
                     <DropdownMenuItem
                       variant="destructive"
                       onSelect={() => ask({ what: 'remove', agent })}
                     >
-                      Remove access
+                      {strings.accounts.removeAccess}
                     </DropdownMenuItem>
                   )}
                 </DropdownMenuGroup>
@@ -187,14 +188,14 @@ function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: As
           </>
         ) : (
           <>
-            <span className="text-sm text-muted-foreground">No access</span>
+            <span className="text-sm text-muted-foreground">{strings.accounts.noAccess}</span>
             <Button
               variant="outline"
               size="sm"
-              aria-label={`Restore access for ${agent.name}`}
+              aria-label={strings.accounts.restoreFor(agent.name)}
               onClick={() => ask({ what: 'password', agent })}
             >
-              Restore
+              {strings.accounts.restore}
             </Button>
           </>
         )}
@@ -214,15 +215,15 @@ export function Accounts({ me }: { me: Agent }) {
   return (
     <div className="grid gap-7">
       <PageTitle
-        title="Accounts"
+        title={strings.settings.accounts}
         action={
           <Button size="sm" onClick={() => setAsking({ what: 'add' })}>
             <PlusIcon data-icon="inline-start" />
-            Add account
+            {strings.accounts.add}
           </Button>
         }
       >
-        Who can sign in. Everyone works tickets, and admins can also change settings.
+        {strings.accounts.intro}
       </PageTitle>
       {!agents.data && !agents.error && <Skeleton className="h-16" />}
       {!agents.data && <Problem error={agents.error} />}
@@ -234,23 +235,23 @@ export function Accounts({ me }: { me: Agent }) {
 
       {asking?.what === 'add' && (
         <Ask
-          title="Add an account"
-          description="They can sign in with this email and password straight away."
-          submit="Add account"
+          title={strings.accounts.addTitle}
+          description={strings.accounts.addDescription}
+          submit={strings.accounts.add}
           work={(form) => api('/agents', form)}
           onClose={close}
         >
           <Field>
-            <FieldLabel htmlFor="name">Name</FieldLabel>
+            <FieldLabel htmlFor="name">{strings.common.name}</FieldLabel>
             <Input id="name" name="name" maxLength={100} autoComplete="off" required />
           </Field>
           <Field>
-            <FieldLabel htmlFor="email">Email</FieldLabel>
+            <FieldLabel htmlFor="email">{strings.common.email}</FieldLabel>
             <Input id="email" name="email" type="email" autoComplete="off" required />
           </Field>
           <PasswordField />
           <Field>
-            <FieldLabel htmlFor="role">Role</FieldLabel>
+            <FieldLabel htmlFor="role">{strings.accounts.role}</FieldLabel>
             <NativeSelect id="role" name="role">
               <RoleOptions />
             </NativeSelect>
@@ -261,17 +262,19 @@ export function Accounts({ me }: { me: Agent }) {
         <Ask
           title={
             asking.agent.hasAccess
-              ? `New password for ${asking.agent.name}`
-              : `Restore access for ${asking.agent.name}`
+              ? strings.accounts.newPasswordFor(asking.agent.name)
+              : strings.accounts.restoreFor(asking.agent.name)
           }
           description={
             asking.agent.id === me.id
-              ? 'You are signed out everywhere, and sign in again with it.'
+              ? strings.accounts.signsYouOut
               : asking.agent.hasAccess
-                ? 'They are signed out everywhere, and sign in again with it.'
-                : 'They can sign in again with a new password.'
+                ? strings.accounts.signsThemOut
+                : strings.accounts.letsThemIn
           }
-          submit={asking.agent.hasAccess ? 'Set password' : 'Restore access'}
+          submit={
+            asking.agent.hasAccess ? strings.accounts.setPassword : strings.accounts.restoreAccess
+          }
           work={({ password }) => api(`/agents/${asking.agent.id}`, { password }, 'PATCH')}
           onClose={close}
         >
@@ -280,9 +283,9 @@ export function Accounts({ me }: { me: Agent }) {
       )}
       {asking?.what === 'remove' && (
         <Ask
-          title={`Remove access for ${asking.agent.name}?`}
-          description="They are signed out and their API keys stop working for good. Their replies and tickets stay, and you can let them back in later."
-          submit="Remove access"
+          title={strings.accounts.removeTitle(asking.agent.name)}
+          description={strings.accounts.removeDescription}
+          submit={strings.accounts.removeAccess}
           destructive
           work={() => api(`/agents/${asking.agent.id}`, { password: null }, 'PATCH')}
           onClose={close}

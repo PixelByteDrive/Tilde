@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { strings } from '@tilde/shared/strings';
 
 const scheme = matchMedia('(prefers-color-scheme: dark)');
 const watch = (changed: () => void) => {
@@ -28,7 +29,7 @@ export function MailFrame({ html }: { html: string }) {
   return (
     <iframe
       ref={frame}
-      title="Email body"
+      title={strings.message.emailBody}
       className="block h-6 w-full border-0"
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       srcDoc={document}

@@ -17,42 +17,48 @@ import {
   InputGroupInput,
 } from '@/components/ui/input-group';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { strings } from '@tilde/shared/strings';
 
 const TOOLS = [
-  { name: 'bold', label: 'Bold', icon: BoldIcon, run: (e: Editor) => e.chain().toggleBold() },
+  {
+    name: 'bold',
+    label: strings.editor.bold,
+    icon: BoldIcon,
+    run: (e: Editor) => e.chain().toggleBold(),
+  },
   {
     name: 'italic',
-    label: 'Italic',
+    label: strings.editor.italic,
     icon: ItalicIcon,
     run: (e: Editor) => e.chain().toggleItalic(),
   },
   {
     name: 'underline',
-    label: 'Underline',
+    label: strings.editor.underline,
     icon: UnderlineIcon,
     run: (e: Editor) => e.chain().toggleUnderline(),
   },
   {
     name: 'strike',
-    label: 'Strikethrough',
+    label: strings.editor.strikethrough,
     icon: StrikethroughIcon,
     run: (e: Editor) => e.chain().toggleStrike(),
   },
   {
     name: 'bulletList',
-    label: 'Bulleted list',
+    label: strings.editor.bulletList,
     icon: ListIcon,
     run: (e: Editor) => e.chain().toggleBulletList(),
   },
   {
     name: 'orderedList',
-    label: 'Numbered list',
+    label: strings.editor.orderedList,
     icon: ListOrderedIcon,
     run: (e: Editor) => e.chain().toggleOrderedList(),
   },
   {
     name: 'blockquote',
-    label: 'Quote',
+    label: strings.editor.quote,
     icon: QuoteIcon,
     run: (e: Editor) => e.chain().toggleBlockquote(),
   },
@@ -101,7 +107,7 @@ export function RichText({ editor }: { editor: Editor }) {
           size="sm"
           spacing={0.5}
           value={on}
-          aria-label="Formatting"
+          aria-label={strings.editor.formatting}
           className="flex-wrap text-foreground"
         >
           {TOOLS.map(({ name, label, icon: Icon, run }) => (
@@ -118,8 +124,8 @@ export function RichText({ editor }: { editor: Editor }) {
           ))}
           <ToggleGroupItem
             value="link"
-            aria-label="Link"
-            title="Link"
+            aria-label={strings.editor.link}
+            title={strings.editor.link}
             aria-expanded={linking}
             onMouseDown={keep}
             onClick={() => setLinking(!linking)}
@@ -134,8 +140,8 @@ export function RichText({ editor }: { editor: Editor }) {
           <InputGroup className="text-foreground">
             <InputGroupInput
               ref={address}
-              aria-label="Link address"
-              placeholder="https://… (leave empty to remove)"
+              aria-label={strings.editor.linkAddress}
+              placeholder={strings.editor.linkPlaceholder}
               defaultValue={String(editor.getAttributes('link').href ?? '')}
               autoFocus
               onKeyDown={(event) => {
@@ -145,7 +151,7 @@ export function RichText({ editor }: { editor: Editor }) {
               }}
             />
             <InputGroupAddon align="inline-end">
-              <InputGroupButton onClick={link}>Apply</InputGroupButton>
+              <InputGroupButton onClick={link}>{strings.common.apply}</InputGroupButton>
             </InputGroupAddon>
           </InputGroup>
         </InputGroupAddon>

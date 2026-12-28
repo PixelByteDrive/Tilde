@@ -14,6 +14,7 @@ import {
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
+import { strings } from '@tilde/shared/strings';
 import { api, ApiError } from './api';
 import { Inbox } from './Inbox';
 import { useHash } from './lib/hash';
@@ -44,14 +45,14 @@ function Login() {
     <main className="grid min-h-dvh place-items-center p-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle>Tilde</CardTitle>
-          <CardDescription>Sign in to your support inbox.</CardDescription>
+          <CardTitle>{strings.appName}</CardTitle>
+          <CardDescription>{strings.login.intro}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit}>
             <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="email">Email</FieldLabel>
+                <FieldLabel htmlFor="email">{strings.common.email}</FieldLabel>
                 <Input
                   id="email"
                   name="email"
@@ -62,7 +63,7 @@ function Login() {
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor="password">Password</FieldLabel>
+                <FieldLabel htmlFor="password">{strings.common.password}</FieldLabel>
                 <Input
                   id="password"
                   name="password"
@@ -73,7 +74,7 @@ function Login() {
               </Field>
               <Button type="submit" disabled={pending}>
                 {pending && <Spinner data-icon="inline-start" />}
-                Sign in
+                {strings.login.signIn}
               </Button>
               <Problem error={error} />
             </FieldGroup>
@@ -113,8 +114,8 @@ export function App() {
             <EmptyMedia variant="icon">
               <UnplugIcon />
             </EmptyMedia>
-            <EmptyTitle>Cannot reach Tilde</EmptyTitle>
-            <EmptyDescription>Trying again every few seconds.</EmptyDescription>
+            <EmptyTitle>{strings.login.unreachable}</EmptyTitle>
+            <EmptyDescription>{strings.login.retrying}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (

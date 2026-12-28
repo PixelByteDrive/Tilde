@@ -1,5 +1,6 @@
 import { Rejected } from '@tilde/core';
 import { and, asc, desc, eq, gt, ilike, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { strings } from '@tilde/shared/strings';
 import type { Executor } from './client';
 import {
   agents,
@@ -31,7 +32,7 @@ export async function conversationDetail(db: Executor, id: number) {
     .from(conversations)
     .where(eq(conversations.id, id));
   const conversation = row?.conversation;
-  if (!conversation) throw new Rejected(`Conversation ${id} not found`, 404);
+  if (!conversation) throw new Rejected(strings.errors.conversationNotFound(id), 404);
   const [assigneeIds, [customer], people, tagged] = await Promise.all([
     assigneesOf(db, id),
     db.select().from(customers).where(eq(customers.id, conversation.customerId)),
@@ -102,7 +103,7 @@ export async function listMessages(
 
 export async function getAttachment(db: Executor, id: number) {
   const [row] = await db.select().from(attachments).where(eq(attachments.id, id));
-  if (!row) throw new Rejected(`Attachment ${id} not found`, 404);
+  if (!row) throw new Rejected(strings.errors.attachmentNotFound(id), 404);
   return row;
 }
 
@@ -129,7 +130,7 @@ export async function listCustomers(
 
 export async function getCustomer(db: Executor, id: number) {
   const [row] = await db.select().from(customers).where(eq(customers.id, id));
-  if (!row) throw new Rejected(`Customer ${id} not found`, 404);
+  if (!row) throw new Rejected(strings.errors.customerNotFound(id), 404);
   return row;
 }
 
@@ -148,7 +149,7 @@ export function updateCustomer(
       .set({ name, customFields: merged })
       .where(eq(customers.id, id))
       .returning();
-    if (!row) throw new Rejected(`Customer ${id} not found`, 404);
+    if (!row) throw new Rejected(strings.errors.customerNotFound(id), 404);
     await tx.insert(events).values({ type: 'customer.updated', payload: { customerId: id } });
     return row;
   });
@@ -204,7 +205,7 @@ export const listMacros = (db: Executor) => db.select().from(macros).orderBy(mac
 
 export async function deleteMacro(db: Executor, id: number) {
   const rows = await db.delete(macros).where(eq(macros.id, id)).returning();
-  if (rows.length === 0) throw new Rejected(`Macro ${id} not found`, 404);
+  if (rows.length === 0) throw new Rejected(strings.errors.macroNotFound(id), 404);
 }
 
 /** Your own, and for an admin the shared ones too. */
@@ -218,5 +219,5 @@ export async function deleteView(db: Executor, id: number, agentId: number, admi
       ),
     )
     .returning();
-  if (rows.length === 0) throw new Rejected(`View ${id} not found`, 404);
+  if (rows.length === 0) throw new Rejected(strings.errors.viewNotFound(id), 404);
 }

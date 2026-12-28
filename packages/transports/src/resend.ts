@@ -1,3 +1,4 @@
+import { strings } from '@tilde/shared/strings';
 import { ConnectionProblem } from './problem';
 import { sendSmtp, type ServerConfig, verifySmtp } from './smtp';
 import type { InboundMessage, MailTransport } from './types';
@@ -7,6 +8,8 @@ export interface ResendConfig {
   apiKey: string;
   /** The support address. The account's other mail is left alone. */
   address: string;
+  /** Signs the webhooks that say mail has arrived. Without it, mail is only polled for. */
+  webhookSecret?: string;
   apiUrl?: string;
   smtp?: ServerConfig;
   batchSize?: number;
@@ -240,8 +243,8 @@ export function resendTransport(config: ResendConfig): MailTransport {
       await page(1).catch((error: Error) => {
         throw new ConnectionProblem(
           /HTTP 40[013]/.test(error.message)
-            ? 'Resend refused the API key. It needs full access.'
-            : 'Cannot reach Resend. Try again in a moment.',
+            ? strings.errors.resendBadKey
+            : strings.errors.resendUnreachable,
         );
       });
       await verifySmtp(smtp);

@@ -1,6 +1,7 @@
 import { listAgents, login, logout } from '@tilde/db';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { strings } from '@tilde/shared/strings';
 import { type Deps, withinLimit } from './http';
 
 export const SESSION_COOKIE = 'tilde_session';
@@ -23,7 +24,7 @@ export function authRoutes(app: FastifyInstance, { db, redis, secureCookies }: D
       if (!(await withinLimit(redis, reply, `login-ip:${request.ip}`, 30))) return reply;
       if (!(await withinLimit(redis, reply, `login:${email.toLowerCase()}`, 10))) return reply;
       const token = await login(db, email, password);
-      if (!token) return reply.code(401).send({ error: 'Wrong email or password' });
+      if (!token) return reply.code(401).send({ error: strings.errors.wrongCredentials });
       return reply
         .setCookie(SESSION_COOKIE, token, { ...cookie, maxAge: 14 * 86_400 })
         .code(204)

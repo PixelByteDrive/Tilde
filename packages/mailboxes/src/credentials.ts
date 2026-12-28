@@ -7,6 +7,7 @@ import {
   smtpImapTransport,
   type SmtpImapConfig,
 } from '@tilde/transports';
+import { strings } from '@tilde/shared/strings';
 
 export type Mailbox = typeof mailboxes.$inferSelect;
 
@@ -24,7 +25,7 @@ export async function openCredentials(
   storage: Storage,
   secretKey: string | undefined,
 ): Promise<unknown> {
-  if (!credentialsRef) throw new Error(`Mailbox ${id} is not set up`);
+  if (!credentialsRef) throw new Error(strings.errors.mailboxNotSetUp(id));
   return JSON.parse(decrypt(await storage.get(credentialsRef), secretKey).toString());
 }
 
@@ -35,7 +36,7 @@ export async function openTransport(
 ): Promise<MailTransport> {
   const { id, transportType } = mailbox;
   if (!['smtp-imap', 'resend'].includes(transportType)) {
-    throw new Error(`Mailbox ${id} is not set up`);
+    throw new Error(strings.errors.mailboxNotSetUp(id));
   }
   const config = await openCredentials(mailbox, storage, secretKey);
   return transportType === 'resend'

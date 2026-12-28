@@ -2,6 +2,7 @@ import { Rejected } from '@tilde/core';
 import { type Action, parseMacroActions } from '@tilde/core';
 import type { Storage } from '@tilde/storage';
 import { and, eq, sql } from 'drizzle-orm';
+import { strings } from '@tilde/shared/strings';
 import type { Executor, Tx } from './client';
 import { lockLive, mergeConversations } from './conversations';
 import { addNote, queueReply } from './replies';
@@ -158,6 +159,6 @@ export async function runMacro(
   conversationId: number,
 ) {
   const [macro] = await db.select().from(macros).where(eq(macros.id, macroId));
-  if (!macro) throw new Rejected(`Macro ${macroId} not found`, 404);
+  if (!macro) throw new Rejected(strings.errors.macroNotFound(macroId), 404);
   await runActions(db, context, conversationId, parseMacroActions(macro.actions));
 }

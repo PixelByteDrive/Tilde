@@ -4,9 +4,11 @@ import { findApiKey, findSession } from '@tilde/db';
 import type { Health } from '@tilde/shared';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { z } from 'zod';
+import { strings } from '@tilde/shared/strings';
 import { authRoutes, SESSION_COOKIE } from './auth';
 import { conversationRoutes } from './conversations';
 import { type Deps, handleErrors, withinLimit } from './http';
+import { inboundRoutes } from './inbound';
 import { mailboxRoutes } from './mailboxes';
 import { resourceRoutes } from './resources';
 
@@ -26,7 +28,7 @@ export async function buildApp(deps: Deps, options: FastifyServerOptions = {}) {
   });
   await app.register(swagger, {
     openapi: {
-      info: { title: 'Tilde API', version: '1' },
+      info: { title: strings.apiTitle, version: '1' },
       components: {
         securitySchemes: {
           apiKey: { type: 'http', scheme: 'bearer' },
@@ -64,7 +66,7 @@ export async function buildApp(deps: Deps, options: FastifyServerOptions = {}) {
         request.principal = { agentId, admin, bucket, limit: SESSION_LIMIT };
       }
     }
-    if (!request.principal) return reply.code(401).send({ error: 'Not signed in' });
+    if (!request.principal) return reply.code(401).send({ error: strings.errors.notSignedIn });
     const { bucket, limit } = request.principal;
     if (!(await withinLimit(deps.redis, reply, bucket, limit))) return reply;
   });
@@ -74,6 +76,7 @@ export async function buildApp(deps: Deps, options: FastifyServerOptions = {}) {
   authRoutes(app, deps);
   conversationRoutes(app, deps);
   mailboxRoutes(app, deps);
+  inboundRoutes(app, deps);
   resourceRoutes(app, deps);
   return app;
 }

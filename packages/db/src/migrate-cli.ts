@@ -1,5 +1,6 @@
 import { loadConfig } from '@tilde/shared/config';
 import { parseArgs } from 'node:util';
+import { strings } from '@tilde/shared/strings';
 import { createDb } from './client';
 import { migrateDb, pendingMigrations } from './migrate';
 
@@ -9,10 +10,12 @@ try {
   if (values['dry-run']) {
     const pending = await pendingMigrations(db);
     for (const { tag, sql } of pending) console.log(`-- ${tag}\n${sql.join('\n').trim()}\n`);
-    console.log(`-- ${pending.length} to apply. Nothing was changed.`);
+    console.log(strings.migrate.pending(pending.length));
   } else {
     const applied = await migrateDb(db);
-    console.log(applied.length ? `Applied ${applied.join(', ')}` : 'Database is up to date');
+    console.log(
+      applied.length ? strings.migrate.applied(applied.join(', ')) : strings.migrate.upToDate,
+    );
   }
 } catch (error) {
   const { message } = ((error as Error).cause ?? error) as Error;

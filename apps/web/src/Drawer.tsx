@@ -17,6 +17,7 @@ import {
   SidebarMenuSkeleton,
 } from '@/components/ui/sidebar';
 import { Spinner } from '@/components/ui/spinner';
+import { strings } from '@tilde/shared/strings';
 import { ago, api } from './api';
 import { CardActions } from './CardActions';
 import { Compose } from './Compose';
@@ -29,12 +30,7 @@ interface Props {
   onOpen: (id: number) => void;
 }
 
-/** What the built-in views are called here. The API keeps its own names for them. */
-const TITLES: Record<string, string> = {
-  Mine: 'My tickets',
-  Teammates: 'Other tickets',
-  Closed: 'Resolved',
-};
+const TITLES: Record<string, string> = strings.drawer.views;
 
 /** Which groups are open is remembered on this device only, and is fine to lose. */
 function remembered(): Record<string, boolean> {
@@ -86,11 +82,13 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
               <span>{ago(card.activity)}</span>
             </span>
             <span className="flex items-center gap-1.5">
-              {card.unread && <span className="sr-only">Unread</span>}
+              {card.unread && <span className="sr-only">{strings.drawer.unread}</span>}
               <span className={cn('truncate', card.unread && 'font-semibold')}>{card.subject}</span>
             </span>
             <span className="flex justify-between gap-2 text-xs text-muted-foreground">
-              <span className="truncate">{card.assigneeNames.join(', ') || 'Unclaimed'}</span>
+              <span className="truncate">
+                {card.assigneeNames.join(', ') || strings.drawer.unclaimed}
+              </span>
               <StageBadge status={card.status} stage={card.stage} />
             </span>
           </SidebarMenuButton>
@@ -101,7 +99,7 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
         <li>
           <Empty className="p-3">
             <EmptyHeader>
-              <EmptyDescription>Nothing here.</EmptyDescription>
+              <EmptyDescription>{strings.drawer.empty}</EmptyDescription>
             </EmptyHeader>
           </Empty>
         </li>
@@ -121,7 +119,7 @@ function Cards({ path, selected, onOpen }: Props & { path: string }) {
             onClick={() => list.fetchNextPage()}
           >
             {list.isFetchingNextPage && <Spinner data-icon="inline-start" />}
-            Load more
+            {strings.drawer.loadMore}
           </Button>
         </li>
       )}
@@ -156,8 +154,8 @@ export function Drawer(props: Props) {
           <InputGroupInput
             id="search"
             type="search"
-            placeholder="Search"
-            aria-label="Search tickets"
+            placeholder={strings.drawer.search}
+            aria-label={strings.drawer.searchTickets}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -167,8 +165,8 @@ export function Drawer(props: Props) {
           variant="ghost"
           size="icon-sm"
           quiet
-          aria-label="Compose"
-          title="Compose"
+          aria-label={strings.drawer.compose}
+          title={strings.drawer.compose}
           onClick={() => setComposing(true)}
         >
           <SquarePenIcon />
@@ -188,7 +186,7 @@ export function Drawer(props: Props) {
       )}
       {/* Searching or filtering shows one flat list in place of the groups. */}
       {search.trim() || filtering(filters) ? (
-        <SidebarGroup role="region" aria-label="Results">
+        <SidebarGroup role="region" aria-label={strings.drawer.results}>
           <Cards
             path={
               search.trim()

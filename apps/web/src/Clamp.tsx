@@ -1,6 +1,7 @@
 import { cn } from 'cn';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { strings } from '@tilde/shared/strings';
 
 /** Five lines of 14px text at 1.45. */
 const LIMIT = 102;
@@ -35,7 +36,7 @@ export function Clamp({ children }: { children: ReactNode }) {
           aria-expanded={all}
           onClick={() => setAll(!all)}
         >
-          {all ? 'Show less' : 'Show more'}
+          {all ? strings.message.showLess : strings.message.showMore}
         </Button>
       )}
     </div>

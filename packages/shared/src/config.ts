@@ -1,10 +1,11 @@
 import { fileURLToPath } from 'node:url';
+import { strings } from './locales/en';
 
 /** Defaults match docker-compose.yml, so local development needs no .env file. */
 export function loadConfig(env: Record<string, string | undefined> = process.env) {
   const apiPort = Number(env.API_PORT ?? 3300);
   if (!Number.isInteger(apiPort) || apiPort < 1 || apiPort > 65535) {
-    throw new Error('API_PORT must be a port number');
+    throw new Error(strings.errors.badApiPort);
   }
   return {
     /**
