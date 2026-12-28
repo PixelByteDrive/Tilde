@@ -11,6 +11,7 @@ import {
 } from '@tilde/db';
 import { createTestDb, type TestDb } from '../../../packages/db/src/testing';
 import { loadConfig } from '@tilde/shared/config';
+import { strings } from '@tilde/shared/strings';
 import { diskStorage, type Storage } from '@tilde/storage';
 import { Queue } from 'bullmq';
 import { asc, eq, sql } from 'drizzle-orm';
@@ -137,6 +138,17 @@ async function fakeSmtp(answer: { rcpt?: (line: string) => string; data?: string
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   return { port: (server.address() as AddressInfo).port, received };
 }
+
+it('answers mail that had no subject with a bare "Re:", so the reply threads', async () => {
+  const { mailboxId, customerId } = await test.seed();
+  const subject = strings.mail.noSubject;
+  const { id } = await createConversation(test.db, { subject, mailboxId, customerId });
+
+  const message = await queue({ conversationId: id, agentId: null, text: 'Hi' });
+
+  const outbound = JSON.parse((await storage.get(message.rawMimeRef!)).toString());
+  expect(outbound.subject).toBe('Re:');
+});
 
 it('sends a queued reply once, however many jobs and workers there are', async () => {
   const { reply, subject, first } = await setup();
