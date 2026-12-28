@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Tilde is light or dark to match your system again, and changes with it while open. The dark look
+  is the same as before. There is no setting for it in Tilde.
 - If you run Tilde from a clone of the repository, Git now ignores an install in `tilde/` and any
   backups, so `git add .` cannot commit your mail and database.
 

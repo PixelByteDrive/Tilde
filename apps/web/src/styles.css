@@ -3,8 +3,6 @@
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/geist';
 
-@custom-variant dark (&:is(.dark *));
-
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: 'Geist Variable', sans-serif;
@@ -48,27 +46,28 @@
 }
 
 :root {
-  color-scheme: dark;
-  --background: #0a0a0a;
-  --foreground: #fafafa;
-  --card: #171717;
+  /* Native controls and scrollbars follow the system too. */
+  color-scheme: light dark;
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --card: #f7f7f7;
   --card-foreground: var(--foreground);
   --popover: var(--card);
   --popover-foreground: var(--foreground);
-  --primary: #e5e5e5;
+  --primary: #262626;
   --primary-foreground: var(--card);
-  --secondary: #262626;
+  --secondary: #ebebeb;
   --secondary-foreground: var(--foreground);
   --muted: var(--secondary);
-  --muted-foreground: #a1a1a1;
+  --muted-foreground: #575757;
   --accent: var(--secondary);
   --accent-foreground: var(--foreground);
-  --destructive: #ff6467;
-  --info: #60a5fa;
-  --success: #4ade80;
-  --warning: #facc15;
-  --note: #22180a;
-  --border: #ffffff1a;
+  --destructive: #b0000a;
+  --info: #1d4ed8;
+  --success: #126e35;
+  --warning: #8a5200;
+  --note: #fdf3dc;
+  --border: #0000001a;
   --input: var(--border);
   --ring: var(--muted-foreground);
   --radius: 0.5rem;
@@ -80,6 +79,24 @@
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
+}
+
+/* Only the colours that differ. The rest above are named after these. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0a0a0a;
+    --foreground: #fafafa;
+    --card: #171717;
+    --primary: #e5e5e5;
+    --secondary: #262626;
+    --muted-foreground: #a1a1a1;
+    --destructive: #ff6467;
+    --info: #60a5fa;
+    --success: #4ade80;
+    --warning: #facc15;
+    --note: #22180a;
+    --border: #ffffff1a;
+  }
 }
 
 @layer base {

@@ -82,9 +82,15 @@ test('an agent works a ticket end to end with the keyboard', async ({ page }) =>
   await page.keyboard.press('ArrowRight');
   await expect(divider).toHaveAttribute('aria-valuenow', '320');
   await divider.blur();
+  // The page, and the frame mail is shown in, follow the system without a reload.
+  const mail = page.locator('article[data-direction="outbound"]').frameLocator('iframe');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(10, 10, 10)');
+  await expect(mail.locator('body')).toHaveCSS('color', 'rgb(250, 250, 250)');
   await page.screenshot({ path: 'test-results/inbox-dark.png' });
 
   await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(mail.locator('body')).toHaveCSS('color', 'rgb(10, 10, 10)');
   await page.waitForTimeout(600); // Let the colour transitions finish.
   await page.screenshot({ path: 'test-results/inbox-light.png' });
 
