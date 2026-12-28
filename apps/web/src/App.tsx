@@ -42,15 +42,15 @@ function Login() {
 
   return (
     <main className="grid min-h-dvh place-items-center p-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle>Tilde</CardTitle>
+      <Card className="w-full max-w-sm gap-4 [--card-spacing:1.25rem]">
+        <CardHeader className="gap-1">
+          <CardTitle className="text-base font-medium">Tilde</CardTitle>
           <CardDescription>Sign in to your support inbox.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit}>
-            <FieldGroup>
-              <Field>
+            <FieldGroup className="gap-4">
+              <Field className="gap-2">
                 <FieldLabel htmlFor="email">Email</FieldLabel>
                 <Input
                   id="email"
@@ -61,7 +61,7 @@ function Login() {
                   autoFocus
                 />
               </Field>
-              <Field>
+              <Field className="gap-2">
                 <FieldLabel htmlFor="password">Password</FieldLabel>
                 <Input
                   id="password"
@@ -71,7 +71,7 @@ function Login() {
                   required
                 />
               </Field>
-              <Button type="submit" disabled={pending}>
+              <Button type="submit" size="sm" disabled={pending}>
                 {pending && <Spinner data-icon="inline-start" />}
                 Sign in
               </Button>

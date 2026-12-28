@@ -94,7 +94,7 @@ export function RichText({ editor }: { editor: Editor }) {
   const keep = (event: { preventDefault: () => void }) => event.preventDefault();
 
   return (
-    <InputGroup>
+    <InputGroup className="rounded-[10px] bg-foreground/5">
       <InputGroupAddon align="block-start" className="border-b p-1">
         <ToggleGroup
           type="multiple"
