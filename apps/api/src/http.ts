@@ -12,6 +12,7 @@ export interface Deps {
   redis: Redis;
   secretKey: string | undefined;
   secureCookies?: boolean;
+  publicUrl: string;
 }
 
 export interface Principal {
@@ -35,6 +36,7 @@ declare module 'fastify' {
 
 export const id = z.coerce.number().int().positive();
 export const idParams = z.object({ id });
+export const password = z.string().min(12).max(200);
 export const limit = z.coerce.number().int().min(1).max(200).default(50);
 
 /** Counts a use in the current minute. False, with a 429 sent, when over the limit. */

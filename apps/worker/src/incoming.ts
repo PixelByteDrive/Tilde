@@ -7,7 +7,7 @@ import {
   storeIncoming,
 } from '@tilde/db';
 import { deriveKey, type Storage } from '@tilde/storage';
-import { decideThread, parseEmail, verifyReplyAddress } from '@tilde/threading';
+import { accountMark, decideThread, parseEmail, verifyReplyAddress } from '@tilde/threading';
 import type { InboundMessage } from '@tilde/transports';
 import { createHash } from 'node:crypto';
 import { strings } from '@tilde/shared/strings';
@@ -52,6 +52,10 @@ export async function ingestMessage(
 
   async function file() {
     const email = await parseEmail(message.raw);
+    // Password links must never become tickets, which the whole team can read. They turn up
+    // here as copies in the Sent folder, or when someone's address is the mailbox itself.
+    if (email.accountMark && email.to.some((to) => accountMark(to, secret) === email.accountMark))
+      return null;
     const usable = (id: string) => id.length <= MAX_ID_LENGTH && !id.includes('\0');
     const rfcMessageId =
       email.messageId && usable(email.messageId) ? clean(email.messageId, MAX_ID_LENGTH) : hashId;

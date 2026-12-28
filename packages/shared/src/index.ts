@@ -12,11 +12,15 @@ export interface Agent {
   role: 'admin' | 'agent';
   /** False once an admin has taken their access away. */
   hasAccess: boolean;
+  /** Has not chosen a password yet. */
+  invited: boolean;
 }
 
 export interface Mailbox {
   id: number;
   address: string;
+  /** Shown as the sender of its mail. */
+  fromName: string | null;
   transportType: string;
   /** Its history is still being brought in. */
   importing: boolean;

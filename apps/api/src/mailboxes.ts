@@ -1,5 +1,5 @@
 import { Rejected } from '@tilde/core';
-import { getMailbox, listMailboxes } from '@tilde/db';
+import { getMailbox, listMailboxes, setFromName } from '@tilde/db';
 import {
   addMailbox,
   type MailboxSettings,
@@ -45,6 +45,15 @@ const newMailbox = z.discriminatedUnion('type', [
   }),
 ]);
 
+const sender = z.strictObject({
+  fromName: z
+    .string()
+    .trim()
+    .max(100)
+    // A line break would start a new mail header.
+    .regex(/^[^\p{Cc}]*$/u, strings.errors.badSenderName),
+});
+
 function settingsOf(body: z.infer<typeof newMailbox>): MailboxSettings {
   const { address } = body;
   if (body.type === 'resend') return { type: 'resend', config: { address, apiKey: body.apiKey } };
@@ -66,6 +75,18 @@ export function mailboxRoutes(app: FastifyInstance, { db, storage, secretKey }: 
     const mailbox = await addMailbox({ db, storage, secretKey }, { address, settings, start });
     return reply.code(201).send({ id: mailbox.id, address: mailbox.address });
   });
+
+  app.patch(
+    '/mailboxes/:id',
+    { schema: { params: idParams, body: sender } },
+    async (request, reply) => {
+      requireAdmin(request);
+      const { id } = request.params as z.infer<typeof idParams>;
+      const { fromName } = request.body as z.infer<typeof sender>;
+      await setFromName(db, id, fromName || null);
+      return reply.code(204).send();
+    },
+  );
 
   /** For Resend: whether mail can arrive yet, and the DNS record it needs. */
   app.get('/mailboxes/:id/receiving', { schema: { params: idParams } }, async (request) => {

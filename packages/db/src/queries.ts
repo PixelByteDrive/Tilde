@@ -17,6 +17,7 @@ import {
   teams,
   views,
 } from './schema';
+import { UNSET_PASSWORD } from './auth';
 import { assigneesOf } from './tickets';
 import { stage } from './views';
 
@@ -177,6 +178,8 @@ export const listAgents = (db: Executor) =>
       role: agents.role,
       /** False once an admin has taken their access away. */
       hasAccess: sql<boolean>`${agents.passwordHash} is not null`,
+      /** Has been sent a link, and has not chosen a password yet. */
+      invited: sql<boolean>`coalesce(${agents.passwordHash} = ${UNSET_PASSWORD}, false)`,
     })
     .from(agents)
     .orderBy(agents.id);
@@ -186,6 +189,7 @@ export const listMailboxes = (db: Executor) =>
     .select({
       id: mailboxes.id,
       address: mailboxes.address,
+      fromName: mailboxes.fromName,
       transportType: mailboxes.transportType,
       importing: sql<boolean>`coalesce(${mailboxes.syncCursor} like '%"import":%', false)`,
       // Written to match the conversations_recent index, which finds it without a scan.

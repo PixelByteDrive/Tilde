@@ -39,6 +39,7 @@ beforeAll(async () => {
     storage: diskStorage(root),
     redis,
     secretKey: 'k'.repeat(32),
+    publicUrl: 'https://help.example.org',
   });
   // Ids repeat between test databases, but rate limit counters live in the shared Redis.
   await redis.del(...(await redis.keys('rate:*')), 'unused');
@@ -209,6 +210,7 @@ it('starts a new ticket by writing to someone, once', async () => {
   expect(listed.find((m: { id: number }) => m.id === mailboxId)).toEqual({
     id: mailboxId,
     address: expect.stringContaining('@'),
+    fromName: null,
     transportType: 'smtp-imap',
     importing: false,
     lastActivity: expect.stringMatching(/^\d{4}-.*Z$/),
@@ -261,7 +263,28 @@ it('keeps managing people, macros and shared views to admins', async () => {
   expect((await post('/macros', { ...macro, name: 'Now allowed' })).statusCode).toBe(201);
 });
 
-it('lets an admin reset a password, and take access away and give it back', async () => {
+/** The token in the newest link Mailpit holds for an address. */
+async function linkSentTo(address: string) {
+  const api = 'http://127.0.0.1:8026/api/v1';
+  let token: string | undefined;
+  await expect
+    .poll(async () => {
+      const found = (await (await fetch(`${api}/search?query=to:${address}`)).json()) as {
+        messages: { ID: string }[];
+      };
+      const [newest] = found.messages;
+      if (!newest) return undefined;
+      const { Text } = (await (await fetch(`${api}/message/${newest.ID}`)).json()) as {
+        Text: string;
+      };
+      token = /https:\/\/help\.example\.org\/#reset\/([\w-]+)/.exec(Text)?.[1];
+      return token;
+    })
+    .toBeDefined();
+  return token!;
+}
+
+it('emails links to choose a password, and lets admins take access away', async () => {
   const add = async (name: string, role: 'admin' | 'agent') => {
     const person = { email: `${randomUUID()}@example.com`, name, password, role };
     const { id } = await createAgent(test.db, person);
@@ -272,37 +295,79 @@ it('lets an admin reset a password, and take access away and give it back', asyn
   const bob = await add('Bob', 'agent');
   const change = (as: typeof boss, id: number, payload: object) =>
     app.inject({ method: 'PATCH', url: `/agents/${id}`, headers: as.headers, payload });
-  const signIn = (secret: string) =>
-    app.inject({ method: 'POST', url: '/auth/login', payload: { ...bob, password: secret } });
+  const sendReset = (as: typeof boss, id: number) =>
+    app.inject({ method: 'POST', url: `/agents/${id}/password-reset`, headers: as.headers });
+  const open = (url: string, payload: object) => app.inject({ method: 'POST', url, payload });
+  const signIn = (secret: string, who = bob.email) =>
+    open('/auth/login', { email: who, password: secret });
+  const choose = (token: string, secret: string) =>
+    open('/auth/reset-password', { token, password: secret });
+  const account = async (id: number) => {
+    const { items } = (await app.inject({ url: '/agents', headers: boss.headers })).json();
+    return items.find((a: { id: number }) => a.id === id);
+  };
+
+  // Without a mailbox there is no way to send the link.
+  expect((await sendReset(boss, bob.id)).statusCode).toBe(409);
+  await insertMailbox(test.db, {
+    address: `${randomUUID()}@example.com`,
+    transportType: 'smtp-imap',
+    credentialsRef: await saveCredentials(diskStorage(root), 'k'.repeat(32), {
+      imap: { host: '127.0.0.1', port: 3143, security: 'none', auth: { user: 'a', password: 'b' } },
+      smtp: { host: '127.0.0.1', port: 1026, security: 'none' },
+    }),
+  });
 
   const { tilde_session } = Object.fromEntries(
     (await signIn(password)).cookies.map((c) => [c.name, c.value]),
   );
   const session = { url: '/me', cookies: { tilde_session: tilde_session! } };
+
+  expect((await sendReset(bob, boss.id)).statusCode).toBe(403);
+  expect((await sendReset(boss, 999_999)).statusCode).toBe(404);
+  // An admin cannot choose the password.
+  expect((await change(boss, bob.id, { password: 'a password of mine' })).statusCode).toBe(400);
+  expect((await sendReset(boss, bob.id)).statusCode).toBe(204);
+  const first = await linkSentTo(bob.email);
+  // Nothing changes until the link is used.
   expect((await app.inject(session)).statusCode).toBe(200);
 
-  expect((await change(bob, boss.id, { password: null })).statusCode).toBe(403);
-  expect((await change(boss, bob.id, { password: 'short' })).statusCode).toBe(400);
-  expect((await change(boss, bob.id, {})).statusCode).toBe(400);
-  expect((await change(boss, 999_999, { password: null })).statusCode).toBe(404);
-
   const next = 'another long password';
-  expect((await change(boss, bob.id, { password: next })).statusCode).toBe(204);
+  expect((await choose(first, 'short')).statusCode).toBe(400);
+  expect((await choose(first, next)).statusCode).toBe(204);
+  expect((await choose(first, next)).statusCode).toBe(400);
   expect((await app.inject(session)).statusCode).toBe(401);
   expect((await signIn(password)).statusCode).toBe(401);
   expect((await signIn(next)).statusCode).toBe(204);
 
-  const hasAccess = async () => {
-    const { items } = (await app.inject({ url: '/agents', headers: boss.headers })).json();
-    return items.find((a: { id: number }) => a.id === bob.id).hasAccess;
-  };
-  expect(await hasAccess()).toBe(true);
+  // The sign-in screen answers the same for anyone.
+  const stranger = await open('/auth/forgot-password', { email: 'nobody@example.com' });
+  expect(stranger.statusCode).toBe(204);
+
+  // Removing access also kills a link that is still out.
+  expect((await sendReset(boss, bob.id)).statusCode).toBe(204);
+  await expect.poll(async () => (await linkSentTo(bob.email)) !== first).toBe(true);
+  const unused = await linkSentTo(bob.email);
   expect((await change(boss, bob.id, { password: null })).statusCode).toBe(204);
-  expect(await hasAccess()).toBe(false);
-  expect((await signIn(next)).statusCode).toBe(401);
+  expect((await account(bob.id)).hasAccess).toBe(false);
+  expect((await choose(unused, next)).statusCode).toBe(400);
   expect((await app.inject({ url: '/me', headers: bob.headers })).statusCode).toBe(401);
-  expect((await change(boss, bob.id, { password: next })).statusCode).toBe(204);
-  expect((await signIn(next)).statusCode).toBe(204);
+
+  // A new account has no password until its owner chooses one.
+  const email = `${randomUUID()}@example.com`;
+  const added = await app.inject({
+    method: 'POST',
+    url: '/agents',
+    headers: boss.headers,
+    payload: { email, name: 'Cleo', role: 'admin' },
+  });
+  expect(added.json()).toMatchObject({ emailed: true });
+  const cleo = added.json().id as number;
+  expect(await account(cleo)).toMatchObject({ hasAccess: true, invited: true });
+  expect((await open('/auth/forgot-password', { email: bob.email })).statusCode).toBe(204);
+  expect((await choose(await linkSentTo(email), next)).statusCode).toBe(204);
+  expect(await account(cleo)).toMatchObject({ invited: false });
+  expect((await signIn(next, email)).statusCode).toBe(204);
 
   // Admins without access do not count as someone who can still run the desk.
   const { items } = (await app.inject({ url: '/agents', headers: boss.headers })).json();
@@ -354,10 +419,22 @@ it('connects a mailbox once its settings work, for admins only', async () => {
   expect(saved).toEqual({
     id: expect.any(Number),
     address,
+    fromName: null,
     transportType: 'smtp-imap',
     importing: false,
     lastActivity: null,
   });
+  const rename = (fromName: string) =>
+    app.inject({
+      method: 'PATCH',
+      url: `/mailboxes/${saved.id}`,
+      headers: as,
+      payload: { fromName },
+    });
+  expect((await rename('Acme\r\nBcc: x@example.com')).statusCode).toBe(400);
+  expect((await rename(' Acme Support ')).statusCode).toBe(204);
+  const renamed = (await count()).find((m: { id: number }) => m.id === saved.id);
+  expect(renamed.fromName).toBe('Acme Support');
   const receiving = await app.inject({ url: `/mailboxes/${saved.id}/receiving`, headers: as });
   expect(receiving.statusCode).toBe(409);
 });

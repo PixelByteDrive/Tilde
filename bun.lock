@@ -35,6 +35,7 @@
         "@tilde/mailboxes": "workspace:*",
         "@tilde/shared": "workspace:*",
         "@tilde/storage": "workspace:*",
+        "@tilde/threading": "workspace:*",
         "@tilde/transports": "workspace:*",
         "fastify": "^5.12.10",
         "ioredis": "^6.2.0",

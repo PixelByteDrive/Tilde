@@ -27,7 +27,7 @@ function smtpClient(smtp: ServerConfig, timeouts?: typeof CHECK_TIMEOUTS) {
 
 export async function sendSmtp(
   smtp: ServerConfig,
-  { from, envelopeTo, autoSubmitted, ...message }: OutboundMessage,
+  { from, envelopeTo, autoSubmitted, headers, ...message }: OutboundMessage,
 ): Promise<SendResult> {
   const client = smtpClient(smtp);
   try {
@@ -35,7 +35,7 @@ export async function sendSmtp(
       ...message,
       from: { address: from.address, name: from.name ?? '' },
       envelope: envelopeTo && { from: from.address, to: envelopeTo },
-      headers: autoSubmitted ? { 'Auto-Submitted': 'auto-replied' } : undefined,
+      headers: { ...headers, ...(autoSubmitted && { 'Auto-Submitted': 'auto-replied' }) },
       // Message content must never make the server read local files or URLs.
       disableFileAccess: true,
       disableUrlAccess: true,

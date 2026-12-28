@@ -63,6 +63,11 @@ The installer asks for other names that should open Tilde. To change them later,
 `docker compose -f deploy/docker-compose.yml up -d web` in the `tilde` folder. Each name must
 point at this server, so Caddy can get its certificate. Sign-ins are separate for each name.
 
+## Links in email
+
+Password links point to `https://TILDE_DOMAIN`. If people open Tilde somewhere else, such as on
+another port, set `PUBLIC_URL` in `deploy/.env`.
+
 ## More mailboxes
 
 An admin can connect them in Tilde, under Settings, Integrations. Or in the `tilde` folder:

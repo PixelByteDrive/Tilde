@@ -3,6 +3,7 @@ import {
   countView,
   createAgent,
   createMacro,
+  createPasswordReset,
   createView,
   deleteMacro,
   deleteView,
@@ -14,12 +15,15 @@ import {
   listTeams,
   listViews,
   removeAccess,
-  setPassword,
+  restoreAccess,
   setRole,
   updateCustomer,
 } from '@tilde/db';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { Rejected } from '@tilde/core';
+import { strings } from '@tilde/shared/strings';
+import { accountMailbox, sendPasswordLink } from './account-mail';
 import { agentOf, type Deps, id, idParams, limit, requireAdmin } from './http';
 
 const name = z.string().trim().min(1).max(100);
@@ -38,21 +42,20 @@ const customerChange = z.strictObject({
   customFields: z.record(z.string().max(50), z.string().max(1000)).optional(),
 });
 const role = z.enum(['admin', 'agent']);
-const password = z.string().min(12).max(200);
 const newAgent = z.object({
   email: z.email().max(320),
   name,
-  password,
   role: role.default('agent'),
 });
-/** One thing at a time. A null password takes their access away. */
-const agentChange = z.union([
-  z.strictObject({ role }),
-  z.strictObject({ password: password.nullable() }),
-]);
+/**
+ * One thing at a time. A null password takes their access away. Nobody can set another
+ * person's password: they are emailed a link to choose it.
+ */
+const agentChange = z.union([z.strictObject({ role }), z.strictObject({ password: z.null() })]);
 const tagPage = z.object({ cursor: id.optional(), limit });
 
-export function resourceRoutes(app: FastifyInstance, { db }: Deps) {
+export function resourceRoutes(app: FastifyInstance, deps: Deps) {
+  const { db } = deps;
   const idOf = (request: { params: unknown }) => (request.params as { id: number }).id;
 
   app.get('/customers', { schema: { querystring: customerPage } }, (request) => {
@@ -73,7 +76,18 @@ export function resourceRoutes(app: FastifyInstance, { db }: Deps) {
   app.get('/agents', async () => ({ items: await listAgents(db) }));
   app.post('/agents', { schema: { body: newAgent } }, async (request, reply) => {
     requireAdmin(request);
-    return reply.code(201).send(await createAgent(db, request.body as z.infer<typeof newAgent>));
+    // Checked first: without a mailbox they would have no way in.
+    await accountMailbox(deps);
+    const agent = await createAgent(db, request.body as z.infer<typeof newAgent>);
+    const token = await createPasswordReset(db, agent.id);
+    const emailed = await sendPasswordLink(deps, agent, token, 'invite').then(
+      () => true,
+      (error: Error) => {
+        request.log.warn({ name: error.name }, 'Cannot send an invite');
+        return false;
+      },
+    );
+    return reply.code(201).send({ ...agent, emailed });
   });
   app.patch(
     '/agents/:id',
@@ -82,11 +96,25 @@ export function resourceRoutes(app: FastifyInstance, { db }: Deps) {
       requireAdmin(request);
       const change = request.body as z.infer<typeof agentChange>;
       if ('role' in change) return setRole(db, idOf(request), change.role);
-      if (change.password === null) await removeAccess(db, idOf(request));
-      else await setPassword(db, idOf(request), change.password);
+      await removeAccess(db, idOf(request));
       return reply.code(204).send();
     },
   );
+  /** Also how someone whose access was removed is let back in. */
+  app.post('/agents/:id/password-reset', { schema: { params: idParams } }, async (req, reply) => {
+    requireAdmin(req);
+    const agent = (await listAgents(db)).find((a) => a.id === idOf(req));
+    if (!agent) throw new Rejected(strings.errors.agentNotFound(idOf(req)), 404);
+    await accountMailbox(deps);
+    const token = await createPasswordReset(db, agent.id);
+    const kind = agent.hasAccess && !agent.invited ? 'reset' : 'invite';
+    await sendPasswordLink(deps, agent, token, kind).catch((error: Error) => {
+      req.log.warn({ name: error.name }, 'Cannot send a reset link');
+      throw new Rejected(strings.errors.accountMailFailed, 502);
+    });
+    await restoreAccess(db, agent.id);
+    return reply.code(204).send();
+  });
   app.get('/teams', async () => ({ items: await listTeams(db) }));
 
   app.get('/macros', async () => ({ items: await listMacros(db) }));

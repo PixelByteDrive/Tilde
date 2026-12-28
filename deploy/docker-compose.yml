@@ -15,6 +15,8 @@ x-app: &app
     REDIS_URL: redis://redis:6379
     TILDE_SECRET_KEY: ${TILDE_SECRET_KEY:?set it in deploy/.env}
     API_HOST: 0.0.0.0
+    # Where password links point.
+    PUBLIC_URL: ${PUBLIC_URL:-https://${TILDE_DOMAIN:?set it in deploy/.env}}
     # The API is only reachable on the internal network, through Caddy.
     TRUST_PROXY: uniquelocal
   volumes: ['data:/data']
