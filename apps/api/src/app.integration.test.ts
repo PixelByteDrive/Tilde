@@ -3,9 +3,11 @@ import {
   createAgent,
   createApiKey,
   createConversation,
+  insertMailbox,
   messages,
   revokeApiKey,
 } from '@tilde/db';
+import { MAIL_ARRIVED, saveCredentials } from '@tilde/mailboxes';
 import { loadConfig } from '@tilde/shared/config';
 import { diskStorage } from '@tilde/storage';
 import { eq } from 'drizzle-orm';
@@ -13,7 +15,7 @@ import { Redis } from 'ioredis';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createTestDb, type TestDb } from '../../../packages/db/src/testing';
 import { buildApp } from './app';
@@ -358,4 +360,61 @@ it('connects a mailbox once its settings work, for admins only', async () => {
   });
   const receiving = await app.inject({ url: `/mailboxes/${saved.id}/receiving`, headers: as });
   expect(receiving.statusCode).toBe(409);
+});
+
+it('wakes the worker for a signed Resend webhook, and nothing else', async () => {
+  const storage = diskStorage(root);
+  const secretKey = 'k'.repeat(32);
+  const signingKey = Buffer.from('a resend signing key');
+  const address = `${randomUUID()}@example.com`;
+  const { id } = await insertMailbox(test.db, {
+    address,
+    transportType: 'resend',
+    credentialsRef: await saveCredentials(storage, secretKey, { address, apiKey: 're_test' }),
+  });
+  const heard: string[] = [];
+  const listener = new Redis(loadConfig().redisUrl);
+  listener.on('message', (_channel, message) => heard.push(message));
+  await listener.subscribe(MAIL_ARRIVED);
+
+  const body = '{"type":"email.received"}';
+  const send = (time = Math.floor(Date.now() / 1000), payload = body) =>
+    app.inject({
+      method: 'POST',
+      url: `/inbound/resend/${id}`,
+      payload,
+      headers: {
+        'content-type': 'application/json',
+        'svix-id': 'msg_1',
+        'svix-timestamp': String(time),
+        'svix-signature': `v1,${createHmac('sha256', signingKey)
+          .update(`msg_1.${time}.${body}`)
+          .digest('base64')}`,
+      },
+    });
+
+  // No secret saved yet.
+  expect((await send()).statusCode).toBe(401);
+  const { id: adminId } = await createAgent(test.db, {
+    email: `${randomUUID()}@example.com`,
+    name: 'Hook admin',
+    password,
+    role: 'admin',
+  });
+  const { key } = await createApiKey(test.db, { name: 'hook', agentId: adminId });
+  const save = (secret: string) =>
+    app.inject({
+      method: 'PUT',
+      url: `/mailboxes/${id}/webhook`,
+      headers: { authorization: `Bearer ${key}` },
+      payload: { secret },
+    });
+  expect((await save('nonsense')).statusCode).toBe(400);
+  expect((await save(`whsec_${signingKey.toString('base64')}`)).statusCode).toBe(204);
+
+  expect((await send(undefined, '{"type":"forged"}')).statusCode).toBe(401);
+  expect((await send(Math.floor(Date.now() / 1000) - 3600)).statusCode).toBe(401);
+  expect((await send()).statusCode).toBe(204);
+  await expect.poll(() => heard).toEqual([String(id)]);
+  listener.disconnect();
 });

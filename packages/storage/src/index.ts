@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
+import { strings } from '@tilde/shared/strings';
 
 export interface Storage {
   /** Stores bytes and returns the key to read them back with. */
@@ -31,7 +32,7 @@ export function diskStorage(root: string): Storage {
 /** A purpose-specific key derived from the one secret the operator configures. */
 export function deriveKey(secretKey: string | undefined, purpose: 'credentials' | 'threading') {
   if (!secretKey || secretKey.length < 32) {
-    throw new Error('TILDE_SECRET_KEY must be set to at least 32 characters');
+    throw new Error(strings.errors.shortSecretKey);
   }
   return createHmac('sha256', secretKey).update(purpose).digest();
 }

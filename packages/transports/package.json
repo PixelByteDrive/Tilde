@@ -6,6 +6,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
+    "@tilde/shared": "workspace:*",
     "imapflow": "^2.15.2",
     "nodemailer": "^11.3.0"
   },

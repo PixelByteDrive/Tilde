@@ -1,5 +1,6 @@
 import { Rejected } from '@tilde/core';
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { strings } from '@tilde/shared/strings';
 import type { Db, Executor, Tx } from './client';
 import { addMessage, createConversation, lockLive } from './conversations';
 import {
@@ -186,8 +187,12 @@ export function storeIncoming(db: Db, mail: IncomingMail) {
 
 export async function insertMailbox(db: Db, values: typeof mailboxes.$inferInsert) {
   const [mailbox] = await db.insert(mailboxes).values(values).onConflictDoNothing().returning();
-  if (!mailbox) throw new Rejected(`${values.address} is already connected`);
+  if (!mailbox) throw new Rejected(strings.errors.alreadyConnected(values.address));
   return mailbox;
+}
+
+export async function setCredentials(db: Db, id: number, credentialsRef: string) {
+  await db.update(mailboxes).set({ credentialsRef }).where(eq(mailboxes.id, id));
 }
 
 /** Mailboxes that have been given credentials. */

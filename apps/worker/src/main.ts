@@ -1,6 +1,8 @@
 import { createDb } from '@tilde/db';
+import { MAIL_ARRIVED } from '@tilde/mailboxes';
 import { loadConfig } from '@tilde/shared/config';
 import { diskStorage } from '@tilde/storage';
+import { Redis } from 'ioredis';
 import { startIngest } from './ingest';
 import { startRules } from './rules';
 import { startSender } from './send';
@@ -15,8 +17,14 @@ const deps = { db, storage: diskStorage(config.storageDir), secretKey: config.se
 const stops = [await startWakeJob({ db, connection }), startRules(deps)];
 // Mail needs the key to read mailbox passwords, so without it those jobs stay off.
 if (config.secretKey) {
+  const ingest = startIngest(deps);
+  // The API publishes here when a webhook says that mail has arrived.
+  const arrivals = new Redis(config.redisUrl);
+  arrivals.on('message', (_channel, mailboxId) => ingest.sync(Number(mailboxId)));
+  await arrivals.subscribe(MAIL_ARRIVED);
   stops.push(
-    startIngest(deps),
+    async () => arrivals.disconnect(),
+    ingest,
     startSender({ ...deps, connection }),
     startWebhooks(db, config.secretKey),
   );

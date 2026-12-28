@@ -12,6 +12,7 @@ import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
+import { strings } from '@tilde/shared/strings';
 import { ago, api, useChange } from './api';
 import { PersonAvatar } from './PersonAvatar';
 import { Problem } from './Problem';
@@ -51,7 +52,12 @@ export function CustomerSheet({ ticket }: { ticket: Conversation }) {
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="outline" size="icon-sm" className="lg:hidden" aria-label="Customer">
+        <Button
+          variant="outline"
+          size="icon-sm"
+          className="lg:hidden"
+          aria-label={strings.customer.title}
+        >
           <UserIcon />
         </Button>
       </SheetTrigger>
@@ -64,7 +70,7 @@ export function CustomerSheet({ ticket }: { ticket: Conversation }) {
         }}
       >
         <SheetHeader>
-          <SheetTitle>Customer</SheetTitle>
+          <SheetTitle>{strings.customer.title}</SheetTitle>
         </SheetHeader>
         <div className="overflow-y-auto px-4 pb-4">
           <Customer ticket={ticket} />
@@ -95,11 +101,11 @@ function Customer({ ticket }: { ticket: Conversation }) {
       <div className="flex items-center gap-3">
         <PersonAvatar name={customer.name ?? customer.primaryEmail} />
         <div className="min-w-0">
-          <h3 className="font-semibold">{customer.name ?? 'Customer'}</h3>
+          <h3 className="font-semibold">{customer.name ?? strings.customer.title}</h3>
           <p className="text-xs text-muted-foreground">{customer.primaryEmail}</p>
         </div>
       </div>
-      <Section title="Details">
+      <Section title={strings.customer.details}>
         {Object.entries(customer.customFields).map(([name, value]) => (
           <dl key={name}>
             <dt className="text-xs text-muted-foreground">{name}</dt>
@@ -115,31 +121,42 @@ function Customer({ ticket }: { ticket: Conversation }) {
           <FieldGroup className="gap-2">
             <Field>
               <FieldLabel htmlFor={`${ids}-name`} className="sr-only">
-                Field name
+                {strings.customer.fieldName}
               </FieldLabel>
-              <Input id={`${ids}-name`} name="name" placeholder="Field" required maxLength={50} />
+              <Input
+                id={`${ids}-name`}
+                name="name"
+                placeholder={strings.customer.fieldNamePlaceholder}
+                required
+                maxLength={50}
+              />
             </Field>
             <Field>
               <FieldLabel htmlFor={`${ids}-value`} className="sr-only">
-                Field value
+                {strings.customer.fieldValue}
               </FieldLabel>
-              <Input id={`${ids}-value`} name="value" placeholder="Value" required />
+              <Input
+                id={`${ids}-value`}
+                name="value"
+                placeholder={strings.customer.fieldValuePlaceholder}
+                required
+              />
             </Field>
             <Button type="submit" variant="outline" size="sm" disabled={field.isPending}>
               {field.isPending && <Spinner data-icon="inline-start" />}
-              Save
+              {strings.common.save}
             </Button>
             <Problem error={field.error} />
           </FieldGroup>
         </form>
       </Section>
-      <Section title="Tags">
+      <Section title={strings.customer.tags}>
         <div className="flex flex-wrap gap-1">
           {ticket.tags.map((name) => (
             <Badge key={name} variant="secondary" asChild>
               <button
                 type="button"
-                aria-label={`Remove tag ${name}`}
+                aria-label={strings.customer.removeTag(name)}
                 onClick={() => tag.mutate({ type: 'remove_tag', tag: name })}
               >
                 {name}
@@ -151,14 +168,14 @@ function Customer({ ticket }: { ticket: Conversation }) {
         <form onSubmit={(event) => tag.mutate({ type: 'add_tag', tag: fields(event).tag! })}>
           <Field>
             <FieldLabel htmlFor={`${ids}-tag`} className="sr-only">
-              Add a tag
+              {strings.customer.addTag}
             </FieldLabel>
-            <Input id={`${ids}-tag`} name="tag" placeholder="Add a tag" required />
+            <Input id={`${ids}-tag`} name="tag" placeholder={strings.customer.addTag} required />
           </Field>
         </form>
         <Problem error={tag.error} />
       </Section>
-      <Section title="Other tickets">
+      <Section title={strings.customer.otherTickets}>
         {others.map((card) => (
           <Item
             key={card.id}
@@ -183,7 +200,7 @@ function Customer({ ticket }: { ticket: Conversation }) {
         {history.isSuccess && others.length === 0 && (
           <Empty className="p-2">
             <EmptyHeader>
-              <EmptyDescription>No other tickets.</EmptyDescription>
+              <EmptyDescription>{strings.customer.noOtherTickets}</EmptyDescription>
             </EmptyHeader>
           </Empty>
         )}

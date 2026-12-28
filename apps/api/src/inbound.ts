@@ -1,0 +1,66 @@
+import { getMailbox } from '@tilde/db';
+import { MAIL_ARRIVED, openCredentials } from '@tilde/mailboxes';
+import type { ResendConfig } from '@tilde/transports';
+import type { FastifyInstance } from 'fastify';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import type { z } from 'zod';
+import { strings } from '@tilde/shared/strings';
+import { type Deps, idParams, withinLimit } from './http';
+
+/** How old or new a signed time may be, so that a captured request stops working. */
+const TOLERANCE_S = 5 * 60;
+
+/** Resend signs with Svix: HMAC-SHA256 of "id.time.body", keyed by the decoded secret. */
+function signedBy(secret: string, headers: Record<string, unknown>, body: Buffer) {
+  const id = String(headers['svix-id'] ?? '');
+  const time = String(headers['svix-timestamp'] ?? '');
+  if (!id || !(Math.abs(Date.now() / 1000 - Number(time)) <= TOLERANCE_S)) return false;
+  const expected = createHmac('sha256', Buffer.from(secret.replace(/^whsec_/, ''), 'base64'))
+    .update(`${id}.${time}.`)
+    .update(body)
+    .digest();
+  // Several signatures are sent while a secret is being replaced.
+  return String(headers['svix-signature'] ?? '')
+    .split(' ')
+    .some((entry) => {
+      const [version, value] = entry.split(',');
+      const given = Buffer.from(value ?? '', 'base64');
+      return (
+        version === 'v1' && given.length === expected.length && timingSafeEqual(given, expected)
+      );
+    });
+}
+
+/**
+ * Where Resend says that mail has arrived. Nothing in the request is used but its signature: the
+ * worker then reads the mail through Resend's API, as it does when polling.
+ */
+export function inboundRoutes(app: FastifyInstance, { db, storage, redis, secretKey }: Deps) {
+  // Its own scope, because the signature covers the bytes as sent, not the parsed JSON.
+  void app.register(async (scope) => {
+    scope.removeAllContentTypeParsers();
+    scope.addContentTypeParser('*', { parseAs: 'buffer' }, (_request, body, done) =>
+      done(null, body),
+    );
+    scope.post(
+      '/inbound/resend/:id',
+      { config: { public: true }, schema: { params: idParams } },
+      async (request, reply) => {
+        if (!(await withinLimit(redis, reply, `inbound:${request.ip}`, 600))) return reply;
+        const { id } = request.params as z.infer<typeof idParams>;
+        const mailbox = await getMailbox(db, id);
+        const secret =
+          mailbox?.transportType === 'resend'
+            ? ((await openCredentials(mailbox, storage, secretKey)) as ResendConfig).webhookSecret
+            : undefined;
+        const body = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
+        // One answer for every failure, so that it does not say which mailboxes exist.
+        if (!secret || !signedBy(secret, request.headers, body)) {
+          return reply.code(401).send({ error: strings.errors.badSignature });
+        }
+        await redis.publish(MAIL_ARRIVED, String(id));
+        return reply.code(204).send();
+      },
+    );
+  });
+}

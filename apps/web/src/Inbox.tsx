@@ -13,6 +13,7 @@ import { Kbd } from '@/components/ui/kbd';
 import { CommandIcon, InboxIcon } from 'lucide-react';
 import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
 import { useShortcuts } from '@/lib/keys';
+import { strings } from '@tilde/shared/strings';
 import { api } from './api';
 import { AppSidebar } from './AppSidebar';
 import { DRAWER } from './ResizeHandle';
@@ -21,20 +22,21 @@ import { Ticket } from './Ticket';
 const fromHash = () => Number(location.hash.slice(1)) || null;
 
 const SHORTCUTS: [string, ReactNode][] = [
-  ['Next / previous ticket', 'j / k'],
-  ['Write a reply / a note', 'r / n'],
+  [strings.shortcuts.nextPrevious, 'j / k'],
+  [strings.shortcuts.write, 'r / n'],
   [
-    'Send',
+    strings.shortcuts.send,
     <>
-      Ctrl or <CommandIcon aria-label="Command" /> + Enter
+      {strings.shortcuts.ctrlOr} <CommandIcon aria-label={strings.shortcuts.command} />{' '}
+      {strings.shortcuts.plusEnter}
     </>,
   ],
-  ['Claim', 'c'],
-  ['Assign', 'a'],
-  ['Snooze', 's'],
-  ['Resolve or reopen', 'e'],
-  ['Search', '/'],
-  ['Leave a text box or menu', 'Esc'],
+  [strings.shortcuts.claim, 'c'],
+  [strings.shortcuts.assign, 'a'],
+  [strings.shortcuts.snooze, 's'],
+  [strings.shortcuts.resolve, 'e'],
+  [strings.shortcuts.search, '/'],
+  [strings.shortcuts.leave, 'Esc'],
 ];
 
 const open = (id: number) => {
@@ -54,7 +56,12 @@ function step(by: number) {
 function OpenDrawer() {
   const { open, isMobile } = useSidebar();
   if (open && !isMobile) return null;
-  return <SidebarTrigger className="absolute top-2.5 left-2 z-10" aria-label="Open drawer" />;
+  return (
+    <SidebarTrigger
+      className="absolute top-2.5 left-2 z-10"
+      aria-label={strings.sidebar.openDrawer}
+    />
+  );
 }
 
 /** How wide the drawer was left on this device. */
@@ -130,9 +137,10 @@ export function Inbox({ me }: { me: Agent }) {
               <EmptyMedia variant="icon">
                 <InboxIcon />
               </EmptyMedia>
-              <EmptyTitle>No ticket open</EmptyTitle>
+              <EmptyTitle>{strings.inbox.noTicket}</EmptyTitle>
               <EmptyDescription>
-                Pick one from the list, or press <Kbd>j</Kbd>.
+                {strings.inbox.pickBefore} <Kbd>j</Kbd>
+                {strings.inbox.pickAfter}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -141,7 +149,7 @@ export function Inbox({ me }: { me: Agent }) {
       <Dialog open={help} onOpenChange={setHelp}>
         <DialogContent aria-describedby={undefined}>
           <DialogHeader>
-            <DialogTitle>Keyboard shortcuts</DialogTitle>
+            <DialogTitle>{strings.sidebar.shortcuts}</DialogTitle>
           </DialogHeader>
           <dl className="grid gap-2 text-sm">
             {SHORTCUTS.map(([what, keys]) => (

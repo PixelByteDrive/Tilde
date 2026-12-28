@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import type { Mailbox, Receiving } from '@tilde/shared';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import {
   Table,
@@ -11,33 +13,74 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { api } from './api';
+import { strings } from '@tilde/shared/strings';
+import { api, useChange } from './api';
 import { Service } from './Integrations';
 import { Problem } from './Problem';
 
-const STATES: Record<Receiving['state'], { name: string; detail: string }> = {
-  ready: { name: 'Ready to receive', detail: 'can receive mail' },
-  waiting: { name: 'One step left', detail: 'is saved, but cannot receive yet' },
-  disabled: { name: 'Turn on receiving', detail: 'is saved, but cannot receive yet' },
-  missing: { name: 'Add the domain to Resend', detail: 'is saved, but cannot send or receive yet' },
-};
-
 function explain({ state, domain }: Receiving) {
-  if (state === 'ready') return 'The DNS record is in place. There is nothing left to do.';
-  if (state === 'missing')
-    return `${domain} is not in this Resend account. Add and verify it in Resend, turn on receiving, then check again here.`;
-  if (state === 'disabled')
-    return `Receiving is off for ${domain}. Turn it on for the domain in Resend, then check again here for the DNS record to add.`;
-  return "Add this record where your domain's DNS is managed. If the domain already receives mail somewhere else, use a subdomain so that mail keeps arriving there.";
+  if (state === 'ready') return strings.receiving.ready;
+  if (state === 'missing') return strings.receiving.missing(domain);
+  if (state === 'disabled') return strings.receiving.disabled(domain);
+  return strings.receiving.waiting;
 }
 
 async function copy(text: string) {
   try {
     await navigator.clipboard.writeText(text);
-    toast.success('Copied');
+    toast.success(strings.receiving.copied);
   } catch {
-    toast.error('Could not copy', { description: 'Select the mail server and copy it instead.' });
+    toast.error(strings.receiving.copyFailed, { description: strings.receiving.copyByHand });
   }
+}
+
+/** Where Resend can say that mail has arrived, so that nobody waits for the next check. */
+function InstantDelivery({ mailboxId, saved }: { mailboxId: number; saved: boolean }) {
+  const url = `${location.origin}/api/inbound/resend/${mailboxId}`;
+  const save = useChange(async (form: HTMLFormElement) => {
+    const secret = new FormData(form).get('secret');
+    await api(`/mailboxes/${mailboxId}/webhook`, { secret }, 'PUT');
+    form.reset();
+    toast.success(strings.receiving.instant.saved);
+  });
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        save.mutate(event.currentTarget);
+      }}
+    >
+      <FieldGroup className="gap-4">
+        <div className="grid gap-1">
+          <h3 className="text-sm font-medium">{strings.receiving.instant.title}</h3>
+          <FieldDescription>
+            {saved ? strings.receiving.instant.on : strings.receiving.instant.off}
+          </FieldDescription>
+        </div>
+        <Field>
+          <FieldLabel htmlFor="webhook-url">{strings.receiving.instant.url}</FieldLabel>
+          <Input id="webhook-url" value={url} readOnly onFocus={(event) => event.target.select()} />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="secret">
+            {saved ? strings.receiving.instant.replace : strings.receiving.instant.secret}
+          </FieldLabel>
+          <Input id="secret" name="secret" type="password" autoComplete="off" required />
+        </Field>
+        <Problem error={save.error} />
+        <Button
+          type="submit"
+          variant="outline"
+          size="sm"
+          className="w-fit"
+          disabled={save.isPending}
+        >
+          {save.isPending && <Spinner data-icon="inline-start" />}
+          {strings.receiving.instant.save}
+        </Button>
+      </FieldGroup>
+    </form>
+  );
 }
 
 /** The DNS record a Resend mailbox needs before mail can reach it. */
@@ -60,8 +103,15 @@ export function ReceivingSetup({ mailboxId }: { mailboxId: number }) {
       <Service
         variant="plain"
         type="resend"
-        name={receiving ? STATES[receiving.state].name : 'DNS record'}
-        detail={`${address ?? 'This mailbox'} ${receiving ? STATES[receiving.state].detail : ''}`}
+        name={
+          receiving
+            ? strings.receiving.states[receiving.state].name
+            : strings.integrations.dnsRecord
+        }
+        detail={strings.receiving.summary(
+          address ?? strings.receiving.thisMailbox,
+          receiving ? strings.receiving.states[receiving.state].detail : '',
+        )}
       />
       {check.isPending && <Spinner />}
       {receiving && <p className="text-sm">{explain(receiving)}</p>}
@@ -70,10 +120,10 @@ export function ReceivingSetup({ mailboxId }: { mailboxId: number }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Type</TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead>Mail server</TableHead>
-                <TableHead>Priority</TableHead>
+                <TableHead>{strings.receiving.type}</TableHead>
+                <TableHead>{strings.common.name}</TableHead>
+                <TableHead>{strings.receiving.mailServer}</TableHead>
+                <TableHead>{strings.receiving.priority}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -88,25 +138,24 @@ export function ReceivingSetup({ mailboxId }: { mailboxId: number }) {
         </div>
       )}
       {receiving?.state === 'waiting' && (
-        <p className="text-sm text-muted-foreground">
-          Waiting for the record. DNS changes can take a few minutes. You can leave this page.
-        </p>
+        <p className="text-sm text-muted-foreground">{strings.receiving.pending}</p>
       )}
       <Problem error={check.error} />
+      {receiving && <InstantDelivery mailboxId={mailboxId} saved={receiving.webhook} />}
       <div className="flex flex-wrap gap-2">
         {receiving?.state !== 'ready' && (
           <Button size="sm" disabled={check.isFetching} onClick={() => void check.refetch()}>
             {check.isFetching && <Spinner data-icon="inline-start" />}
-            Check again
+            {strings.receiving.checkAgain}
           </Button>
         )}
         {record && (
           <Button variant="outline" size="sm" onClick={() => void copy(record.value)}>
-            Copy mail server
+            {strings.receiving.copy}
           </Button>
         )}
         <Button variant="ghost" size="sm" asChild>
-          <a href="#settings/integrations">Back to integrations</a>
+          <a href="#settings/integrations">{strings.receiving.back}</a>
         </Button>
       </div>
     </div>

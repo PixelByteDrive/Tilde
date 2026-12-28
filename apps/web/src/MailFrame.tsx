@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { strings } from '@tilde/shared/strings';
 
 /**
  * Mail is written by strangers. It is sanitized on the server, and shown here in a frame
@@ -21,7 +22,7 @@ export function MailFrame({ html }: { html: string }) {
   return (
     <iframe
       ref={frame}
-      title="Email body"
+      title={strings.message.emailBody}
       className="block h-6 w-full border-0"
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       srcDoc={document}

@@ -2,6 +2,7 @@ import { Rejected } from '@tilde/core';
 import { encrypt } from '@tilde/storage';
 import { and, asc, eq, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
+import { strings } from '@tilde/shared/strings';
 import type { Executor } from './client';
 import { events, webhookDeliveries, webhooks } from './schema';
 
@@ -14,7 +15,7 @@ export async function addWebhook(
   { url, eventTypes = [] }: { url: string; eventTypes?: string[] },
 ) {
   if (!['http:', 'https:'].includes(URL.parse(url)?.protocol ?? '')) {
-    throw new Rejected('A webhook needs an http or https address', 400);
+    throw new Rejected(strings.errors.webhookAddress, 400);
   }
   const secret = randomBytes(32).toString('hex');
   const secretSealed = encrypt(Buffer.from(secret), secretKey).toString('base64');

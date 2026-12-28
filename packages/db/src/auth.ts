@@ -1,6 +1,7 @@
 import { Rejected } from '@tilde/core';
 import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { strings } from '@tilde/shared/strings';
 import type { Executor } from './client';
 import { agents, apiKeys, sessions } from './schema';
 
@@ -19,7 +20,7 @@ const derive = (password: string, salt: Buffer) =>
 export type Role = (typeof agents.$inferSelect)['role'];
 
 async function hashPassword(password: string) {
-  if (password.length < 12) throw new Rejected('A password needs at least 12 characters', 400);
+  if (password.length < 12) throw new Rejected(strings.errors.shortPassword, 400);
   const salt = randomBytes(16);
   return `${salt.toString('hex')}:${(await derive(password, salt)).toString('hex')}`;
 }
@@ -49,7 +50,9 @@ export async function setPassword(db: Executor, who: string | number, password: 
       .returning({ id: agents.id });
     if (!agent)
       throw new Rejected(
-        typeof who === 'number' ? `Agent ${who} not found` : `No agent with email ${who}`,
+        typeof who === 'number'
+          ? strings.errors.agentNotFound(who)
+          : strings.errors.noAgentWithEmail(who),
         404,
       );
     await tx.delete(sessions).where(eq(sessions.agentId, agent.id));
@@ -123,7 +126,7 @@ export async function revokeApiKey(db: Executor, id: number) {
     .set({ revokedAt: sql`now()` })
     .where(eq(apiKeys.id, id))
     .returning({ id: apiKeys.id });
-  if (rows.length === 0) throw new Rejected(`Key ${id} not found`, 404);
+  if (rows.length === 0) throw new Rejected(strings.errors.keyNotFound(id), 404);
 }
 
 /** Locks the admins, so two changes at once cannot both think another admin stays. */
@@ -142,13 +145,13 @@ async function isLastAdmin(tx: Executor, agentId: number) {
  */
 export function removeAccess(db: Executor, agentId: number) {
   return db.transaction(async (tx) => {
-    if (await isLastAdmin(tx, agentId)) throw new Rejected('The last admin has to keep access');
+    if (await isLastAdmin(tx, agentId)) throw new Rejected(strings.errors.lastAdminAccess);
     const [row] = await tx
       .update(agents)
       .set({ passwordHash: null })
       .where(eq(agents.id, agentId))
       .returning({ id: agents.id });
-    if (!row) throw new Rejected(`Agent ${agentId} not found`, 404);
+    if (!row) throw new Rejected(strings.errors.agentNotFound(agentId), 404);
     await tx.delete(sessions).where(eq(sessions.agentId, agentId));
     await tx
       .update(apiKeys)
@@ -161,14 +164,14 @@ export function removeAccess(db: Executor, agentId: number) {
 export function setRole(db: Executor, agentId: number, role: Role) {
   return db.transaction(async (tx) => {
     if (role !== 'admin' && (await isLastAdmin(tx, agentId))) {
-      throw new Rejected('The last admin cannot be made an agent');
+      throw new Rejected(strings.errors.lastAdminRole);
     }
     const [row] = await tx
       .update(agents)
       .set({ role })
       .where(eq(agents.id, agentId))
       .returning({ id: agents.id, role: agents.role });
-    if (!row) throw new Rejected(`Agent ${agentId} not found`, 404);
+    if (!row) throw new Rejected(strings.errors.agentNotFound(agentId), 404);
     return row;
   });
 }

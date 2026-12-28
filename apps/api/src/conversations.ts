@@ -25,6 +25,7 @@ import {
 import { htmlToText, sanitizeHtml } from '@tilde/shared/html';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { strings } from '@tilde/shared/strings';
 import { agentOf, type Deps, id, idParams, limit } from './http';
 
 const oneOrMany = <T extends z.ZodType>(item: T) =>
@@ -61,7 +62,7 @@ const note = z.object(body);
 function written({ text, html }: z.infer<typeof note>) {
   const clean = html === undefined ? undefined : sanitizeHtml(html);
   const plain = clean === undefined ? text : htmlToText(clean);
-  if (!plain) throw new Rejected('A message needs some text', 400);
+  if (!plain) throw new Rejected(strings.errors.emptyMessage, 400);
   return { text: plain, html: clean };
 }
 
@@ -81,12 +82,12 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
     const q = request.query as z.infer<typeof listQuery>;
     if (q.view) {
       const found = DEFAULT_VIEWS.find((v) => v.name === q.view);
-      if (!found) throw new Rejected(`View ${q.view} not found`, 404);
+      if (!found) throw new Rejected(strings.errors.viewNotFound(q.view), 404);
       return found.filters;
     }
     if (q.viewId) {
       const found = (await listViews(db, viewer(request))).find((v) => v.id === q.viewId);
-      if (!found) throw new Rejected(`View ${q.viewId} not found`, 404);
+      if (!found) throw new Rejected(strings.errors.viewNotFound(q.viewId), 404);
       return parseViewFilters(found.filters);
     }
     const { status, teamId, mailboxId, customerId, channel, language, tag, assignee } = q;
@@ -127,7 +128,7 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
     requestId: z.string().max(100).optional(),
   });
   app.post('/conversations', { schema: { body: compose } }, async (request, response) => {
-    if (!secretKey) return response.code(503).send({ error: 'Mail is not configured' });
+    if (!secretKey) return response.code(503).send({ error: strings.errors.mailNotConfigured });
     const { agentId } = request.principal;
     const created = await composeConversation(
       db,
@@ -161,7 +162,7 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
     '/conversations/:id/replies',
     { schema: { params: idParams, body: reply } },
     async (request, response) => {
-      if (!secretKey) return response.code(503).send({ error: 'Mail is not configured' });
+      if (!secretKey) return response.code(503).send({ error: strings.errors.mailNotConfigured });
       const message = await queueReply(
         db,
         { storage, secretKey },
@@ -237,7 +238,7 @@ export function conversationRoutes(app: FastifyInstance, { db, storage, secretKe
 
   app.post('/messages/:id/retry', { schema: { params: idParams } }, async (request, response) => {
     if (!(await retryMessage(db, idOf(request)))) {
-      throw new Rejected('Only a failed message can be sent again');
+      throw new Rejected(strings.errors.onlyFailedRetried);
     }
     return response.code(202).send();
   });

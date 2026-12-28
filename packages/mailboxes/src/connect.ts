@@ -1,5 +1,5 @@
 import { Rejected } from '@tilde/core';
-import { type Db, getMailbox, insertMailbox, saveSyncCursor } from '@tilde/db';
+import { type Db, getMailbox, insertMailbox, saveSyncCursor, setCredentials } from '@tilde/db';
 import type { Storage } from '@tilde/storage';
 import {
   ConnectionProblem,
@@ -10,13 +10,17 @@ import {
   smtpImapTransport,
   type SmtpImapConfig,
 } from '@tilde/transports';
-import { openTransport, saveCredentials } from './credentials';
+import { strings } from '@tilde/shared/strings';
+import { openCredentials, openTransport, saveCredentials } from './credentials';
 
 export interface MailboxDeps {
   db: Db;
   storage: Storage;
   secretKey: string | undefined;
 }
+
+/** Redis channel that carries the id of a mailbox with mail waiting. */
+export const MAIL_ARRIVED = 'tilde:mail-arrived';
 
 /**
  * `fresh` files only mail arriving from now on. `import` also brings in the inbox and Sent
@@ -57,11 +61,11 @@ export async function connectMailbox(
   open = openTransport,
 ) {
   const mailbox = await getMailbox(deps.db, mailboxId);
-  if (!mailbox) throw new Error(`Mailbox ${mailboxId} not found`);
+  if (!mailbox) throw new Error(strings.errors.mailboxNotFound(mailboxId));
   const transport = await open(mailbox, deps.storage, deps.secretKey);
   const state = await startingState(transport, start);
   if (!(await saveSyncCursor(deps.db, mailboxId, mailbox.syncCursor, state))) {
-    throw new Error(`Mailbox ${mailboxId} changed while connecting. Try again.`);
+    throw new Error(strings.errors.mailboxChanged(mailboxId));
   }
 }
 
@@ -76,7 +80,7 @@ export async function addMailbox(
   { db, storage, secretKey }: MailboxDeps,
   { address, settings, start }: { address: string; settings: MailboxSettings; start: Start },
 ) {
-  if (!secretKey) throw new Rejected('Set TILDE_SECRET_KEY on the server first');
+  if (!secretKey) throw new Rejected(strings.errors.setSecretKey);
   const transport =
     settings.type === 'resend'
       ? resendTransport(settings.config)
@@ -94,4 +98,22 @@ export async function addMailbox(
     credentialsRef: await saveCredentials(storage, secretKey, settings.config),
     syncCursor,
   });
+}
+
+/** Saves the signing secret of a Resend mailbox's webhook. The worker reopens it within a minute. */
+export async function setWebhookSecret(
+  { db, storage, secretKey }: MailboxDeps,
+  mailboxId: number,
+  webhookSecret: string,
+) {
+  if (!secretKey) throw new Rejected(strings.errors.setSecretKey);
+  const mailbox = await getMailbox(db, mailboxId);
+  if (!mailbox) throw new Rejected(strings.errors.mailboxNotFound(mailboxId), 404);
+  if (mailbox.transportType !== 'resend') throw new Rejected(strings.errors.notResend);
+  const config = (await openCredentials(mailbox, storage, secretKey)) as ResendConfig;
+  await setCredentials(
+    db,
+    mailboxId,
+    await saveCredentials(storage, secretKey, { ...config, webhookSecret }),
+  );
 }

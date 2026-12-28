@@ -11,10 +11,9 @@ import {
   AttachmentTrigger,
 } from '@/components/ui/attachment';
 import { Button } from '@/components/ui/button';
+import { strings } from '@tilde/shared/strings';
 import { Clamp } from './Clamp';
 import { MailFrame } from './MailFrame';
-
-const STATE = { queued: 'Waiting to send', sending: 'Sending…', sent: 'Sent', failed: 'Not sent' };
 
 interface Props {
   message: Message;
@@ -41,7 +40,7 @@ export function MessageView({ message, author, onRetry }: Props) {
       <div className="flex justify-between gap-2 text-[12.5px] text-muted-foreground">
         <span>
           {author}
-          {message.direction === 'note' && ' · internal note'}
+          {message.direction === 'note' && ` · ${strings.message.internalNote}`}
         </span>
         <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleString()}</time>
       </div>
@@ -61,13 +60,15 @@ export function MessageView({ message, author, onRetry }: Props) {
               </AttachmentMedia>
               <AttachmentContent>
                 <AttachmentTitle>{file.filename}</AttachmentTitle>
-                <AttachmentDescription>{Math.ceil(file.size / 1024)} KB</AttachmentDescription>
+                <AttachmentDescription>
+                  {strings.message.size(Math.ceil(file.size / 1024))}
+                </AttachmentDescription>
               </AttachmentContent>
               <AttachmentTrigger asChild>
                 <a
                   href={`/api/attachments/${file.id}`}
                   download
-                  aria-label={`Download ${file.filename}`}
+                  aria-label={strings.message.download(file.filename)}
                 />
               </AttachmentTrigger>
             </Attachment>
@@ -77,11 +78,11 @@ export function MessageView({ message, author, onRetry }: Props) {
       {message.sentStatus && (
         <div className="flex items-center justify-end gap-2">
           <span className={cn('text-xs text-muted-foreground', failed && 'text-destructive')}>
-            {STATE[message.sentStatus]}
+            {strings.message.state[message.sentStatus]}
           </span>
           {failed && (
             <Button variant="outline" size="xs" onClick={onRetry}>
-              Send again
+              {strings.message.sendAgain}
             </Button>
           )}
         </div>

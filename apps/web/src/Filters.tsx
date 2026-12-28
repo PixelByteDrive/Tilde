@@ -14,6 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { strings } from '@tilde/shared/strings';
 import { api } from './api';
 
 export interface Filtering {
@@ -36,12 +37,9 @@ export function filterQuery({ status, assignee, tags }: Filtering) {
   return query.toString();
 }
 
-const STATUSES = [
-  ['open', 'Open'],
-  ['snoozed', 'Snoozed'],
-  ['closed', 'Resolved'],
-  ['spam', 'Spam'],
-] as const;
+const STATUSES = (['open', 'snoozed', 'closed', 'spam'] as const).map(
+  (status) => [status, strings.status[status]] as const,
+);
 
 const toggle = (list: string[], value: string) =>
   list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
@@ -71,15 +69,15 @@ export function FilterMenu({
           variant={filtering(value) ? 'secondary' : 'ghost'}
           size="icon-sm"
           quiet
-          aria-label="Filter"
-          title="Filter"
+          aria-label={strings.filters.filter}
+          title={strings.filters.filter}
         >
           <ListFilterIcon />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-96 min-w-[200px] rounded-[10px] p-1.5">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Status</DropdownMenuLabel>
+          <DropdownMenuLabel>{strings.filters.status}</DropdownMenuLabel>
           {STATUSES.map(([status, label]) => (
             <DropdownMenuCheckboxItem
               key={status}
@@ -96,11 +94,11 @@ export function FilterMenu({
           value={value.assignee}
           onValueChange={(assignee) => onChange({ ...value, assignee })}
         >
-          <DropdownMenuLabel>Assigned to</DropdownMenuLabel>
+          <DropdownMenuLabel>{strings.filters.assignedTo}</DropdownMenuLabel>
           {[
-            ['', 'Anyone'],
-            ['me', 'Me'],
-            ['none', 'Nobody'],
+            ['', strings.filters.anyone],
+            ['me', strings.filters.me],
+            ['none', strings.filters.nobody],
             ...(agents.data?.items.map((a) => [String(a.id), a.name]) ?? []),
           ].map(([id, name]) => (
             <DropdownMenuRadioItem key={id} value={id!} onSelect={stay}>
@@ -112,7 +110,7 @@ export function FilterMenu({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuLabel>Tags</DropdownMenuLabel>
+              <DropdownMenuLabel>{strings.filters.tags}</DropdownMenuLabel>
               {tags.data.items.map((tag) => (
                 <DropdownMenuCheckboxItem
                   key={tag.id}
@@ -131,7 +129,7 @@ export function FilterMenu({
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem onSelect={() => onChange(NO_FILTERS)}>
-                Clear filters
+                {strings.filters.clear}
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </>

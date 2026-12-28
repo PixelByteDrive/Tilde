@@ -2,14 +2,15 @@ import type { Agent } from '@tilde/shared';
 import { ArrowLeftIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { strings } from '@tilde/shared/strings';
 import { Accounts } from './Accounts';
 import { ConnectMailbox } from './ConnectMailbox';
 import { Integrations } from './Integrations';
 import { ReceivingSetup } from './ReceivingSetup';
 
 const PAGES = [
-  { path: 'integrations', name: 'Integrations' },
-  { path: 'accounts', name: 'Accounts' },
+  { path: 'integrations', name: strings.settings.integrations },
+  { path: 'accounts', name: strings.settings.accounts },
 ];
 
 /** `path` is what follows `#settings/` in the address. For admins only. */
@@ -28,11 +29,11 @@ export function Settings({ me, path }: { me: Agent; path: string[] }) {
         <Button variant="ghost" size="sm" quiet asChild>
           <a href="#">
             <ArrowLeftIcon data-icon="inline-start" />
-            Inbox
+            {strings.settings.inbox}
           </a>
         </Button>
-        <h1 className="text-sm font-semibold">Settings</h1>
-        <nav aria-label="Settings" className="flex gap-1">
+        <h1 className="text-sm font-semibold">{strings.settings.title}</h1>
+        <nav aria-label={strings.settings.title} className="flex gap-1">
           {PAGES.map(({ path, name }) => {
             const current = path === (page === 'accounts' ? 'accounts' : 'integrations');
             return (

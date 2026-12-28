@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { strings } from '@tilde/shared/strings';
 
 const id = z.number().int().positive();
 const text = z.string().trim().min(1).max(100_000);
@@ -17,7 +18,10 @@ const action = z.discriminatedUnion('type', [
       assigneeId: id.nullable().optional(),
       teamId: id.nullable().optional(),
     })
-    .refine((a) => a.assigneeId !== undefined || a.teamId !== undefined, 'Nothing to assign'),
+    .refine(
+      (a) => a.assigneeId !== undefined || a.teamId !== undefined,
+      strings.errors.nothingToAssign,
+    ),
   z.strictObject({ type: z.literal('add_assignee'), agentId: id }),
   z.strictObject({ type: z.literal('remove_assignee'), agentId: id }),
   z.strictObject({ type: z.literal('add_tag'), tag }),

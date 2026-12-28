@@ -8,6 +8,7 @@
   "dependencies": {
     "@tilde/core": "workspace:*",
     "@tilde/db": "workspace:*",
+    "@tilde/shared": "workspace:*",
     "@tilde/storage": "workspace:*",
     "@tilde/transports": "workspace:*"
   }

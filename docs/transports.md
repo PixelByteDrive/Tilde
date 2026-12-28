@@ -18,6 +18,8 @@ contract tests in `contract.ts`. There are two: `smtp-imap` and `resend`.
 
 - Mail is read through the receiving API, polled every 30 seconds, and sent through Resend's SMTP
   server. The API key needs full access.
+- A signed `email.received` webhook at `/api/inbound/resend/<mailbox id>` starts a check at once.
+  Polling carries on, so a missed webhook only delays the mail.
 - Only mail with the mailbox address in To, Cc or Bcc is read, so one account can hold several.
 - There is no Sent folder. Importing history brings in only the received mail Resend still holds.
 - Resend replaces the `Message-ID` of sent mail with its own. Replies still thread by their `References` and

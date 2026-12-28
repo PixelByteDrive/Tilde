@@ -12,6 +12,7 @@ import {
   ItemTitle,
 } from '@/components/ui/item';
 import { Skeleton } from '@/components/ui/skeleton';
+import { strings } from '@tilde/shared/strings';
 import { ago, api } from './api';
 import { Problem } from './Problem';
 import { iconOf, serviceOf, SERVICES } from './services';
@@ -52,7 +53,9 @@ export function Service({
 
 function about({ transportType, lastActivity }: Mailbox) {
   const service = serviceOf(transportType)?.name ?? transportType;
-  return `${service} · ${lastActivity ? `last activity ${ago(lastActivity)} ago` : 'no tickets yet'}`;
+  return lastActivity
+    ? strings.integrations.lastActivity(service, ago(lastActivity))
+    : strings.integrations.noTickets(service);
 }
 
 export function Integrations() {
@@ -64,19 +67,15 @@ export function Integrations() {
 
   return (
     <div className="grid gap-7">
-      <PageTitle title="Integrations">
-        Connect the addresses your customers write to. Only admins can change these.
-      </PageTitle>
+      <PageTitle title={strings.settings.integrations}>{strings.integrations.intro}</PageTitle>
       <section className="grid gap-2.5" aria-labelledby="connected">
         <h3 id="connected" className="text-sm font-medium">
-          Connected
+          {strings.integrations.connected}
         </h3>
         {!connected && !mailboxes.error && <Skeleton className="h-16" />}
         {!connected && <Problem error={mailboxes.error} />}
         {connected?.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No mailbox yet. Add one below to start receiving tickets.
-          </p>
+          <p className="text-sm text-muted-foreground">{strings.integrations.none}</p>
         )}
         {!!connected?.length && (
           <ItemGroup className="gap-2.5">
@@ -88,15 +87,17 @@ export function Integrations() {
                 detail={about(mailbox)}
               >
                 {mailbox.importing && (
-                  <span className="text-sm text-muted-foreground">Importing history</span>
+                  <span className="text-sm text-muted-foreground">
+                    {strings.integrations.importing}
+                  </span>
                 )}
                 {mailbox.transportType === 'resend' && (
                   <Button variant="outline" size="sm" asChild>
                     <a
                       href={`#settings/integrations/${mailbox.id}`}
-                      aria-label={`DNS record for ${mailbox.address}`}
+                      aria-label={strings.integrations.dnsRecordFor(mailbox.address)}
                     >
-                      DNS record
+                      {strings.integrations.dnsRecord}
                     </a>
                   </Button>
                 )}
@@ -107,17 +108,22 @@ export function Integrations() {
       </section>
       <section className="grid gap-2.5" aria-labelledby="add">
         <h3 id="add" className="text-sm font-medium">
-          Add a mailbox
+          {strings.integrations.addMailbox}
         </h3>
         <ItemGroup className="gap-2.5">
           {SERVICES.map(({ type, name, detail, later }) => (
             <Service key={type} type={type} name={name} detail={detail}>
               {later ? (
-                <span className="text-sm text-muted-foreground">Coming later</span>
+                <span className="text-sm text-muted-foreground">
+                  {strings.integrations.comingLater}
+                </span>
               ) : (
                 <Button variant="outline" size="sm" asChild>
-                  <a href={`#settings/integrations/${type}`} aria-label={`Connect ${name}`}>
-                    Connect
+                  <a
+                    href={`#settings/integrations/${type}`}
+                    aria-label={strings.integrations.connectService(name)}
+                  >
+                    {strings.integrations.connect}
                   </a>
                 </Button>
               )}

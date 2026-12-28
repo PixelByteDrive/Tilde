@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./config": "./src/config.ts",
-    "./html": "./src/html.ts"
+    "./html": "./src/html.ts",
+    "./strings": "./src/locales/en.ts"
   },
   "dependencies": {
     "html-to-text": "^9",

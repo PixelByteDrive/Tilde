@@ -80,6 +80,10 @@ docker compose -f deploy/docker-compose.yml exec worker \
   bun apps/worker/src/admin.ts add-mailbox support@help.example.org fresh --resend
 ```
 
+Tilde checks Resend for new mail every 30 seconds. To get it at once, open the mailbox under
+Settings, Integrations, add a webhook in Resend with the URL shown there and the `email.received`
+event, then paste the webhook's signing secret into Tilde. Resend must be able to reach the URL.
+
 ## Backups
 
 ```sh

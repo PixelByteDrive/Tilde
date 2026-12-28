@@ -1,6 +1,7 @@
 import { Rejected } from '@tilde/core';
 import { parseViewFilters, type ViewFilters } from '@tilde/core';
 import { and, desc, eq, inArray, isNull, not, notInArray, or, sql } from 'drizzle-orm';
+import { strings } from '@tilde/shared/strings';
 import type { Executor } from './client';
 import { unreadConversationIds } from './conversations';
 import {
@@ -116,7 +117,7 @@ async function paged(
   if (cursor) {
     const [at, id] = cursor.split('|');
     if (!at || Number.isNaN(Date.parse(at)) || !Number.isSafeInteger(Number(id))) {
-      throw new Rejected('Invalid cursor', 400);
+      throw new Rejected(strings.errors.invalidCursor, 400);
     }
     after = sql`(${activity}, ${conversations.id}) < (${at}::timestamptz, ${Number(id)})`;
   }

@@ -17,6 +17,7 @@ import {
   SidebarHeader,
   useSidebar,
 } from '@/components/ui/sidebar';
+import { strings } from '@tilde/shared/strings';
 import { api } from './api';
 import { Drawer } from './Drawer';
 import { PersonAvatar } from './PersonAvatar';
@@ -41,7 +42,7 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
       await api('/auth/logout', {});
       await queries.resetQueries();
     } catch (error) {
-      toast.error('Could not sign out', { description: (error as Error).message });
+      toast.error(strings.sidebar.signOutFailed, { description: (error as Error).message });
     }
   }
 
@@ -49,12 +50,18 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
     <Sidebar>
       <div className="relative flex min-h-0 flex-1 flex-col gap-1.5 px-2 py-2.5">
         <SidebarHeader className="flex-row items-center gap-1 px-1 py-0 text-muted-foreground">
-          <img className="mr-auto size-6" src="/tilde.svg" alt="Tilde" width={24} height={24} />
+          <img
+            className="mr-auto size-6"
+            src="/tilde.svg"
+            alt={strings.appName}
+            width={24}
+            height={24}
+          />
           <Button
             variant="ghost"
             size="icon-sm"
             quiet
-            aria-label="Back"
+            aria-label={strings.sidebar.back}
             onClick={() => history.back()}
           >
             <ArrowLeftIcon />
@@ -63,7 +70,7 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
             variant="ghost"
             size="icon-sm"
             quiet
-            aria-label="Forward"
+            aria-label={strings.sidebar.forward}
             onClick={() => history.forward()}
           >
             <ArrowRightIcon />
@@ -72,7 +79,7 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
             variant="ghost"
             size="icon-sm"
             quiet
-            aria-label="Close drawer"
+            aria-label={strings.sidebar.closeDrawer}
             onClick={toggleSidebar}
           >
             <PanelLeftCloseIcon />
@@ -86,13 +93,15 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
             <PersonAvatar name={me.name} />
             <div className="min-w-0 flex-1 leading-tight">
               <p className="truncate text-sm font-medium">{me.name}</p>
-              <p className="truncate text-xs text-muted-foreground">
-                {me.role === 'admin' ? 'Admin' : 'Agent'}
-              </p>
+              <p className="truncate text-xs text-muted-foreground">{strings.roles[me.role]}</p>
             </div>
             {me.role === 'admin' && (
               <Button variant="ghost" size="icon-sm" quiet asChild>
-                <a href="#settings" aria-label="Settings" title="Settings">
+                <a
+                  href="#settings"
+                  aria-label={strings.sidebar.settings}
+                  title={strings.sidebar.settings}
+                >
                   <SettingsIcon />
                 </a>
               </Button>
@@ -102,13 +111,19 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
               className="text-muted-foreground"
               size="icon-sm"
               quiet
-              aria-label="Keyboard shortcuts"
-              title="Keyboard shortcuts (?)"
+              aria-label={strings.sidebar.shortcuts}
+              title={strings.sidebar.shortcutsHint}
               onClick={onHelp}
             >
               <KeyboardIcon />
             </Button>
-            <Button variant="ghost" size="icon-sm" quiet aria-label="Sign out" onClick={signOut}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              quiet
+              aria-label={strings.sidebar.signOut}
+              onClick={signOut}
+            >
               <LogOutIcon />
             </Button>
           </div>

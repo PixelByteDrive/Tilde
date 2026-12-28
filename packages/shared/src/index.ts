@@ -28,6 +28,8 @@ export interface Receiving {
   state: 'ready' | 'waiting' | 'disabled' | 'missing';
   domain: string;
   record: { name: string; value: string; priority: number } | null;
+  /** A webhook signing secret is saved, so new mail is read at once. */
+  webhook: boolean;
 }
 
 /** Where the exchange with the customer stands. */

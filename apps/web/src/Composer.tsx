@@ -14,6 +14,7 @@ import { Separator } from '@/components/ui/separator';
 import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useShortcuts } from '@/lib/keys';
+import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
 import { editorAttributes, requestKey, useMessageEditor } from './editor';
 import { Problem } from './Problem';
@@ -26,7 +27,7 @@ type Mode = 'reply' | 'note';
 /** Unsent text, per ticket, so that moving around loses nothing and crosses nothing over. */
 const drafts = new Map<string, string>();
 
-const label = (mode: Mode) => (mode === 'reply' ? 'Reply' : 'Internal note');
+const label = (mode: Mode) => (mode === 'reply' ? strings.composer.reply : strings.composer.note);
 
 export function Composer({ id, to }: { id: number; to: string }) {
   const [mode, setMode] = useState<Mode>('reply');
@@ -93,7 +94,7 @@ export function Composer({ id, to }: { id: number; to: string }) {
             type="single"
             size="sm"
             value={mode}
-            aria-label="Write a"
+            aria-label={strings.composer.writeA}
             // Empty when the one already chosen is pressed again.
             onValueChange={(next) => next && change(next as Mode)}
           >
@@ -102,7 +103,7 @@ export function Composer({ id, to }: { id: number; to: string }) {
           </ToggleGroup>
           {!!macros.data?.items.length && (
             <ShortcutMenu
-              label="Macros"
+              label={strings.composer.macros}
               options={macros.data.items.map((m) => ({
                 label: m.name,
                 choose: () => macro.mutate(m.id),
@@ -110,7 +111,7 @@ export function Composer({ id, to }: { id: number; to: string }) {
             />
           )}
           <span className="text-xs text-muted-foreground">
-            {mode === 'reply' ? `To ${to}` : 'Only your team sees this'}
+            {mode === 'reply' ? strings.composer.to(to) : strings.composer.teamOnly}
           </span>
         </div>
         <RichText editor={editor} />
@@ -118,14 +119,14 @@ export function Composer({ id, to }: { id: number; to: string }) {
         <div className="flex items-center gap-3">
           <Button size="sm" disabled={!ready} onClick={() => send.mutate(undefined)}>
             {send.isPending && <Spinner data-icon="inline-start" />}
-            {mode === 'reply' ? 'Send reply' : 'Add note'}
+            {mode === 'reply' ? strings.composer.sendReply : strings.composer.addNote}
           </Button>
           {mode === 'reply' && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" disabled={!ready}>
                   <AlarmClockIcon data-icon="inline-start" />
-                  Send and snooze
+                  {strings.composer.sendAndSnooze}
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="min-w-36">

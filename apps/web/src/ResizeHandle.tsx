@@ -1,3 +1,4 @@
+import { strings } from '@tilde/shared/strings';
 export const DRAWER = { min: 240, max: 480, default: 304 };
 
 const clamp = (width: number) => Math.round(Math.min(Math.max(width, DRAWER.min), DRAWER.max));
@@ -14,7 +15,7 @@ export function ResizeHandle({
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize ticket list"
+      aria-label={strings.sidebar.resize}
       aria-valuemin={DRAWER.min}
       aria-valuemax={DRAWER.max}
       aria-valuenow={width}

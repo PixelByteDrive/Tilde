@@ -4,6 +4,7 @@ import { replyHeaders } from '@tilde/threading';
 import type { OutboundMessage } from '@tilde/transports';
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
+import { strings } from '@tilde/shared/strings';
 import type { Executor, Tx } from './client';
 import { addMessage, lockLive } from './conversations';
 import {
@@ -98,7 +99,7 @@ export function queueReply(db: Executor, { storage, secretKey }: Outbox, reply: 
     const to = lower(reply.to ?? [customerEmail]);
     const cc = lower(reply.cc ?? []);
     if (to.length === 0 || [...to, ...cc].some((address) => !address.includes('@'))) {
-      throw new Rejected('A reply needs valid recipient addresses', 400);
+      throw new Rejected(strings.errors.badRecipients, 400);
     }
     const outbound: OutboundMessage = {
       ...headers,

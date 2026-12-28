@@ -10,6 +10,7 @@ import { deriveKey, type Storage } from '@tilde/storage';
 import { decideThread, parseEmail, verifyReplyAddress } from '@tilde/threading';
 import type { InboundMessage } from '@tilde/transports';
 import { createHash } from 'node:crypto';
+import { strings } from '@tilde/shared/strings';
 import { clean, extractContent, validAddress } from './content';
 import type { Mailbox } from '@tilde/mailboxes';
 
@@ -141,11 +142,11 @@ export async function ingestMessage(
       customer: { email: UNKNOWN_SENDER, name: null },
       conversationId: null,
       needsReview: true,
-      subject: 'Message that could not be processed',
+      subject: strings.mail.unreadableSubject,
       participants: [],
       message: {
         ...stored,
-        bodyText: `This email could not be read. The original is stored as ${rawMimeRef}.`,
+        bodyText: strings.mail.unreadableBody(rawMimeRef),
         bodyHtmlSanitized: null,
       },
       attachments: [],

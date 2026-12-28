@@ -6,21 +6,18 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
 import { Service } from './Integrations';
 import { Problem } from './Problem';
 
-const STARTS = {
-  fresh: 'Files only mail that arrives from now on.',
-  import: 'Also brings in the inbox and Sent folder, as resolved tickets.',
-};
-const RESEND_IMPORT = 'Also brings in mail Resend has already received, as resolved tickets.';
+const STARTS = strings.connect.starts;
 
 function Server({ name, label, port }: { name: string; label: string; port: number }) {
   return (
     <div className="grid sm:grid-cols-[minmax(0,1fr)_5rem_7.5rem] gap-3">
       <Field>
-        <FieldLabel htmlFor={name}>{label} server</FieldLabel>
+        <FieldLabel htmlFor={name}>{strings.connect.server(label)}</FieldLabel>
         <Input
           id={name}
           name={name}
@@ -31,22 +28,22 @@ function Server({ name, label, port }: { name: string; label: string; port: numb
         />
       </Field>
       <Field>
-        <FieldLabel htmlFor={`${name}-port`} aria-label={`${label} port`}>
-          Port
+        <FieldLabel htmlFor={`${name}-port`} aria-label={strings.connect.portOf(label)}>
+          {strings.connect.port}
         </FieldLabel>
         <Input
           id={`${name}-port`}
           name={`${name}Port`}
           inputMode="numeric"
           pattern="[0-9]{1,5}"
-          title="A port number"
+          title={strings.connect.portHint}
           defaultValue={port}
           required
         />
       </Field>
       <Field>
-        <FieldLabel htmlFor={`${name}-security`} aria-label={`${label} security`}>
-          Security
+        <FieldLabel htmlFor={`${name}-security`} aria-label={strings.connect.securityOf(label)}>
+          {strings.connect.security}
         </FieldLabel>
         <NativeSelect id={`${name}-security`} name={`${name}Security`}>
           <NativeSelectOption value="tls">TLS</NativeSelectOption>
@@ -83,8 +80,8 @@ export function ConnectMailbox({ type }: { type: 'resend' | 'smtp-imap' }) {
       '/mailboxes',
       bodyOf(type, start, form),
     );
-    toast.success(`${mailbox.address} is connected`, {
-      description: 'New mail shows up within a minute.',
+    toast.success(strings.connect.connected(mailbox.address), {
+      description: strings.connect.mailSoon,
     });
     // Resend still needs its DNS record.
     location.hash = resend ? `settings/integrations/${mailbox.id}` : 'settings/integrations';
@@ -101,21 +98,19 @@ export function ConnectMailbox({ type }: { type: 'resend' | 'smtp-imap' }) {
       <Service
         variant="plain"
         type={type}
-        name={resend ? 'Connect Resend' : 'Connect IMAP and SMTP'}
-        detail={
-          resend
-            ? 'Mail is checked every 30 seconds'
-            : 'Use an app password if your provider has them'
-        }
+        name={resend ? strings.connect.resendTitle : strings.connect.smtpImapTitle}
+        detail={resend ? strings.connect.resendDetail : strings.connect.smtpImapDetail}
       />
       <FieldGroup>
         <Field>
-          <FieldLabel htmlFor="address">Support address</FieldLabel>
+          <FieldLabel htmlFor="address">{strings.connect.address}</FieldLabel>
           <Input
             id="address"
             name="address"
             type="email"
-            placeholder={resend ? 'support@help.example.org' : 'support@example.org'}
+            placeholder={
+              resend ? strings.connect.resendPlaceholder : strings.connect.addressPlaceholder
+            }
             autoComplete="off"
             required
             autoFocus
@@ -123,17 +118,19 @@ export function ConnectMailbox({ type }: { type: 'resend' | 'smtp-imap' }) {
         </Field>
         {!resend && (
           <Field>
-            <FieldLabel htmlFor="user">Username</FieldLabel>
+            <FieldLabel htmlFor="user">{strings.connect.username}</FieldLabel>
             <Input id="user" name="user" autoComplete="off" autoCapitalize="none" />
-            <FieldDescription>Leave empty if it is the address.</FieldDescription>
+            <FieldDescription>{strings.connect.usernameHint}</FieldDescription>
           </Field>
         )}
         <Field>
-          <FieldLabel htmlFor="secret">{resend ? 'API key' : 'Password'}</FieldLabel>
+          <FieldLabel htmlFor="secret">
+            {resend ? strings.connect.apiKey : strings.common.password}
+          </FieldLabel>
           {/* "new-password" keeps the browser from filling in your Tilde password. */}
           <Input id="secret" name="secret" type="password" autoComplete="new-password" required />
           <FieldDescription>
-            {resend && 'Needs full access. '}It is stored encrypted and never shown again.
+            {resend ? strings.connect.resendSecretHint : strings.connect.secretHint}
           </FieldDescription>
         </Field>
         {!resend && (
@@ -143,7 +140,7 @@ export function ConnectMailbox({ type }: { type: 'resend' | 'smtp-imap' }) {
           </>
         )}
         <Field>
-          <FieldTitle id="start">Mail already there</FieldTitle>
+          <FieldTitle id="start">{strings.connect.existingMail}</FieldTitle>
           <ToggleGroup
             type="single"
             size="sm"
@@ -152,21 +149,21 @@ export function ConnectMailbox({ type }: { type: 'resend' | 'smtp-imap' }) {
             // Choosing the chosen one again would clear it.
             onValueChange={(value) => value && setStart(value as keyof typeof STARTS)}
           >
-            <ToggleGroupItem value="fresh">Start fresh</ToggleGroupItem>
-            <ToggleGroupItem value="import">Import history</ToggleGroupItem>
+            <ToggleGroupItem value="fresh">{strings.connect.startFresh}</ToggleGroupItem>
+            <ToggleGroupItem value="import">{strings.connect.importHistory}</ToggleGroupItem>
           </ToggleGroup>
           <FieldDescription>
-            {resend && start === 'import' ? RESEND_IMPORT : STARTS[start]}
+            {resend && start === 'import' ? strings.connect.resendImport : STARTS[start]}
           </FieldDescription>
         </Field>
         <Problem error={connect.error} />
         <div className="flex gap-2">
           <Button type="submit" disabled={connect.isPending}>
             {connect.isPending && <Spinner data-icon="inline-start" />}
-            Check and connect
+            {strings.connect.submit}
           </Button>
           <Button variant="ghost" asChild>
-            <a href="#settings/integrations">Cancel</a>
+            <a href="#settings/integrations">{strings.common.cancel}</a>
           </Button>
         </div>
       </FieldGroup>

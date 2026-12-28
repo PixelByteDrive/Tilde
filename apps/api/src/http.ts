@@ -4,6 +4,7 @@ import type { Storage } from '@tilde/storage';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import { strings } from '@tilde/shared/strings';
 
 export interface Deps {
   db: Db;
@@ -45,19 +46,19 @@ export async function withinLimit(redis: Redis, reply: FastifyReply, bucket: str
   await reply
     .code(429)
     .header('Retry-After', Math.ceil((60_000 - (now % 60_000)) / 1000))
-    .send({ error: 'Too many requests' });
+    .send({ error: strings.errors.tooManyRequests });
   return false;
 }
 
 /** For routes that only make sense for a person. */
 export function agentOf(request: FastifyRequest): number {
   const { agentId } = request.principal;
-  if (agentId === null) throw new Rejected('This needs an agent, not an integration key', 409);
+  if (agentId === null) throw new Rejected(strings.errors.needsAgent, 409);
   return agentId;
 }
 
 export function requireAdmin(request: FastifyRequest) {
-  if (!request.principal.admin) throw new Rejected('Only an admin can do this', 403);
+  if (!request.principal.admin) throw new Rejected(strings.errors.adminOnly, 403);
 }
 
 export function handleErrors(app: FastifyInstance) {
@@ -73,11 +74,11 @@ export function handleErrors(app: FastifyInstance) {
         return reply.code(error.statusCode).send({ error: error.message });
       }
       const code = (error.cause as { code?: string } | undefined)?.code;
-      if (code === '23503') return reply.code(400).send({ error: 'Refers to something unknown' });
-      if (code === '23505') return reply.code(409).send({ error: 'Already exists' });
+      if (code === '23503') return reply.code(400).send({ error: strings.errors.unknownReference });
+      if (code === '23505') return reply.code(409).send({ error: strings.errors.alreadyExists });
       // Database errors quote their parameters, which hold mail. Log only what kind it was.
       req.log.error({ name: error.name, code }, 'Request failed');
-      return reply.code(500).send({ error: 'Internal error' });
+      return reply.code(500).send({ error: strings.errors.internal });
     },
   );
 }

@@ -1,5 +1,6 @@
 import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser';
 import { sanitizeHtml as sanitizeEmailHtml } from '@tilde/shared/html';
+import { strings } from '@tilde/shared/strings';
 
 // Everything here works on text written by strangers.
 
@@ -24,7 +25,7 @@ export function safeFilename(name: string | undefined) {
   const base = cleanLine((name ?? '').split(/[/\\]/).at(-1)!, 1000).replace(/[<>:"|?*]/g, '_');
   const trimmed = base.replace(/^[. ]+/, '');
   // Keep the end, which holds the extension.
-  return clean(trimmed.slice(-200), 200) || 'attachment';
+  return clean(trimmed.slice(-200), 200) || strings.mail.unnamedAttachment;
 }
 
 const safeContentType = (type: string) =>
@@ -60,7 +61,7 @@ export async function extractContent(raw: Buffer, oversized: boolean) {
   for (const attachment of mail.attachments) {
     const filename = safeFilename(attachment.filename);
     if (files.length >= MAX_ATTACHMENTS || attachment.content.length > MAX_ATTACHMENT_BYTES) {
-      notes.push(`[Attachment left in the original message: ${filename}]`);
+      notes.push(strings.mail.attachmentLeft(filename));
     } else {
       files.push({
         filename,
@@ -70,14 +71,12 @@ export async function extractContent(raw: Buffer, oversized: boolean) {
     }
   }
   const html = mail.html && mail.html.length <= MAX_BODY_CHARS ? mail.html : null;
-  if (mail.html && !html) notes.push('[The formatted version was too large to show]');
+  if (mail.html && !html) notes.push(strings.mail.htmlTooLarge);
   if (oversized) {
-    notes.push(
-      'This message was too large to download. Only its headers were kept, so read it in the mail account.',
-    );
+    notes.push(strings.mail.tooLarge);
   }
   return {
-    subject: cleanLine(mail.subject ?? '', 500) || '(no subject)',
+    subject: cleanLine(mail.subject ?? '', 500) || strings.mail.noSubject,
     nameOf: (address: string) => nameOf(mail, address),
     text: clean([mail.text ?? '', ...notes].join('\n\n').trim(), MAX_BODY_CHARS),
     html: html && !oversized ? clean(sanitizeEmailHtml(html), MAX_BODY_CHARS * 2) : null,
