@@ -106,16 +106,16 @@ can read every mailbox in the domain. Not proposed.
 - OpenID Connect, authorization code with PKCE, for Entra ID and Google.
 - Only the configured organization gets in: check `tid` for Microsoft and `hd` for Google, from the
   validated ID token.
-- **The first sign-in creates the account**, with the Tilde role from 2c.
+- **The first sign-in creates the account** for someone whose role is mapped (2c). Anyone else is
+  turned away, and no account is made.
 - People are identified by (`tid`, `oid`) or Google's `sub`, never by email, which can change hands.
   An existing account is linked by an address the directory confirms, not an unverified claim.
 - An account whose access an admin removed is not let back in or recreated by signing in.
 - Password sign-in stays. An admin can require single sign-on, keeping at least one admin who can use
   a password.
 
-Everyone who can sign in to Tilde reads every ticket. With accounts made automatically, that is the
-whole organization. To narrow it, require assignment to the app in Entra, or set the app's access in
-the Google Admin console.
+Everyone who can sign in to Tilde reads every ticket, so the role mappings decide who can read
+customer mail.
 
 Traps in the current code:
 
@@ -136,8 +136,11 @@ privileges are not read or copied; what a role allows is set in Tilde, under Set
 | Entra ID | Directory roles, and app roles assigned to the Tilde app |
 
 - A person has one Tilde role. Mappings are ordered and the first match wins.
-- Someone with no mapped role gets a default an admin chooses. It starts as a new role with no
-  permissions: they can read, and change nothing.
+- **Someone with no mapped role cannot access Tilde.** An admin can choose a default role for them
+  instead. Until then there is none.
+- Losing the last mapped role ends access, sessions and keys. Getting a mapped role again restores
+  it. Access an admin removed by hand stays removed.
+- Before any mapping exists, nobody new can sign in. An admin sets them up from their own account.
 - Read at every sign-in and hourly, so a change does not wait for the person to sign in again.
   Someone disabled or deleted in the directory loses access, sessions and keys. A failed sync changes
   nothing.
@@ -146,11 +149,11 @@ privileges are not read or copied; what a role allows is set in Tilde, under Set
 - A Tilde role that a mapping uses cannot be deleted.
 
 Google's admin roles are meant for running the Admin console, so most support staff will have none
-and get the default. To tell them apart, the organization creates custom admin roles for them.
+and cannot get in. The organization creates custom admin roles for them, or sets a default role.
 
 ### Data
 
-- `directory_connections`: provider, tenant, client id, sealed secret, default role, last sync.
+- `directory_connections`: provider, tenant, client id, sealed secret, default role (none unless set), last sync.
 - `agent_identities`: agent_id, provider, tenant, subject (unique together).
 - `role_mappings`: connection, external role id, name, role_id, position.
 - A source on an agent's role: by hand or synced.
