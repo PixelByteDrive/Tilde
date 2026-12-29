@@ -18,7 +18,6 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 import { strings } from '@tilde/shared/strings';
-import { roleName } from './access';
 import { api } from './api';
 import { drafts } from './drafts';
 import { Drawer } from './Drawer';
@@ -102,7 +101,9 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
                   {me.name}
                 </PersonLink>
               </p>
-              <p className="truncate text-xs text-muted-foreground">{strings.roles[me.role]}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {me.role.builtIn ? strings.roles[me.role.builtIn] : me.role.name}
+              </p>
             </div>
             <Button variant="ghost" size="icon-sm" quiet asChild>
               <a

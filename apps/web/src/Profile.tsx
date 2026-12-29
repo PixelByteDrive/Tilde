@@ -152,7 +152,10 @@ function AgentProfile({ id, onLeave }: { id: number } & Where) {
       kind={strings.profile.teamMember}
       details={[
         [strings.common.email, agent.email],
-        [strings.accounts.role, strings.roles[agent.role]],
+        [
+          strings.accounts.role,
+          agent.role.builtIn ? strings.roles[agent.role.builtIn] : agent.role.name,
+        ],
         [
           strings.profile.access,
           !agent.hasAccess
