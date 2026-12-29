@@ -16,3 +16,8 @@ export function useCan() {
 }
 
 export const roleName = (role: Role) => (role.builtIn ? strings.roles[role.builtIn] : role.name);
+
+const Admin = createContext(false);
+export const AdminProvider = Admin.Provider;
+/** For what only admins may do, which no permission covers. */
+export const useAdmin = () => useContext(Admin);

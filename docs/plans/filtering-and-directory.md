@@ -1,7 +1,7 @@
 # Plan: mail filtering, and Microsoft 365 and Google Workspace
 
-Status: **draft, updated with answers to the first round of questions.** Nothing here is built. It
-adds tables, so it needs agreement first (see the working agreements in [PLAN.md](../../PLAN.md)).
+Status: **draft, updated with answers to the first round of questions.** Filtering (steps 1 and 2) is
+built, and described in [filtering](../filtering.md). The rest is not.
 
 ## 1. Mail filtering
 

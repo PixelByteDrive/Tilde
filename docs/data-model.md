@@ -13,6 +13,12 @@ Apply migrations with `bun run db:migrate` (`bun run dev` does this for you).
 - An RFC `Message-ID` is stored once across the whole installation, so the same email
   delivered to two mailboxes is kept once.
 
+## Filtering
+
+`mailboxes.filter_mode` says which list of `mail_filters` counts. A kept-out message is a row in
+`held_messages`, unique per mailbox and Message-ID so that refetched mail is not held twice. Release
+sets `released_at`; the worker files the message and removes the row.
+
 ## Merging conversations
 
 Messages, Message-IDs, participants and tags move to the target. The source stays, closed, with

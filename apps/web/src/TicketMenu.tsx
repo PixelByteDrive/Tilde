@@ -11,11 +11,12 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
 } from '@/components/ui/context-menu';
-import { useCan } from './access';
+import { useAdmin, useCan } from './access';
 import { api } from './api';
 import { assignChoices } from './assign';
 import { setStatus, useBulk } from './bulk';
 import { useCardAction } from './CardActions';
+import { FilterSender } from './FilterSender';
 import { copy } from './lib/copy';
 import { canMerge, MergeTicket } from './MergeTicket';
 import { RightClick } from './RightClick';
@@ -28,7 +29,10 @@ interface Props {
   onSelect?: () => void;
 }
 
-function Items({ card, me, onSelect, onMerge }: Props & { onMerge: () => void }) {
+type Asks = { onMerge: () => void; onFilter: () => void };
+
+function Items({ card, me, onSelect, onMerge, onFilter }: Props & Asks) {
+  const admin = useAdmin();
   const act = useCardAction(card);
   const can = useCan();
   const bulk = useBulk();
@@ -135,6 +139,7 @@ function Items({ card, me, onSelect, onMerge }: Props & { onMerge: () => void })
             {strings.ticket.markChecked}
           </ContextMenuItem>
         )}
+        {admin && <ContextMenuItem onSelect={onFilter}>{strings.filtering.sender}</ContextMenuItem>}
       </ContextMenuGroup>
       <ContextMenuSeparator />
       <ContextMenuGroup>
@@ -158,12 +163,21 @@ function Items({ card, me, onSelect, onMerge }: Props & { onMerge: () => void })
 /** What can be done to a ticket from a list, on right-click or a long press. */
 export function TicketMenu({ children, ...props }: Props & { children: ReactElement }) {
   const [merging, setMerging] = useState(false);
+  const [filtering, setFiltering] = useState(false);
   return (
     <>
-      <RightClick touch menu={<Items {...props} onMerge={() => setMerging(true)} />}>
+      <RightClick
+        touch
+        menu={
+          <Items {...props} onMerge={() => setMerging(true)} onFilter={() => setFiltering(true)} />
+        }
+      >
         {children}
       </RightClick>
       {merging && <MergeTicket id={props.card.id} onClose={() => setMerging(false)} />}
+      {filtering && (
+        <FilterSender sender={props.card.customerEmail} onClose={() => setFiltering(false)} />
+      )}
     </>
   );
 }

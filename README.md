@@ -41,6 +41,7 @@ webhooks, and a TypeScript codebase from the database to the browser.
 
 - **Macros** run a set of steps in one click. **Rules** tag, assign, answer, snooze or resolve
   tickets as mail arrives or a ticket changes, with safeguards against reply loops.
+- **Filtering** by blocklist or allowlist for each mailbox. Mail kept out is held, not deleted.
 - Full-text search over subjects, messages, notes and people, with `"exact phrases"`, `-exclusions`
   and `or`.
 - Save filters as **views**, private or shared with the team.
@@ -219,6 +220,7 @@ app built with Vite, TanStack Query and shadcn/ui.
 | [Deliverability](docs/deliverability.md) | SPF, DKIM, DMARC and warming up               |
 | [Web app](docs/web.md)                   | Using the inbox, shortcuts and settings       |
 | [Rules and macros](docs/rules.md)        | Triggers, conditions and actions              |
+| [Filtering](docs/filtering.md)           | Blocklists, allowlists and held mail          |
 | [Views and search](docs/views.md)        | Saved filters and search syntax               |
 | [API](docs/api.md)                       | Authentication, roles and endpoints           |
 | [Webhooks](docs/webhooks.md)             | Payloads, signatures and retries              |

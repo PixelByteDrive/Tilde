@@ -77,7 +77,7 @@ The menu beside Resolve has two more:
 
 Everyone has a settings button beside their name, for their signature and notifications. People with
 the **Manage macros** permission also see **Macros** there. The rest is for admins.
-**Integrations** connects mailboxes: the settings
+**Filtering** holds the [blocklists, allowlists and held mail](filtering.md). **Integrations** connects mailboxes: the settings
 are tried against the mail servers and nothing is saved unless they work. **Sender name** is what
 people see beside a mailbox's address. The picture next to it is chosen by the reader's mail app:
 Gmail, for one, uses the photo of the sending address's Google account.

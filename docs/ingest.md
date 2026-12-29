@@ -18,6 +18,7 @@ A customer's reply reopens an imported conversation like any other.
 - The raw MIME is stored before anything parses it. The sync cursor moves only after the mail
   before it is filed.
 - A Message-ID that is already stored is skipped. Mail without one gets an ID made from its bytes.
+- The mailbox's [filter](filtering.md) may hold a new message, which then makes no ticket.
 - A customer's message reopens a conversation. An automatic out-of-office answer does not. One in spam or
   the trash stays there, with the new message on it, until someone restores it.
 - Mail claiming to be from the mailbox's own address is shown as incoming, never reopens anything

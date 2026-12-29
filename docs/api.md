@@ -43,6 +43,10 @@ manage these, so that nobody can give themselves more than they were given:
   their sessions and revokes their keys).
 - Roles: `GET` and `POST /roles`, `PATCH` and `DELETE /roles/:id`, with a `name` and `permissions`.
 - Rules: `GET`, `POST`, `PUT /rules/order`, `PATCH` and `DELETE /rules/:id`.
+- [Filtering](filtering.md), because it can keep customers' mail from the team: `GET` and
+  `POST /filters` (`list` is `block` or `allow`, `value` an address or domain, `mailboxId` null for
+  all), `DELETE /filters/:id`, `GET /held?before=&limit=`, `POST /held/:id/release` (answers 202;
+  the ticket follows), and `filterMode` in `PATCH /mailboxes/:id`.
 
 **Agent** starts with everything but `macros.manage` and `views.share`, and can be changed. A role
 someone still has cannot be deleted (revoked keys do not hold on to it).

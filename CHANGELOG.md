@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Filtering. Under Settings, admins choose for each mailbox whether a blocklist keeps senders out or
+  only an allowlist gets in, by address or domain. Mail kept out makes no ticket and runs no rules;
+  it is held there until someone releases it. Tickets have **Filter sender** in their menu.
+- API changes: `/filters`, `/held`, `POST /held/:id/release`, and `filterMode` on mailboxes, which
+  `PATCH /mailboxes/:id` also takes.
+
 ## 0.8.0 - 2026-12-28
 
 - A file refused for being too large no longer leaves its connection stuck on x64 servers, which

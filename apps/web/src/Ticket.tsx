@@ -26,12 +26,13 @@ import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useShortcuts } from '@/lib/keys';
 import { strings } from '@tilde/shared/strings';
-import { useCan } from './access';
+import { useAdmin, useCan } from './access';
 import { api, useChange } from './api';
 import { assignChoices } from './assign';
 import { setStatus, useBulk } from './bulk';
 import { Composer } from './Composer';
 import { useForward } from './forwarding';
+import { FilterSender } from './FilterSender';
 import { canMerge, MergeTicket, useReplacement } from './MergeTicket';
 import { MessageView } from './MessageView';
 import { PersonLink } from './PersonLink';
@@ -97,6 +98,8 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
 
   const ticket = useReplacement(conversation.data);
   const [merging, setMerging] = useState(false);
+  const [filtering, setFiltering] = useState(false);
+  const admin = useAdmin();
   /** The message to begin with, or 0 for none. */
   const [splitting, setSplitting] = useState<number>();
   const closed = ticket?.status === 'closed';
@@ -308,6 +311,11 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                           {strings.ticket.trash}
                         </DropdownMenuItem>
                       )}
+                      {admin && (
+                        <DropdownMenuItem onSelect={() => setFiltering(true)}>
+                          {strings.filtering.sender}
+                        </DropdownMenuItem>
+                      )}
                     </DropdownMenuGroup>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -360,6 +368,9 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
       </section>
       <CustomerPanel ticket={ticket} me={me} />
       {merging && <MergeTicket id={id} onClose={() => setMerging(false)} />}
+      {filtering && (
+        <FilterSender sender={ticket.customer.primaryEmail} onClose={() => setFiltering(false)} />
+      )}
       {splitting !== undefined && messages.data && (
         <SplitTicket
           ticket={ticket}

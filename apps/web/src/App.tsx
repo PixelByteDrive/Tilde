@@ -15,7 +15,7 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { strings } from '@tilde/shared/strings';
-import { AccessProvider } from './access';
+import { AccessProvider, AdminProvider } from './access';
 import { api } from './api';
 import { Inbox } from './Inbox';
 import { useHash } from './lib/hash';
@@ -206,12 +206,14 @@ export function App() {
     const [screen, ...path] = hash.split('/');
     return (
       <AccessProvider value={new Set(permissions)}>
-        <Notifier key={agent.id} me={agent} />
-        {screen === 'settings' ? (
-          <Settings me={agent} admin={admin} path={path} />
-        ) : (
-          <Inbox me={agent} />
-        )}
+        <AdminProvider value={admin}>
+          <Notifier key={agent.id} me={agent} />
+          {screen === 'settings' ? (
+            <Settings me={agent} admin={admin} path={path} />
+          ) : (
+            <Inbox me={agent} />
+          )}
+        </AdminProvider>
       </AccessProvider>
     );
   }

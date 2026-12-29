@@ -3,6 +3,7 @@ import type { Agent, Mailbox } from '@tilde/shared';
 import {
   ArrowLeftIcon,
   BellIcon,
+  FunnelIcon,
   KeyRoundIcon,
   ListChecksIcon,
   PlugIcon,
@@ -40,6 +41,7 @@ import { Accounts } from './Accounts';
 import { roleName, useCan } from './access';
 import { api } from './api';
 import { ConnectMailbox } from './ConnectMailbox';
+import { Filtering } from './Filtering';
 import { Integrations } from './Integrations';
 import { Macros } from './Macros';
 import { NotificationsPage } from './NotificationsPage';
@@ -52,6 +54,7 @@ const ADMIN_PAGES = [
   { path: 'integrations', name: strings.settings.integrations, Icon: PlugIcon },
   { path: 'accounts', name: strings.settings.accounts, Icon: UsersIcon },
   { path: 'roles', name: strings.settings.roles, Icon: KeyRoundIcon },
+  { path: 'filtering', name: strings.settings.filtering, Icon: FunnelIcon },
   { path: 'rules', name: strings.settings.rules, Icon: ListChecksIcon },
 ];
 const MACRO_PAGE = { path: 'macros', name: strings.settings.macros, Icon: ZapIcon };
@@ -89,6 +92,7 @@ export function Settings({ me, admin, path }: { me: Agent; admin: boolean; path:
   if (current.path === 'signature') content = <SignaturePage />;
   else if (current.path === 'notifications') content = <NotificationsPage />;
   else if (current.path === 'accounts') content = <Accounts me={me} />;
+  else if (current.path === 'filtering') content = <Filtering />;
   else if (current.path === 'roles') {
     content = item ? <EditRole key={item} id={item} /> : <Roles />;
     const role = roles.data?.items.find((r) => r.id === Number(item));
