@@ -1,6 +1,7 @@
 import { DEFAULT_VIEWS } from '@tilde/core';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createAgent } from './auth';
 import { createTestDb, type TestDb } from './testing';
 import { MAX_UNREAD, notificationsFor } from './notifications';
 import * as s from './schema';
@@ -15,15 +16,8 @@ beforeAll(async () => {
   test = await createTestDb();
   const { db } = test;
   const { mailboxId, customerId } = await test.seed();
-  [ann, bob] = (
-    await db
-      .insert(s.agents)
-      .values([
-        { email: 'ann@example.com', name: 'Ann' },
-        { email: 'bob@example.com', name: 'Bob' },
-      ])
-      .returning()
-  ).map((a) => a.id) as [number, number];
+  ann = (await createAgent(db, { email: 'ann@example.com', name: 'Ann' })).id;
+  bob = (await createAgent(db, { email: 'bob@example.com', name: 'Bob' })).id;
 
   // Mostly closed history, as a real desk has, and some open work shared out three ways.
   await db.execute(sql`

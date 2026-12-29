@@ -1,3 +1,5 @@
+import type { Permission } from './permissions';
+
 export interface Health {
   status: 'ok';
 }
@@ -5,15 +7,41 @@ export interface Health {
 /** What the API returns, as the web app reads it. */
 export type Status = 'open' | 'snoozed' | 'closed' | 'spam' | 'trash';
 
+export interface Role {
+  id: number;
+  name: string;
+  /** The two roles every install has. Null for one an admin made. */
+  builtIn: 'admin' | 'agent' | null;
+}
+
+/** A role as admins see it. */
+export interface RoleDetail extends Role {
+  permissions: Permission[];
+  /** How many accounts and integration keys have it. */
+  uses: number;
+}
+
 export interface Agent {
   id: number;
   name: string;
   email: string;
-  role: 'admin' | 'agent';
+  role: Role;
   /** False once an admin has taken their access away. */
   hasAccess: boolean;
   /** Has not chosen a password yet. */
   invited: boolean;
+}
+
+/** Whoever is signed in. Only they are told their signature. */
+export interface SignedIn extends Agent {
+  signature: string | null;
+}
+
+/** Who is signed in, and what they may do. */
+export interface Me {
+  agent: SignedIn;
+  admin: boolean;
+  permissions: Permission[];
 }
 
 export interface Mailbox {
@@ -25,11 +53,6 @@ export interface Mailbox {
   /** Its history is still being brought in. */
   importing: boolean;
   lastActivity: string | null;
-}
-
-/** Whoever is signed in. Only they are told their signature. */
-export interface Me extends Agent {
-  signature: string | null;
 }
 
 /** Whether mail to a Resend mailbox can arrive, and the MX record it needs. */

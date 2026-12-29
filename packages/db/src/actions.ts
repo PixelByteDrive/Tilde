@@ -1,5 +1,5 @@
-import { Rejected } from '@tilde/core';
-import { type Action, parseMacroActions } from '@tilde/core';
+import { type Action, mustAllow, parseMacroActions, permissionFor, Rejected } from '@tilde/core';
+import type { Permission } from '@tilde/shared/permissions';
 import type { Storage } from '@tilde/storage';
 import { and, eq, sql } from 'drizzle-orm';
 import { strings } from '@tilde/shared/strings';
@@ -13,8 +13,10 @@ import { assignConversation, snoozeConversation } from './tickets';
 export interface ActionContext {
   storage: Storage;
   secretKey: string | undefined;
-  /** Null when a rule is acting. */
+  /** Null when a rule or an integration is acting. */
   agentId: number | null;
+  /** What whoever is acting may do. Checked for every action, also those in a macro. */
+  permissions: ReadonlySet<Permission>;
   /** Set when the last customer mail came from a machine, which must not be answered. */
   automated?: boolean;
 }
@@ -29,6 +31,7 @@ async function run(tx: Tx, context: ActionContext, id: number, action: Action) {
   const [conversation] = await tx.select().from(conversations).where(eq(conversations.id, id));
   const { status, customerId } = conversation!;
   const { agentId } = context;
+  mustAllow(context.permissions, permissionFor(action, status));
 
   switch (action.type) {
     case 'reply': {

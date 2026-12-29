@@ -9,7 +9,7 @@ import {
   mailboxes,
   messages,
   unreadConversationIds,
-  agents,
+  createAgent,
 } from '@tilde/db';
 import { deriveKey, diskStorage } from '@tilde/storage';
 import { accountMark, replyAddress } from '@tilde/threading';
@@ -394,10 +394,7 @@ async function sync(mailboxId: number) {
 describe('connecting a mailbox', () => {
   it('imports history as closed and read, then reopens on a customer reply', async () => {
     const mailbox = await createMailbox();
-    const [agent] = await test.db
-      .insert(agents)
-      .values({ email: person(), name: 'Agent' })
-      .returning();
+    const agent = await createAgent(test.db, { email: person(), name: 'Agent' });
     const ada = person();
     const [question, answer, outreach, followUp] = [newId(), newId(), newId(), newId()];
     await append(
@@ -442,7 +439,7 @@ describe('connecting a mailbox', () => {
     ]);
     expect((await getConversation(test.db, imported[1]!.id))!.messages).toHaveLength(2);
     const ids = imported.map((c) => c.id);
-    await expect(unreadConversationIds(test.db, agent!.id, ids)).resolves.toEqual([]);
+    await expect(unreadConversationIds(test.db, agent.id, ids)).resolves.toEqual([]);
     const written = await test.db.select().from(events);
     expect(written.filter((e) => ids.includes(e.payload.conversationId as number))).toEqual([]);
 
@@ -453,7 +450,7 @@ describe('connecting a mailbox', () => {
     );
     await sync(mailbox.id);
     expect((await conversationsOf(mailbox.id))[0]).toMatchObject({ status: 'open' });
-    await expect(unreadConversationIds(test.db, agent!.id, ids)).resolves.toEqual([ids[0]]);
+    await expect(unreadConversationIds(test.db, agent.id, ids)).resolves.toEqual([ids[0]]);
   });
 
   it('starts fresh, and the sync job picks up only new mail', async () => {

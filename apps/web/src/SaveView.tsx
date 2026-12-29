@@ -1,4 +1,4 @@
-import type { Agent, View } from '@tilde/shared';
+import type { View } from '@tilde/shared';
 import { EllipsisIcon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -14,6 +14,7 @@ import {
 import { Field, FieldContent, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { strings } from '@tilde/shared/strings';
+import { useCan } from './access';
 import { api } from './api';
 import { Ask } from './Ask';
 import { type Filtering, filtersOf, useFilterChoices } from './Filters';
@@ -59,18 +60,17 @@ function NameField({ value }: { value?: string }) {
   );
 }
 
-/** Keeps the current filters under a name. Only an admin can share one. */
+/** Keeps the current filters under a name. Sharing needs `views.share`. */
 export function SaveView({
   filters,
-  me,
   onSaved,
   onClose,
 }: {
   filters: Filtering;
-  me: Agent;
   onSaved: (id: number) => void;
   onClose: () => void;
 }) {
+  const can = useCan();
   return (
     <Ask
       title={words.saveTitle}
@@ -85,7 +85,7 @@ export function SaveView({
       onClose={onClose}
     >
       <NameField />
-      {me.role === 'admin' && (
+      {can('views.share') && (
         <Field orientation="horizontal">
           <Checkbox id="view-shared" name="shared" aria-describedby="view-shared-hint" />
           <FieldContent>
@@ -99,10 +99,11 @@ export function SaveView({
 }
 
 /** Renames or deletes a saved view. Nothing for one that is not yours to change. */
-export function ViewMenu({ view, me }: { view: View; me: Agent }) {
+export function ViewMenu({ view }: { view: View }) {
+  const can = useCan();
   const [asking, setAsking] = useState<'rename' | 'delete'>();
   const close = () => setAsking(undefined);
-  if (view.id === null || (view.shared && me.role !== 'admin')) return null;
+  if (view.id === null || (view.shared && !can('views.share'))) return null;
   const path = `/views/${view.id}`;
   return (
     <>

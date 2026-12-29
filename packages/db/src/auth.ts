@@ -1,9 +1,11 @@
 import { Rejected } from '@tilde/core';
 import { and, eq, gt, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { permissionsOf } from '@tilde/shared/permissions';
 import { strings } from '@tilde/shared/strings';
 import type { Executor } from './client';
-import { agents, apiKeys, passwordResets, sessions } from './schema';
+import { getRole, type RoleRef } from './roles';
+import { agents, apiKeys, passwordResets, roles, sessions } from './schema';
 
 const SESSION_DAYS = 14;
 const RESET_HOURS = 24;
@@ -25,8 +27,6 @@ const derive = (password: string, salt: Buffer) =>
     ),
   );
 
-export type Role = (typeof agents.$inferSelect)['role'];
-
 async function hashPassword(password: string) {
   if (password.length < 12) throw new Rejected(strings.errors.shortPassword, 400);
   const salt = randomBytes(16);
@@ -35,13 +35,19 @@ async function hashPassword(password: string) {
 
 export async function createAgent(
   db: Executor,
-  { email, name, password, role }: { email: string; name: string; password?: string; role?: Role },
+  {
+    email,
+    name,
+    password,
+    role = 'agent',
+  }: { email: string; name: string; password?: string; role?: RoleRef },
 ) {
   const passwordHash = password === undefined ? UNSET_PASSWORD : await hashPassword(password);
+  const { id: roleId } = await getRole(db, role);
   const [agent] = await db
     .insert(agents)
-    .values({ email: email.trim().toLowerCase(), name, passwordHash, role })
-    .returning({ id: agents.id, email: agents.email, name: agents.name, role: agents.role });
+    .values({ email: email.trim().toLowerCase(), name, passwordHash, roleId })
+    .returning({ id: agents.id, email: agents.email, name: agents.name, roleId: agents.roleId });
   return agent!;
 }
 
@@ -149,28 +155,49 @@ export async function login(db: Executor, email: string, password: string) {
   return token;
 }
 
+/** What whoever is asking may do. Read again on every request, so a change counts at once. */
+const access = { builtIn: roles.builtIn, permissions: roles.permissions };
+
 export async function findSession(db: Executor, token: string) {
   const [session] = await db
-    .select({ agentId: sessions.agentId, role: agents.role })
+    .select({ agentId: sessions.agentId, role: access })
     .from(sessions)
     .innerJoin(agents, eq(agents.id, sessions.agentId))
+    .innerJoin(roles, eq(roles.id, agents.roleId))
     .where(and(eq(sessions.tokenHash, hash(token)), gt(sessions.expiresAt, sql`now()`)));
-  return session ?? null;
+  if (!session) return null;
+  const { agentId, role } = session;
+  return { agentId, admin: role.builtIn === 'admin', permissions: permissionsOf(role) };
 }
 
 export async function logout(db: Executor, token: string) {
   await db.delete(sessions).where(eq(sessions.tokenHash, hash(token)));
 }
 
-/** The returned `key` cannot be recovered later. A null agent makes an integration key. */
+/**
+ * The returned `key` cannot be recovered later. A null agent makes an integration key, which has
+ * a role of its own. An agent's key always has the agent's.
+ */
 export async function createApiKey(
   db: Executor,
-  { name, agentId, rateLimit }: { name: string; agentId: number | null; rateLimit?: number },
+  {
+    name,
+    agentId,
+    role = 'agent',
+    rateLimit,
+  }: { name: string; agentId: number | null; role?: RoleRef; rateLimit?: number },
 ) {
+  let roleId: number | null = null;
+  if (agentId === null) {
+    const found = await getRole(db, role);
+    // Only a person can be an admin, so that there is someone to hold to it.
+    if (found.builtIn === 'admin') throw new Rejected(strings.errors.integrationAdmin, 400);
+    roleId = found.id;
+  }
   const key = `tilde_${newToken()}`;
   const [row] = await db
     .insert(apiKeys)
-    .values({ name, agentId, rateLimit, keyHash: hash(key) })
+    .values({ name, agentId, roleId, rateLimit, keyHash: hash(key) })
     .returning({ id: apiKeys.id });
   return { id: row!.id, key };
 }
@@ -181,12 +208,16 @@ export async function findApiKey(db: Executor, key: string) {
       id: apiKeys.id,
       agentId: apiKeys.agentId,
       rateLimit: apiKeys.rateLimit,
-      role: agents.role,
+      role: access,
     })
     .from(apiKeys)
     .leftJoin(agents, eq(agents.id, apiKeys.agentId))
+    .innerJoin(roles, eq(roles.id, sql`coalesce(${agents.roleId}, ${apiKeys.roleId})`))
     .where(and(eq(apiKeys.keyHash, hash(key)), isNull(apiKeys.revokedAt)));
-  return row ?? null;
+  if (!row) return null;
+  const { role, ...rest } = row;
+  const admin = role.builtIn === 'admin' && row.agentId !== null;
+  return { ...rest, admin, permissions: permissionsOf(role) };
 }
 
 export async function revokeApiKey(db: Executor, id: number) {
@@ -204,7 +235,12 @@ async function isLastAdmin(tx: Executor, agentId: number) {
     .select({ id: agents.id })
     .from(agents)
     // An invited admin cannot sign in yet, so does not count.
-    .where(and(eq(agents.role, 'admin'), ne(agents.passwordHash, UNSET_PASSWORD)))
+    .where(
+      and(
+        eq(agents.roleId, (await getRole(tx, 'admin')).id),
+        ne(agents.passwordHash, UNSET_PASSWORD),
+      ),
+    )
     .for('update');
   return admins.length === 1 && admins[0]!.id === agentId;
 }
@@ -232,16 +268,17 @@ export function removeAccess(db: Executor, agentId: number) {
 }
 
 /** There is always at least one admin left who can sign in, once there is one. */
-export function setRole(db: Executor, agentId: number, role: Role) {
+export function setRole(db: Executor, agentId: number, ref: RoleRef) {
   return db.transaction(async (tx) => {
-    if (role !== 'admin' && (await isLastAdmin(tx, agentId))) {
+    const role = await getRole(tx, ref);
+    if (role.builtIn !== 'admin' && (await isLastAdmin(tx, agentId))) {
       throw new Rejected(strings.errors.lastAdminRole);
     }
     const [row] = await tx
       .update(agents)
-      .set({ role })
+      .set({ roleId: role.id })
       .where(eq(agents.id, agentId))
-      .returning({ id: agents.id, role: agents.role });
+      .returning({ id: agents.id, roleId: agents.roleId });
     if (!row) throw new Rejected(strings.errors.agentNotFound(agentId), 404);
     return row;
   });

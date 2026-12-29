@@ -11,7 +11,7 @@ export const useMe = () =>
     // which would unmount the login form and whatever was typed in it.
     queryFn: async () => {
       try {
-        const me = await api<{ agent: Me }>('/me');
+        const me = await api<Me>('/me');
         drafts.forAgent(me.agent.id);
         return me;
       } catch (cause) {

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { Agent } from '@tilde/shared';
+import type { Agent, Role } from '@tilde/shared';
 import { EllipsisIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -30,6 +30,7 @@ import {
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { strings } from '@tilde/shared/strings';
+import { roleName } from './access';
 import { api, useChange } from './api';
 import { Ask } from './Ask';
 import { copy } from './lib/copy';
@@ -37,22 +38,29 @@ import { PersonAvatar } from './PersonAvatar';
 import { PersonLink } from './PersonLink';
 import { Problem } from './Problem';
 import { RightClick } from './RightClick';
+import { useRoles } from './Roles';
 import { PageTitle } from './Settings';
 
-function RoleOptions() {
-  return (
-    <>
-      <NativeSelectOption value="agent">{strings.roles.agent}</NativeSelectOption>
-      <NativeSelectOption value="admin">{strings.roles.admin}</NativeSelectOption>
-    </>
-  );
+function RoleOptions({ roles }: { roles: Role[] }) {
+  return roles.map((role) => (
+    <NativeSelectOption key={role.id} value={role.id}>
+      {roleName(role)}
+    </NativeSelectOption>
+  ));
 }
 
 type Asking = { what: 'add' } | { what: 'reset' | 'remove'; agent: Agent };
 
-function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: Asking) => void }) {
+interface AccountProps {
+  agent: Agent;
+  me: Agent;
+  roles?: Role[];
+  ask: (asking: Asking) => void;
+}
+
+function Account({ agent, me, roles = [agent.role], ask }: AccountProps) {
   const setRole = useChange(
-    (role: string) => api(`/agents/${agent.id}`, { role }, 'PATCH'),
+    (roleId: number) => api(`/agents/${agent.id}`, { roleId }, 'PATCH'),
     (error) => toast.error(strings.accounts.roleFailed, { description: error.message }),
   );
   return (
@@ -110,11 +118,11 @@ function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: As
               <NativeSelect
                 size="sm"
                 aria-label={strings.accounts.roleOf(agent.name)}
-                value={agent.role}
+                value={agent.role.id}
                 disabled={setRole.isPending}
-                onChange={(event) => setRole.mutate(event.target.value)}
+                onChange={(event) => setRole.mutate(Number(event.target.value))}
               >
-                <RoleOptions />
+                <RoleOptions roles={roles} />
               </NativeSelect>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -166,6 +174,7 @@ function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: As
 export function Accounts({ me }: { me: Agent }) {
   const [asking, setAsking] = useState<Asking>();
   const close = () => setAsking(undefined);
+  const roles = useRoles();
   const agents = useQuery({
     queryKey: ['agents'],
     queryFn: () => api<{ items: Agent[] }>('/agents'),
@@ -176,7 +185,7 @@ export function Accounts({ me }: { me: Agent }) {
       <PageTitle
         title={strings.settings.accounts}
         action={
-          <Button size="sm" onClick={() => setAsking({ what: 'add' })}>
+          <Button size="sm" disabled={!roles.data} onClick={() => setAsking({ what: 'add' })}>
             <PlusIcon data-icon="inline-start" />
             {strings.accounts.add}
           </Button>
@@ -188,7 +197,7 @@ export function Accounts({ me }: { me: Agent }) {
       {!agents.data && <Problem error={agents.error} />}
       <ItemGroup className="gap-2.5">
         {agents.data?.items.map((agent) => (
-          <Account key={agent.id} agent={agent} me={me} ask={setAsking} />
+          <Account key={agent.id} agent={agent} me={me} roles={roles.data?.items} ask={setAsking} />
         ))}
       </ItemGroup>
 
@@ -197,8 +206,11 @@ export function Accounts({ me }: { me: Agent }) {
           title={strings.accounts.addTitle}
           description={strings.accounts.addDescription}
           submit={strings.accounts.add}
-          work={async (form) => {
-            const added = await api<{ email: string; emailed: boolean }>('/agents', form);
+          work={async ({ roleId, ...person }) => {
+            const added = await api<{ email: string; emailed: boolean }>('/agents', {
+              ...person,
+              roleId: Number(roleId),
+            });
             if (added.emailed) toast.success(strings.accounts.added(added.email));
             else
               toast.error(strings.accounts.addedNoEmail, {
@@ -217,8 +229,12 @@ export function Accounts({ me }: { me: Agent }) {
           </Field>
           <Field>
             <FieldLabel htmlFor="role">{strings.accounts.role}</FieldLabel>
-            <NativeSelect id="role" name="role">
-              <RoleOptions />
+            <NativeSelect
+              id="role"
+              name="roleId"
+              defaultValue={roles.data?.items.find((r) => r.builtIn === 'agent')?.id}
+            >
+              <RoleOptions roles={roles.data?.items ?? []} />
             </NativeSelect>
           </Field>
         </Ask>

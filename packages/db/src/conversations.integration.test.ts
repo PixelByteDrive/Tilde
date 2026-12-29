@@ -12,6 +12,7 @@ import {
   mergeConversations,
   unreadConversationIds,
 } from './conversations';
+import { createAgent } from './auth';
 import * as s from './schema';
 
 const name = `tilde_test_${randomUUID().replaceAll('-', '')}`;
@@ -145,11 +146,8 @@ describe('conversations', () => {
 
 describe('unread markers', () => {
   const agent = async () => {
-    const [row] = await db
-      .insert(s.agents)
-      .values({ email: `${randomUUID()}@example.com`, name: 'Agent' })
-      .returning();
-    return row!.id;
+    const row = await createAgent(db, { email: `${randomUUID()}@example.com`, name: 'Agent' });
+    return row.id;
   };
 
   it('are kept per agent', async () => {

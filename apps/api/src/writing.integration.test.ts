@@ -225,7 +225,7 @@ it('keeps drafts of new messages, and sends or discards them', async () => {
 
 it('lets everyone write their own signature, and leaves admin things to admins', async () => {
   const me = async (who = ann) => (await call(who, 'GET', '/me')).json().agent;
-  expect(await me()).toMatchObject({ name: 'ann', role: 'agent', signature: null });
+  expect(await me()).toMatchObject({ name: 'ann', role: { builtIn: 'agent' }, signature: null });
   const saved = await call(ann, 'PATCH', '/me', {
     signature: '<p><b>Ann</b></p><script>x()</script>',
   });
@@ -262,7 +262,7 @@ it('lets everyone write their own signature, and leaves admin things to admins',
     call(ann, 'PATCH', '/mailboxes/1', { fromName: 'x' }),
     call(ann, 'GET', '/mailboxes/1/receiving'),
     call(ann, 'POST', '/agents', { email: 'x@example.org', name: 'x' }),
-    call(ann, 'PATCH', '/agents/1', { role: 'admin' }),
+    call(ann, 'PATCH', '/agents/1', { roleId: 1 }),
     call(ann, 'POST', '/agents/1/password-reset'),
   ]);
   expect(refused.map((r) => r.statusCode)).toEqual(refused.map(() => 403));

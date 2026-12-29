@@ -26,6 +26,7 @@ import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useShortcuts } from '@/lib/keys';
 import { strings } from '@tilde/shared/strings';
+import { useCan } from './access';
 import { api, useChange } from './api';
 import { assignChoices } from './assign';
 import { setStatus, useBulk } from './bulk';
@@ -67,6 +68,13 @@ function Waiting() {
 }
 
 export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agent[] }) {
+  const can = useCan();
+  const canAssign = can('tickets.assign');
+  const canStatus = can('tickets.status');
+  const canDiscard = can('tickets.discard');
+  const canEdit = can('tickets.edit');
+  const canMergeTickets = can('tickets.merge');
+  const canReply = can('tickets.reply');
   const conversation = useQuery({
     queryKey: ['conversation', id],
     queryFn: () => api<Conversation>(`/conversations/${id}`),
@@ -95,6 +103,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
   const claim = () => act.mutate({ type: 'add_assignee', agentId: me.id });
   /** In spam or the trash, which it has to leave before anything else. */
   const away = ticket?.status === 'spam' || ticket?.status === 'trash' ? ticket.status : undefined;
+  const canToggle = away ? canDiscard : canStatus;
   const bulk = useBulk();
   const move = (done: 'open' | 'spam' | 'trash') =>
     ticket && bulk.mutate({ tickets: [ticket], body: setStatus(done), done });
@@ -114,10 +123,10 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
   useShortcuts(
     ticket && !selecting
       ? {
-          c: claim,
-          e: toggle,
-          f: () => last && startForward(last),
-          t: () => move(ticket.status === 'trash' ? 'open' : 'trash'),
+          ...(canAssign && { c: claim }),
+          ...(canToggle && { e: toggle }),
+          ...(canReply && { f: () => last && startForward(last) }),
+          ...(canDiscard && { t: () => move(ticket.status === 'trash' ? 'open' : 'trash') }),
           u: markUnread,
         }
       : {},
@@ -182,63 +191,71 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
               {ticket.needsReview && (
                 <>
                   <Badge variant="destructive">{strings.ticket.checkThreading}</Badge>
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    disabled={act.isPending}
-                    onClick={() => act.mutate({ type: 'mark_checked' })}
-                  >
-                    {strings.ticket.markChecked}
-                  </Button>
+                  {canEdit && (
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      disabled={act.isPending}
+                      onClick={() => act.mutate({ type: 'mark_checked' })}
+                    >
+                      {strings.ticket.markChecked}
+                    </Button>
+                  )}
                 </>
               )}
             </div>
             <div className="flex flex-wrap gap-2">
-              {!ticket.assigneeIds.includes(me.id) && (
+              {canAssign && !ticket.assigneeIds.includes(me.id) && (
                 <Button size="sm" onClick={claim}>
                   {strings.ticket.claim}
                 </Button>
               )}
-              <ShortcutMenu
-                label={strings.ticket.assign}
-                shortcut={selecting ? undefined : 'a'}
-                options={[
-                  ...assignChoices(agents, ticket.assigneeIds).map(
-                    ({ agent, checked, action }) => ({
-                      label: agent.name,
-                      checked,
-                      choose: () => act.mutate(action),
-                    }),
-                  ),
-                  {
-                    label: strings.ticket.unassignEveryone,
-                    choose: () => act.mutate({ type: 'assign', assigneeId: null }),
-                  },
-                ]}
-              />
-              <ShortcutMenu
-                label={strings.ticket.snooze}
-                shortcut={selecting ? undefined : 's'}
-                options={SNOOZES.map(({ label, minutes }) => ({
-                  label,
-                  choose: () => act.mutate({ type: 'snooze', minutes: minutes() }),
-                }))}
-              />
+              {canAssign && (
+                <ShortcutMenu
+                  label={strings.ticket.assign}
+                  shortcut={selecting ? undefined : 'a'}
+                  options={[
+                    ...assignChoices(agents, ticket.assigneeIds).map(
+                      ({ agent, checked, action }) => ({
+                        label: agent.name,
+                        checked,
+                        choose: () => act.mutate(action),
+                      }),
+                    ),
+                    {
+                      label: strings.ticket.unassignEveryone,
+                      choose: () => act.mutate({ type: 'assign', assigneeId: null }),
+                    },
+                  ]}
+                />
+              )}
+              {canStatus && (
+                <ShortcutMenu
+                  label={strings.ticket.snooze}
+                  shortcut={selecting ? undefined : 's'}
+                  options={SNOOZES.map(({ label, minutes }) => ({
+                    label,
+                    choose: () => act.mutate({ type: 'snooze', minutes: minutes() }),
+                  }))}
+                />
+              )}
               <ButtonGroup>
-                <Button variant="outline" size="sm" onClick={toggle}>
-                  {closed || away ? (
-                    <RotateCcwIcon data-icon="inline-start" />
-                  ) : (
-                    <CheckIcon data-icon="inline-start" />
-                  )}
-                  {away
-                    ? away === 'spam'
-                      ? strings.ticket.notSpam
-                      : strings.ticket.restore
-                    : closed
-                      ? strings.ticket.reopen
-                      : strings.ticket.resolve}
-                </Button>
+                {canToggle && (
+                  <Button variant="outline" size="sm" onClick={toggle}>
+                    {closed || away ? (
+                      <RotateCcwIcon data-icon="inline-start" />
+                    ) : (
+                      <CheckIcon data-icon="inline-start" />
+                    )}
+                    {away
+                      ? away === 'spam'
+                        ? strings.ticket.notSpam
+                        : strings.ticket.restore
+                      : closed
+                        ? strings.ticket.reopen
+                        : strings.ticket.resolve}
+                  </Button>
+                )}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -250,39 +267,43 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-auto">
-                    <DropdownMenuGroup>
-                      {canMerge(ticket) && (
-                        <>
-                          <DropdownMenuItem onSelect={() => setMerging(true)}>
-                            {strings.ticket.merge}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => setSplitting(0)}>
-                            {strings.ticket.split}
-                          </DropdownMenuItem>
-                        </>
-                      )}
-                      {last && (
-                        <DropdownMenuItem onSelect={() => startForward(last)}>
-                          {strings.forward.last}
-                        </DropdownMenuItem>
-                      )}
-                      {sent && sent.length > 1 && (
-                        <DropdownMenuItem onSelect={() => startForward()}>
-                          {strings.forward.conversation}
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuGroup>
-                    <DropdownMenuSeparator />
+                    {((canMergeTickets && canMerge(ticket)) || (canReply && !!last)) && (
+                      <>
+                        <DropdownMenuGroup>
+                          {canMergeTickets && canMerge(ticket) && (
+                            <>
+                              <DropdownMenuItem onSelect={() => setMerging(true)}>
+                                {strings.ticket.merge}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => setSplitting(0)}>
+                                {strings.ticket.split}
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                          {canReply && last && (
+                            <DropdownMenuItem onSelect={() => startForward(last)}>
+                              {strings.forward.last}
+                            </DropdownMenuItem>
+                          )}
+                          {canReply && sent && sent.length > 1 && (
+                            <DropdownMenuItem onSelect={() => startForward()}>
+                              {strings.forward.conversation}
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuGroup>
+                        <DropdownMenuSeparator />
+                      </>
+                    )}
                     <DropdownMenuGroup>
                       <DropdownMenuItem onSelect={markUnread}>
                         {strings.ticket.markUnread}
                       </DropdownMenuItem>
-                      {!away && (
+                      {canDiscard && !away && (
                         <DropdownMenuItem onSelect={() => move('spam')}>
                           {strings.ticket.spam}
                         </DropdownMenuItem>
                       )}
-                      {away !== 'trash' && (
+                      {canDiscard && away !== 'trash' && (
                         <DropdownMenuItem onSelect={() => move('trash')}>
                           {strings.ticket.trash}
                         </DropdownMenuItem>
@@ -309,15 +330,15 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                         <MessageView
                           message={message}
                           onSplit={
-                            canMerge(ticket) && messages.data.length > 1
+                            canMergeTickets && canMerge(ticket) && messages.data.length > 1
                               ? () => setSplitting(message.id)
                               : undefined
                           }
-                          onRetry={() => retry.mutate(message.id)}
+                          onRetry={canReply ? () => retry.mutate(message.id) : undefined}
                           onForward={
-                            message.direction === 'note'
-                              ? undefined
-                              : () => startForward(message.id)
+                            canReply && message.direction !== 'note'
+                              ? () => startForward(message.id)
+                              : undefined
                           }
                         />
                       </MessageScrollerItem>

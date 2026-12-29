@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Spinner } from '@/components/ui/spinner';
 import { useShortcuts } from '@/lib/keys';
+import { useCan } from './access';
 import { api } from './api';
 import { assignChoices } from './assign';
 import { type Done, setStatus, useBulk } from './bulk';
@@ -79,6 +80,7 @@ function ToolMenu({
 
 /** What can be done to every selected ticket at once. Under the lists, so that they stay put. */
 export function BulkBar({ me }: { me: Agent }) {
+  const can = useCan();
   const { selected, listed, choose } = useSelection();
   const bulk = useBulk();
   const [menu, setMenu] = useState<'assign' | 'snooze'>();
@@ -86,11 +88,23 @@ export function BulkBar({ me }: { me: Agent }) {
   const agents = useQuery({
     queryKey: ['agents'],
     queryFn: () => api<{ items: Agent[] }>('/agents'),
+    enabled: can('tickets.assign'),
   });
 
   const count = selected.length;
   const all = (...statuses: string[]) => selected.every((card) => statuses.includes(card.status));
   const reopens = all('closed', 'spam', 'trash');
+  const canAssign = can('tickets.assign');
+  const canStatus = can('tickets.status');
+  const canDiscard = can('tickets.discard');
+  const canEdit = can('tickets.edit');
+  const canResolve = !reopens
+    ? canStatus
+    : all('spam', 'trash')
+      ? canDiscard
+      : all('closed')
+        ? canStatus
+        : canStatus && canDiscard;
   const clear = () => choose([]);
   const change = (done: Done, body: Parameters<typeof bulk.mutate>[0]['body'], leaves = false) => {
     if (bulk.isPending) return;
@@ -112,11 +126,13 @@ export function BulkBar({ me }: { me: Agent }) {
     count === 0
       ? {}
       : {
-          a: () => setMenu('assign'),
-          s: () => setMenu('snooze'),
-          c: () => act('assigned', { type: 'add_assignee', agentId: me.id }),
-          e: resolve,
-          t: trash,
+          ...(canAssign && {
+            a: () => setMenu('assign'),
+            c: () => act('assigned', { type: 'add_assignee', agentId: me.id }),
+          }),
+          ...(canStatus && { s: () => setMenu('snooze') }),
+          ...(canResolve && { e: resolve }),
+          ...(canDiscard && { t: trash }),
           u: unread,
           Escape: clear,
         },
@@ -167,66 +183,74 @@ export function BulkBar({ me }: { me: Agent }) {
             className="flex flex-wrap justify-between gap-x-0.5"
             aria-label={words.actions}
           >
-            <ToolMenu
-              label={strings.ticket.assign}
-              icon={<UserPlusIcon />}
-              open={menu === 'assign'}
-              onOpenChange={(open) => setMenu(open ? 'assign' : undefined)}
-            >
-              <DropdownMenuGroup>
-                {assignChoices(agents.data?.items ?? [], onAll).map(
-                  ({ agent, checked, action }) => (
-                    <DropdownMenuCheckboxItem
-                      key={agent.id}
-                      checked={checked}
-                      onSelect={() => act(checked ? 'unassigned' : 'assigned', action)}
-                    >
-                      {agent.name}
-                    </DropdownMenuCheckboxItem>
-                  ),
-                )}
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuItem
-                  onSelect={() => act('unassigned', { type: 'assign', assigneeId: null })}
-                >
-                  {strings.ticket.unassignEveryone}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            </ToolMenu>
-            <ToolMenu
-              label={strings.ticket.snooze}
-              icon={<AlarmClockIcon />}
-              open={menu === 'snooze'}
-              onOpenChange={(open) => setMenu(open ? 'snooze' : undefined)}
-            >
-              <DropdownMenuGroup>
-                {SNOOZES.map(({ label, minutes }) => (
+            {canAssign && (
+              <ToolMenu
+                label={strings.ticket.assign}
+                icon={<UserPlusIcon />}
+                open={menu === 'assign'}
+                onOpenChange={(open) => setMenu(open ? 'assign' : undefined)}
+              >
+                <DropdownMenuGroup>
+                  {assignChoices(agents.data?.items ?? [], onAll).map(
+                    ({ agent, checked, action }) => (
+                      <DropdownMenuCheckboxItem
+                        key={agent.id}
+                        checked={checked}
+                        onSelect={() => act(checked ? 'unassigned' : 'assigned', action)}
+                      >
+                        {agent.name}
+                      </DropdownMenuCheckboxItem>
+                    ),
+                  )}
+                </DropdownMenuGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuGroup>
                   <DropdownMenuItem
-                    key={label}
-                    onSelect={() => act('snoozed', { type: 'snooze', minutes: minutes() }, true)}
+                    onSelect={() => act('unassigned', { type: 'assign', assigneeId: null })}
                   >
-                    {label}
+                    {strings.ticket.unassignEveryone}
                   </DropdownMenuItem>
-                ))}
-              </DropdownMenuGroup>
-            </ToolMenu>
-            <Tool
-              label={
-                !reopens
-                  ? strings.ticket.resolve
-                  : all('closed')
-                    ? strings.ticket.reopen
-                    : strings.ticket.restore
-              }
-              onClick={resolve}
-            >
-              {reopens ? <RotateCcwIcon /> : <CheckIcon />}
-            </Tool>
-            <Tool label={words.tag} onClick={() => setTagging(true)}>
-              <TagIcon />
-            </Tool>
+                </DropdownMenuGroup>
+              </ToolMenu>
+            )}
+            {canStatus && (
+              <ToolMenu
+                label={strings.ticket.snooze}
+                icon={<AlarmClockIcon />}
+                open={menu === 'snooze'}
+                onOpenChange={(open) => setMenu(open ? 'snooze' : undefined)}
+              >
+                <DropdownMenuGroup>
+                  {SNOOZES.map(({ label, minutes }) => (
+                    <DropdownMenuItem
+                      key={label}
+                      onSelect={() => act('snoozed', { type: 'snooze', minutes: minutes() }, true)}
+                    >
+                      {label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+              </ToolMenu>
+            )}
+            {canResolve && (
+              <Tool
+                label={
+                  !reopens
+                    ? strings.ticket.resolve
+                    : all('closed')
+                      ? strings.ticket.reopen
+                      : strings.ticket.restore
+                }
+                onClick={resolve}
+              >
+                {reopens ? <RotateCcwIcon /> : <CheckIcon />}
+              </Tool>
+            )}
+            {canEdit && (
+              <Tool label={words.tag} onClick={() => setTagging(true)}>
+                <TagIcon />
+              </Tool>
+            )}
             <ToolMenu label={words.readOrUnread} icon={<MailIcon />}>
               <DropdownMenuGroup>
                 <DropdownMenuItem onSelect={() => change('read', { read: true })}>
@@ -235,7 +259,7 @@ export function BulkBar({ me }: { me: Agent }) {
                 <DropdownMenuItem onSelect={unread}>{strings.ticket.markUnread}</DropdownMenuItem>
               </DropdownMenuGroup>
             </ToolMenu>
-            {!all('spam', 'trash') && (
+            {canDiscard && !all('spam', 'trash') && (
               <Tool
                 label={strings.ticket.spam}
                 onClick={() => change('spam', setStatus('spam'), true)}
@@ -243,7 +267,7 @@ export function BulkBar({ me }: { me: Agent }) {
                 <BanIcon />
               </Tool>
             )}
-            {!all('trash') && (
+            {canDiscard && !all('trash') && (
               <Tool label={strings.ticket.trash} onClick={trash}>
                 <Trash2Icon />
               </Tool>

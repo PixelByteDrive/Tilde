@@ -92,7 +92,13 @@ export function conversationRoutes(
     storage,
     secretKey,
     agentId: request.principal.agentId,
+    permissions: request.principal.permissions,
   });
+  const writes = { access: 'tickets.reply' } as const;
+  /** Each action is checked as it runs, because a request can hold several kinds. */
+  const byAction = { access: 'anyone' } as const;
+  /** Unread markers are everyone's own. */
+  const own = { access: 'anyone' } as const;
   const idOf = (request: FastifyRequest) => (request.params as { id: number }).id;
 
   async function filtersFor(request: FastifyRequest): Promise<ViewFilters> {
@@ -149,25 +155,29 @@ export function conversationRoutes(
     /** The ticket this sends something on from, which gets a note that says so. */
     forwardOf: id.optional(),
   });
-  app.post('/conversations', { schema: { body: compose } }, async (request, response) => {
-    if (!secretKey) return response.code(503).send({ error: strings.errors.mailNotConfigured });
-    const { agentId } = request.principal;
-    const { forwardOf, ...mail } = request.body as z.infer<typeof compose>;
-    const linkTo = (ticket: number) => `${publicUrl}/#${ticket}`;
-    const created = await composeConversation(
-      db,
-      { storage, secretKey },
-      {
-        ...mail,
-        ...written(request),
-        to: [mail.to].flat(),
-        forward: forwardOf ? { of: forwardOf, linkTo } : undefined,
-        agentId,
-        automatic: agentId === null,
-      },
-    );
-    return response.code(201).send({ id: created });
-  });
+  app.post(
+    '/conversations',
+    { config: writes, schema: { body: compose } },
+    async (request, response) => {
+      if (!secretKey) return response.code(503).send({ error: strings.errors.mailNotConfigured });
+      const { agentId } = request.principal;
+      const { forwardOf, ...mail } = request.body as z.infer<typeof compose>;
+      const linkTo = (ticket: number) => `${publicUrl}/#${ticket}`;
+      const created = await composeConversation(
+        db,
+        { storage, secretKey },
+        {
+          ...mail,
+          ...written(request),
+          to: [mail.to].flat(),
+          forward: forwardOf ? { of: forwardOf, linkTo } : undefined,
+          agentId,
+          automatic: agentId === null,
+        },
+      );
+      return response.code(201).send({ id: created });
+    },
+  );
 
   app.get('/conversations/:id', { schema: { params: idParams } }, (request) =>
     conversationDetail(db, idOf(request)),
@@ -186,7 +196,7 @@ export function conversationRoutes(
 
   app.post(
     '/conversations/:id/replies',
-    { schema: { params: idParams, body: reply } },
+    { config: writes, schema: { params: idParams, body: reply } },
     async (request, response) => {
       if (!secretKey) return response.code(503).send({ error: strings.errors.mailNotConfigured });
       const message = await queueReply(
@@ -206,7 +216,7 @@ export function conversationRoutes(
 
   app.post(
     '/conversations/:id/notes',
-    { schema: { params: idParams, body: note } },
+    { config: { access: 'tickets.note' }, schema: { params: idParams, body: note } },
     async (request, response) => {
       const message = await addNote(db, {
         conversationId: idOf(request),
@@ -219,7 +229,7 @@ export function conversationRoutes(
 
   app.post(
     '/conversations/:id/actions',
-    { schema: { params: idParams, body: actions } },
+    { config: byAction, schema: { params: idParams, body: actions } },
     async (request, response) => {
       const list: Action[] = parseActions((request.body as z.infer<typeof actions>).actions);
       await runActions(db, context(request), idOf(request), list);
@@ -229,7 +239,7 @@ export function conversationRoutes(
 
   app.post(
     '/conversations/:id/macros/:macroId',
-    { schema: { params: z.object({ id, macroId: id }) } },
+    { config: byAction, schema: { params: z.object({ id, macroId: id }) } },
     async (request, response) => {
       const { id: conversationId, macroId } = request.params as { id: number; macroId: number };
       await runMacro(db, context(request), macroId, conversationId);
@@ -243,7 +253,7 @@ export function conversationRoutes(
   });
   app.post(
     '/conversations/:id/split',
-    { schema: { params: idParams, body: split } },
+    { config: { access: 'tickets.merge' }, schema: { params: idParams, body: split } },
     async (request, response) => {
       const { messageIds, subject } = request.body as z.infer<typeof split>;
       const created = await splitConversation(db, idOf(request), messageIds, { subject });
@@ -254,7 +264,7 @@ export function conversationRoutes(
   const read = z.object({ messageId: id });
   app.post(
     '/conversations/:id/read',
-    { schema: { params: idParams, body: read } },
+    { config: own, schema: { params: idParams, body: read } },
     async (request, response) => {
       const { messageId } = request.body as z.infer<typeof read>;
       await markRead(db, agentOf(request), idOf(request), messageId);
@@ -265,19 +275,23 @@ export function conversationRoutes(
   /** For whoever asks alone. */
   app.post(
     '/conversations/:id/unread',
-    { schema: { params: idParams } },
+    { config: own, schema: { params: idParams } },
     async (request, reply) => {
       await markUnread(db, agentOf(request), idOf(request));
       return reply.code(204).send();
     },
   );
 
-  app.post('/messages/:id/retry', { schema: { params: idParams } }, async (request, response) => {
-    if (!(await retryMessage(db, idOf(request)))) {
-      throw new Rejected(strings.errors.onlyFailedRetried);
-    }
-    return response.code(202).send();
-  });
+  app.post(
+    '/messages/:id/retry',
+    { config: writes, schema: { params: idParams } },
+    async (request, response) => {
+      if (!(await retryMessage(db, idOf(request)))) {
+        throw new Rejected(strings.errors.onlyFailedRetried);
+      }
+      return response.code(202).send();
+    },
+  );
 
   app.get('/attachments/:id', { schema: { params: idParams } }, async (request, response) => {
     const file = await getAttachment(db, idOf(request));

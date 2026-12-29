@@ -4,15 +4,57 @@ The full description is served at `/openapi.json`.
 
 Sign in with `POST /auth/login` (a session cookie, for the web app) or send
 `Authorization: Bearer <key>`. An agent's key acts as that agent. An integration key acts as
-nobody: its replies are marked automatic, and it has no "mine" or unread markers. Every key and
-session can see and work every ticket.
+nobody: its replies are marked automatic, and it has no "mine" or unread markers.
 
-Agents have a role. An **admin** can also connect mailboxes (`POST /mailboxes`), add agents
-(`POST /agents`, which emails them a link to choose a password), send a password reset or restore
-access (`POST /agents/:id/password-reset`), change a role or remove access (`PATCH /agents/:id`;
-`{"password": null}` removes access, ending their sessions and revoking their keys), and manage rules,
-macros and shared views. An **agent** manages only their own views. Integration keys are never admins.
-Make the first admin with `bun run admin create-agent <email> <name> --admin`.
+## Roles
+
+Whoever can sign in reads every ticket. What they may change depends on their role, and every request
+is checked against it, whether it comes from the web app or a key. Without the permission it needs,
+the answer is 403. A changed role counts from the next request.
+
+| Permission        | Allows                                                                       |
+| ----------------- | ---------------------------------------------------------------------------- |
+| `tickets.reply`   | Replies, forwarding, starting tickets, new/reply drafts, resending           |
+| `tickets.note`    | Internal notes and note drafts                                               |
+| `tickets.assign`  | Changing who is assigned, and the team                                       |
+| `tickets.status`  | Resolving, reopening and snoozing                                            |
+| `tickets.discard` | Moving into spam or trash, and back out                                      |
+| `tickets.edit`    | Tags, subject and language, and marking threading as checked                 |
+| `tickets.merge`   | Merging and splitting                                                        |
+| `customers.edit`  | A customer's name and custom fields                                          |
+| `macros.manage`   | Adding, editing and deleting macros (only actions the maker may do too)      |
+| `views.share`     | Adding, renaming and deleting shared views (own views need no permission)    |
+
+Actions, bulk changes and macros are checked one action at a time, and are all or nothing: a macro
+with a reply in it is refused to someone who may not reply. Undoing a bulk change is held to the same
+permissions as making it. Uploading a file requires `tickets.reply` or `tickets.note`.
+`GET /macros` says which ones you are `allowed` to run, and `GET /me` lists `admin` and your
+`permissions`. Rules act for the desk without being limited by anyone's role, so rules and any macro
+a rule runs can only be changed by an admin.
+
+There are two built-in roles. **Admin** always has every permission, and is the only one that can
+manage these, so that nobody can give themselves more than they were given:
+
+- Mailboxes (`POST /mailboxes`, `PATCH /mailboxes/:id`, `GET /mailboxes/:id/receiving`,
+  `PUT /mailboxes/:id/webhook`), because the links to choose a password are sent through them.
+- Accounts: adding agents (`POST /agents`, which emails them a link to choose a password), sending
+  a password reset or restoring access (`POST /agents/:id/password-reset`), and changing a role or
+  removing access (`PATCH /agents/:id` with `{"roleId": 3}` or `{"password": null}`, which ends
+  their sessions and revokes their keys).
+- Roles: `GET` and `POST /roles`, `PATCH` and `DELETE /roles/:id`, with a `name` and `permissions`.
+- Rules: `GET`, `POST`, `PUT /rules/order`, `PATCH` and `DELETE /rules/:id`.
+
+**Agent** starts with everything but `macros.manage` and `views.share`, and can be changed. A role
+someone still has cannot be deleted (revoked keys do not hold on to it).
+
+An agent's key always has the agent's current role. An integration key has a role of its own, never
+admin: `bun run admin create-key <name> --role <role>`, or the agent role when left out. Make the
+first admin with `bun run admin create-agent <email> <name> --admin`.
+
+In the code, a route that changes something names its permission in `config.access`, and the API does
+not start if one is missing.
+
+## Requests
 
 Keys and webhooks are managed with `bun run admin`, so only someone with access to the server
 can create them.
@@ -85,9 +127,9 @@ once they have answered.
 Rules are at `/rules`, for admins only: `GET` lists them in the order they run, `POST` adds one at the
 end, `PATCH /rules/:id` changes any of `name`, `trigger`, `conditions`, `actions` and `enabled`, and
 `PUT /rules/order` takes `ids`, every rule's id in the new order. It answers 409 if a rule was added or
-deleted in the meantime. `PATCH /macros/:id` changes a macro's `name` or `actions`, and deleting one that
-a rule runs answers 409. `PATCH /views/:id` renames a view. What rules and macros can hold is in
-[Macros and rules](rules.md).
+deleted in the meantime. `PATCH /macros/:id` changes a macro's `name` or `actions` (only admins can
+change a macro that a rule runs), and deleting one that a rule runs answers 409. `PATCH /views/:id`
+renames a view. What rules and macros can hold is in [Macros and rules](rules.md).
 
 The `merge` action moves everything in a ticket into `targetId`, for good. The merged ticket stays
 readable by its id, with `mergedIntoId` saying which one replaced it.

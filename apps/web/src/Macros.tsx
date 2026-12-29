@@ -24,21 +24,21 @@ const words = strings.macros;
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** `item` is what follows `#settings/macros/` in the address: nothing, “new” or a number. */
-export function Macros({ item }: { item?: string }) {
-  const rules = useRules();
+export function Macros({ item, admin }: { item?: string; admin: boolean }) {
+  const rules = useRules(admin);
   const { names, error } = useNames();
   const [deleting, setDeleting] = useState<Macro>();
 
-  if (!rules.data || !names) {
-    return (rules.error ?? error) ? (
-      <Problem error={rules.error ?? error} />
+  if ((admin && !rules.data) || !names) {
+    return ((admin ? rules.error : null) ?? error) ? (
+      <Problem error={(admin ? rules.error : null) ?? error} />
     ) : (
       <Skeleton className="h-16" />
     );
   }
   if (item) {
     const macro = names.macros.find((m) => m.id === Number(item));
-    const usedBy = rules.data.items
+    const usedBy = (rules.data?.items ?? [])
       .filter((rule) =>
         rule.actions.some((a) => a.type === 'apply_macro' && a.macroId === macro?.id),
       )

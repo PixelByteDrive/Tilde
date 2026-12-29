@@ -4,6 +4,7 @@ export * from './automation';
 export * from './client';
 export * from './compose';
 export * from './migrate';
+export * from './roles';
 export * from './rules';
 export * from './conversations';
 export * from './schema';

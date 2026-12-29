@@ -23,7 +23,7 @@ export function forwardRoutes(app: FastifyInstance, { db, storage }: Deps) {
   /** What to send on, and its files as uploads. Nothing is sent until `POST /conversations`. */
   app.post(
     '/conversations/:id/forward',
-    { schema: { params: idParams, body: wanted } },
+    { config: { access: 'tickets.reply' }, schema: { params: idParams, body: wanted } },
     async (request, reply) => {
       const made = await prepareForward(
         db,

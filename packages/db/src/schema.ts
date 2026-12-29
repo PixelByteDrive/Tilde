@@ -46,7 +46,22 @@ export const sentStatus = pgEnum('sent_status', ['queued', 'sending', 'sent', 'f
 export const participantRole = pgEnum('participant_role', ['from', 'to', 'cc']);
 
 export const draftKind = pgEnum('draft_kind', ['reply', 'note', 'new']);
-export const agentRole = pgEnum('agent_role', ['admin', 'agent']);
+export const builtInRole = pgEnum('agent_role', ['admin', 'agent']);
+
+/** What someone may do. The two built-in ones are made by a migration and always exist. */
+export const roles = pgTable(
+  'roles',
+  {
+    id: id(),
+    name: text().notNull(),
+    builtIn: builtInRole().unique(),
+    /** From the list in `@tilde/shared/permissions`. Not read for the admin role, which has all. */
+    permissions: jsonb().$type<string[]>().notNull().default([]),
+    createdAt: createdAt(),
+  },
+  // Whatever the case, so that nothing can pass for "Admin".
+  (t) => [uniqueIndex('roles_name').on(sql`lower(${t.name})`)],
+);
 
 export const agents = pgTable(
   'agents',
@@ -55,12 +70,14 @@ export const agents = pgTable(
     email: text().notNull().unique(),
     name: text().notNull(),
     passwordHash: text(),
-    role: agentRole().notNull().default('agent'),
+    roleId: ref()
+      .notNull()
+      .references(() => roles.id),
     /** Sanitized. Goes under the replies and new messages they send. */
     signatureHtml: text(),
     createdAt: createdAt(),
   },
-  (t) => [lowercase('agents_email_lowercase', t.email)],
+  (t) => [lowercase('agents_email_lowercase', t.email), index().on(t.roleId)],
 );
 
 export const teams = pgTable('teams', {
@@ -408,17 +425,31 @@ export const views = pgTable('views', {
   ownerId: ref().references(() => agents.id, { onDelete: 'cascade' }),
 });
 
-export const apiKeys = pgTable('api_keys', {
-  id: id(),
-  /** Acts as this agent. Null is an integration, which acts as nobody in particular. */
-  agentId: ref().references(() => agents.id, { onDelete: 'cascade' }),
-  name: text().notNull(),
-  /** SHA-256 of the key. The key itself is shown once and never stored. */
-  keyHash: text().notNull().unique(),
-  rateLimit: integer().notNull().default(120),
-  createdAt: createdAt(),
-  revokedAt: time(),
-});
+export const apiKeys = pgTable(
+  'api_keys',
+  {
+    id: id(),
+    /** Acts as this agent. Null is an integration, which acts as nobody in particular. */
+    agentId: ref().references(() => agents.id, { onDelete: 'cascade' }),
+    /** What an integration may do. An agent's key goes by whatever role the agent has now. */
+    roleId: ref().references(() => roles.id),
+    name: text().notNull(),
+    /** SHA-256 of the key. The key itself is shown once and never stored. */
+    keyHash: text().notNull().unique(),
+    rateLimit: integer().notNull().default(120),
+    createdAt: createdAt(),
+    revokedAt: time(),
+  },
+  (t) => [
+    // A revoked key keeps no hold on its role, so that the role can still be deleted.
+    check(
+      'api_keys_role',
+      sql`case when ${t.agentId} is null
+        then ${t.roleId} is not null or ${t.revokedAt} is not null
+        else ${t.roleId} is null end`,
+    ),
+  ],
+);
 
 export const sessions = pgTable('sessions', {
   tokenHash: text().primaryKey(),

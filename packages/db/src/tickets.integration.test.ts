@@ -8,6 +8,7 @@ import {
   mergeConversations,
   unreadConversationIds,
 } from './conversations';
+import { createAgent } from './auth';
 import * as s from './schema';
 import { createTestDb, type TestDb } from './testing';
 import {
@@ -45,11 +46,11 @@ const inbound = (conversationId: number, rfcMessageId?: string) =>
   });
 
 const agent = async () => {
-  const [row] = await test.db
-    .insert(s.agents)
-    .values({ email: `agent-${Math.random()}@example.com`, name: 'A' })
-    .returning();
-  return row!.id;
+  const row = await createAgent(test.db, {
+    email: `agent-${Math.random()}@example.com`,
+    name: 'A',
+  });
+  return row.id;
 };
 
 const eventTypes = async () =>

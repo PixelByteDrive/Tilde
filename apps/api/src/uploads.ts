@@ -4,7 +4,7 @@ import { MAX_FILE_BYTES, safeContentType, safeFilename } from '@tilde/shared/fil
 import { strings } from '@tilde/shared/strings';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { type Deps, uploaderOf } from './http';
+import { type Deps, uploaderOf, WRITERS } from './http';
 
 const about = z.object({ filename: z.string().max(1000).optional() });
 
@@ -19,7 +19,10 @@ export function uploadRoutes(app: FastifyInstance, { db, storage }: Deps) {
 
     scope.post(
       '/uploads',
-      { schema: { summary: 'The request body is the file', querystring: about } },
+      {
+        config: { access: WRITERS },
+        schema: { summary: 'The request body is the file', querystring: about },
+      },
       async (request, reply) => {
         const said = request.headers['content-length'];
         const expected = said === undefined ? undefined : Number(said);

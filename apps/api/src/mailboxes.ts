@@ -10,7 +10,7 @@ import { type ResendConfig, resendReceiving } from '@tilde/transports';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { strings } from '@tilde/shared/strings';
-import { type Deps, idParams, requireAdmin } from './http';
+import { type Deps, idParams } from './http';
 
 const server = z
   .object({
@@ -65,10 +65,12 @@ function settingsOf(body: z.infer<typeof newMailbox>): MailboxSettings {
 }
 
 export function mailboxRoutes(app: FastifyInstance, { db, storage, secretKey }: Deps) {
+  // Not a permission, because the links to choose a password are sent through a mailbox.
+  const config = { access: 'admin' } as const;
+
   app.get('/mailboxes', async () => ({ items: await listMailboxes(db) }));
 
-  app.post('/mailboxes', { schema: { body: newMailbox } }, async (request, reply) => {
-    requireAdmin(request);
+  app.post('/mailboxes', { config, schema: { body: newMailbox } }, async (request, reply) => {
     const body = request.body as z.infer<typeof newMailbox>;
     const { address, start } = body;
     const settings = settingsOf(body);
@@ -78,9 +80,8 @@ export function mailboxRoutes(app: FastifyInstance, { db, storage, secretKey }: 
 
   app.patch(
     '/mailboxes/:id',
-    { schema: { params: idParams, body: sender } },
+    { config, schema: { params: idParams, body: sender } },
     async (request, reply) => {
-      requireAdmin(request);
       const { id } = request.params as z.infer<typeof idParams>;
       const { fromName } = request.body as z.infer<typeof sender>;
       await setFromName(db, id, fromName || null);
@@ -89,8 +90,7 @@ export function mailboxRoutes(app: FastifyInstance, { db, storage, secretKey }: 
   );
 
   /** For Resend: whether mail can arrive yet, and the DNS record it needs. */
-  app.get('/mailboxes/:id/receiving', { schema: { params: idParams } }, async (request) => {
-    requireAdmin(request);
+  app.get('/mailboxes/:id/receiving', { config, schema: { params: idParams } }, async (request) => {
     const { id } = request.params as z.infer<typeof idParams>;
     const mailbox = await getMailbox(db, id);
     if (!mailbox) throw new Rejected(strings.errors.mailboxNotFound(id), 404);
@@ -105,9 +105,8 @@ export function mailboxRoutes(app: FastifyInstance, { db, storage, secretKey }: 
 
   app.put(
     '/mailboxes/:id/webhook',
-    { schema: { params: idParams, body: webhook } },
+    { config, schema: { params: idParams, body: webhook } },
     async (request, reply) => {
-      requireAdmin(request);
       const { id } = request.params as z.infer<typeof idParams>;
       const { secret } = request.body as z.infer<typeof webhook>;
       await setWebhookSecret({ db, storage, secretKey }, id, secret);

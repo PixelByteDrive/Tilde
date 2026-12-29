@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/sidebar';
 import { Spinner } from '@/components/ui/spinner';
 import { strings } from '@tilde/shared/strings';
+import { useCan } from './access';
 import { ago, api } from './api';
 import { BulkBar } from './BulkBar';
 import { CardActions } from './CardActions';
@@ -195,6 +196,7 @@ function Cards({ path, me, selected, onOpen }: Props & { path: string }) {
 }
 
 export function Drawer(props: Props) {
+  const can = useCan();
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState(NO_FILTERS);
   const compose = useContext(ComposeContext);
@@ -229,21 +231,22 @@ export function Drawer(props: Props) {
           />
         </InputGroup>
         <FilterMenu value={filters} onChange={setFilters} onSave={() => setSaving(true)} />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          quiet
-          aria-label={strings.drawer.compose}
-          title={strings.drawer.compose}
-          onClick={() => compose(uuid())}
-        >
-          <SquarePenIcon />
-        </Button>
+        {can('tickets.reply') && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            quiet
+            aria-label={strings.drawer.compose}
+            title={strings.drawer.compose}
+            onClick={() => compose(uuid())}
+          >
+            <SquarePenIcon />
+          </Button>
+        )}
       </div>
       {saving && (
         <SaveView
           filters={filters}
-          me={props.me}
           // Shows the new view in place of what it was made from.
           onSaved={(id) => {
             toggle(`saved-${id}`, true);
@@ -300,7 +303,7 @@ export function Drawer(props: Props) {
                       <ChevronRightIcon className="ml-auto stroke-[1.5] transition-transform group-data-[state=open]/trigger:rotate-90" />
                     </CollapsibleTrigger>
                   </SidebarGroupLabel>
-                  <ViewMenu view={view} me={props.me} />
+                  <ViewMenu view={view} />
                   <CollapsibleContent>
                     <SidebarGroupContent>
                       <Cards path={path} {...props} />

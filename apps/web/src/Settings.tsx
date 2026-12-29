@@ -3,6 +3,7 @@ import type { Agent, Mailbox } from '@tilde/shared';
 import {
   ArrowLeftIcon,
   BellIcon,
+  KeyRoundIcon,
   ListChecksIcon,
   PlugIcon,
   SignatureIcon,
@@ -36,21 +37,24 @@ import {
 } from '@/components/ui/sidebar';
 import { strings } from '@tilde/shared/strings';
 import { Accounts } from './Accounts';
+import { roleName, useCan } from './access';
 import { api } from './api';
 import { ConnectMailbox } from './ConnectMailbox';
 import { Integrations } from './Integrations';
 import { Macros } from './Macros';
 import { NotificationsPage } from './NotificationsPage';
 import { ReceivingSetup } from './ReceivingSetup';
+import { EditRole, Roles, useRoles } from './Roles';
 import { Rules } from './Rules';
 import { SignaturePage } from './SignaturePage';
 
 const ADMIN_PAGES = [
   { path: 'integrations', name: strings.settings.integrations, Icon: PlugIcon },
   { path: 'accounts', name: strings.settings.accounts, Icon: UsersIcon },
+  { path: 'roles', name: strings.settings.roles, Icon: KeyRoundIcon },
   { path: 'rules', name: strings.settings.rules, Icon: ListChecksIcon },
-  { path: 'macros', name: strings.settings.macros, Icon: ZapIcon },
 ];
+const MACRO_PAGE = { path: 'macros', name: strings.settings.macros, Icon: ZapIcon };
 /** What everyone sets for themselves. */
 const OWN_PAGES = [
   { path: 'signature', name: strings.settings.signature, Icon: SignatureIcon },
@@ -58,20 +62,25 @@ const OWN_PAGES = [
 ];
 
 /** The groups of pages someone can open. The API refuses the rest too. */
-const groupsFor = ({ role }: Agent) => [
-  ...(role === 'admin' ? [{ name: strings.settings.team, pages: ADMIN_PAGES }] : []),
-  { name: strings.settings.personal, pages: OWN_PAGES },
-];
+const groupsFor = (admin: boolean, canMacros: boolean) => {
+  const team = [...(admin ? ADMIN_PAGES : []), ...(admin || canMacros ? [MACRO_PAGE] : [])];
+  return [
+    ...(team.length > 0 ? [{ name: strings.settings.team, pages: team }] : []),
+    { name: strings.settings.personal, pages: OWN_PAGES },
+  ];
+};
 
 /** `path` is what follows `#settings/` in the address. */
-export function Settings({ me, path }: { me: Agent; path: string[] }) {
+export function Settings({ me, admin, path }: { me: Agent; admin: boolean; path: string[] }) {
   const [page, item] = path;
-  const groups = groupsFor(me);
+  const can = useCan();
+  const groups = groupsFor(admin, can('macros.manage'));
   const pages = groups.flatMap((group) => group.pages);
   const mailboxes = useQuery({
     queryKey: ['mailboxes'],
     queryFn: () => api<{ items: Mailbox[] }>('/mailboxes'),
   });
+  const roles = useRoles(admin);
   const current = pages.find((p) => p.path === page) ?? pages[0]!;
 
   let content: ReactNode = <Integrations />;
@@ -80,10 +89,14 @@ export function Settings({ me, path }: { me: Agent; path: string[] }) {
   if (current.path === 'signature') content = <SignaturePage />;
   else if (current.path === 'notifications') content = <NotificationsPage />;
   else if (current.path === 'accounts') content = <Accounts me={me} />;
-  else if (current.path === 'rules' || current.path === 'macros') {
+  else if (current.path === 'roles') {
+    content = item ? <EditRole key={item} id={item} /> : <Roles />;
+    const role = roles.data?.items.find((r) => r.id === Number(item));
+    if (item) step = role ? roleName(role) : strings.rolesPage.add;
+  } else if (current.path === 'rules' || current.path === 'macros') {
     const rules = current.path === 'rules';
     const words = rules ? strings.rules : strings.macros;
-    content = rules ? <Rules item={item} /> : <Macros item={item} />;
+    content = rules ? <Rules item={item} /> : <Macros item={item} admin={admin} />;
     if (item) step = item === 'new' ? words.add : words.edit;
   } else if (item === 'resend' || item === 'smtp-imap') {
     content = <ConnectMailbox key={item} type={item} />;

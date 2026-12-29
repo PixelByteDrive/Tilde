@@ -1,4 +1,4 @@
-import { agents, changeStatus, getConversation, mailboxes, queueReply } from '@tilde/db';
+import { changeStatus, createAgent, getConversation, mailboxes, queueReply } from '@tilde/db';
 import { diskStorage } from '@tilde/storage';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -44,10 +44,7 @@ it('email becomes a ticket, is answered, and the answer comes back to it', async
     .insert(mailboxes)
     .values({ address, transportType: 'smtp-imap', credentialsRef })
     .returning();
-  const [agent] = await db
-    .insert(agents)
-    .values({ email: 'ann@example.com', name: 'Ann' })
-    .returning();
+  const agent = await createAgent(db, { email: 'ann@example.com', name: 'Ann' });
 
   await connectMailbox(deps, mailbox!.id, 'fresh');
   const transport = await openTransport(mailbox!, storage, secretKey);
@@ -58,7 +55,7 @@ it('email becomes a ticket, is answered, and the answer comes back to it', async
   const reply = await queueReply(
     db,
     { storage, secretKey },
-    { conversationId: ticket!.id, agentId: agent!.id, text: 'Unplug it' },
+    { conversationId: ticket!.id, agentId: agent.id, text: 'Unplug it' },
   );
   await deliver({ ...deps, connection: {} }, reply.id);
   await changeStatus(db, ticket!.id, { type: 'close' });

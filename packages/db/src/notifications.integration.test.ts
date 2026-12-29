@@ -1,3 +1,4 @@
+import { EVERYTHING } from '@tilde/shared/permissions';
 import { sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -58,7 +59,7 @@ async function listen() {
       .map(({ kind, conversationId, by }) => ({ kind, conversationId, by }));
   };
 }
-const as = (agentId: number | null) => ({ ...outbox, agentId });
+const as = (agentId: number | null) => ({ ...outbox, agentId, permissions: EVERYTHING });
 
 it('tells everyone about a new unclaimed ticket, once no rule has moved it', async () => {
   const told = await listen();

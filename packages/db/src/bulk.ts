@@ -1,5 +1,6 @@
-import { type Action, type ConversationStatus, Rejected } from '@tilde/core';
+import { type Action, type ConversationStatus, mustAllow, Rejected } from '@tilde/core';
 import type { BulkResult, BulkUndo, TicketState } from '@tilde/shared';
+import type { Permission } from '@tilde/shared/permissions';
 import { strings } from '@tilde/shared/strings';
 import { and, asc, eq, max } from 'drizzle-orm';
 import { type ActionContext, runActions } from './actions';
@@ -133,6 +134,27 @@ async function moveTo(tx: Tx, id: number, from: ConversationStatus, to: Full['st
   }
 }
 
+/**
+ * Undoing is held to the same permissions as doing. What to go back to comes from the caller, so
+ * it could be a state the ticket was never in.
+ */
+function mustAllowUndo(
+  permissions: ReadonlySet<Permission>,
+  current: Full,
+  { status, assigneeIds }: TicketState,
+) {
+  if (status) {
+    const away = (is: ConversationStatus) => is === 'spam' || is === 'trash';
+    const discards = away(current.status.is) || away(status.is);
+    if (discards) mustAllow(permissions, 'tickets.discard');
+    // Out of spam and into anything but open is a second step.
+    if (!discards || (!away(status.is) && status.is !== 'open')) {
+      mustAllow(permissions, 'tickets.status');
+    }
+  }
+  if (assigneeIds) mustAllow(permissions, 'tickets.assign');
+}
+
 /** Puts tickets back as they were before a change, where they are still how it left them. */
 export function undoMany(
   db: Db,
@@ -148,6 +170,7 @@ export function undoMany(
         throw new Rejected(strings.errors.changedSince);
       }
     }
+    mustAllowUndo(context.permissions, current, before);
     if (before.status) await moveTo(tx, id, current.status.is, before.status);
     if (before.assigneeIds) {
       await assignConversation(tx, id, { all: before.assigneeIds, by: agentId });

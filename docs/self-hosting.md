@@ -37,7 +37,7 @@ name what you want:
 | `tilde accounts`                  | List who can sign in                            |
 | `tilde add-account [--admin]`     | Add an agent or an admin                        |
 | `tilde reset-password [email]`    | Set a new password and sign them out everywhere |
-| `tilde role [email] [admin/agent]`| Change someone's role                           |
+| `tilde role [email] [role]`       | Change someone's role                           |
 | `tilde upgrade`                   | Back up, then move to the newest release        |
 | `tilde backup [folder]`           | [Back up](#backups), by default into `backups`  |
 | `tilde status`                    | Show the version and what is running            |
