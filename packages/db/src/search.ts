@@ -1,5 +1,6 @@
 import { type SQL, sql } from 'drizzle-orm';
 import { conversations, customers, messages, participants, searchable } from './schema';
+import { sentToCustomer } from './sent';
 
 /** A word, found by how it begins, or a quoted phrase, found whole. */
 export interface Term {
@@ -69,7 +70,7 @@ function having(terms: Term[]) {
       where ${searchable(conversations.subject)} @@ (${words}))
     or ${conversations.id} in (
     select ${messages.conversationId} from ${messages}
-      where ${searchable(messages.bodyText)} @@ (${words}))
+      where ${searchable(messages.bodyText)} @@ (${words}) and ${sentToCustomer})
     or ${conversations.customerId} in (
       select ${customers.id} from ${customers} where ${people})
     or ${conversations.id} in (

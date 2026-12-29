@@ -42,6 +42,8 @@ export interface Me {
   agent: SignedIn;
   admin: boolean;
   permissions: Permission[];
+  /** A drafter is plugged in, so replies can be suggested. */
+  drafting: boolean;
 }
 
 export interface Mailbox {
@@ -128,7 +130,7 @@ export interface Message {
   author: { name: string | null; email: string } | null;
   bodyText: string;
   bodyHtml: string | null;
-  sentStatus: 'queued' | 'sending' | 'sent' | 'failed' | null;
+  sentStatus: 'queued' | 'sending' | 'sent' | 'failed' | 'draft' | null;
   createdAt: string;
   attachments: { id: number; filename: string; size: number }[];
 }

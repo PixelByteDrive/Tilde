@@ -221,6 +221,7 @@ app built with Vite, TanStack Query and shadcn/ui.
 | [Webhooks](docs/webhooks.md)             | Payloads, signatures and retries              |
 | [Threading](docs/threading.md)           | How mail is matched to tickets                |
 | [Mail transports](docs/transports.md)    | How each kind of mailbox behaves              |
+| [Suggested replies](docs/suggestions.md) | Plugging in a drafter                         |
 | [Roadmap](PLAN.md)                       | What is planned                               |
 
 ## Status

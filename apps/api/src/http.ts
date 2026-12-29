@@ -1,4 +1,4 @@
-import { mustAllow, Rejected } from '@tilde/core';
+import { type Drafter, mustAllow, Rejected } from '@tilde/core';
 import type { Db, UploadOwner } from '@tilde/db';
 import { isAddress } from '@tilde/shared/addresses';
 import type { FileStorage } from '@tilde/storage';
@@ -17,6 +17,8 @@ export interface Deps {
   secureCookies?: boolean;
   publicUrl: string;
   providers?: Providers;
+  /** Suggests replies, if one has been plugged in. */
+  drafter?: Drafter;
 }
 
 export interface Principal {

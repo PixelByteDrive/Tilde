@@ -42,7 +42,14 @@ export const conversationStatus = pgEnum('conversation_status', [
   'trash',
 ]);
 export const messageDirection = pgEnum('message_direction', ['inbound', 'outbound', 'note']);
-export const sentStatus = pgEnum('sent_status', ['queued', 'sending', 'sent', 'failed']);
+export const sentStatus = pgEnum('sent_status', [
+  'queued',
+  'sending',
+  'sent',
+  'failed',
+  // A suggested reply. It stays with the team until a person approves it.
+  'draft',
+]);
 export const participantRole = pgEnum('participant_role', ['from', 'to', 'cc']);
 
 export const draftKind = pgEnum('draft_kind', ['reply', 'note', 'new']);

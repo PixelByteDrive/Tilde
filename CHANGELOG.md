@@ -10,6 +10,10 @@
   with a spare address first.
 - If you use your own reverse proxy and Postmark, let it pass request bodies of 80 MB on
   `/api/inbound/postmark/`.
+- A hook for suggested replies. A drafter that you plug in can propose an answer, which shows on the
+  ticket until a person approves or discards it. Tilde ships no drafter and sends nothing to an AI
+  service. See [suggested replies](docs/suggestions.md). The upgrade adds a send state to the
+  database.
 - API: `POST /mailboxes` takes the types `postmark`, `mailgun` and `ses`, and there are
   `POST /mailboxes/sign-in` and `GET /mailboxes/:id/webhook`.
 

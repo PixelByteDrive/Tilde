@@ -71,6 +71,13 @@
       "when": 1798502536041,
       "tag": "0009_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798586681744,
+      "tag": "0010_suggested_replies",
+      "breakpoints": true
     }
   ]
 }

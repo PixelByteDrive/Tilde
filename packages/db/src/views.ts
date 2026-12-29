@@ -14,6 +14,7 @@ import {
   tags,
   views,
 } from './schema';
+import { sentToCustomer } from './sent';
 import { matching } from './search';
 
 /** Matches the list indexes. */
@@ -38,7 +39,8 @@ const assigneeNames = sql<string[]>`array(select ${agents.name} from ${conversat
 
 /** Mail that reached, or is on its way to, the other side. */
 const exchanged = sql`${messages.conversationId} = ${conversations.id}
-  and ${messages.direction} <> 'note' and ${messages.sentStatus} is distinct from 'failed'`;
+  and ${messages.direction} <> 'note' and ${messages.sentStatus} is distinct from 'failed'
+  and ${sentToCustomer}`;
 
 /**
  * Where the exchange stands: `new` until someone replies, then `waiting` on the customer,

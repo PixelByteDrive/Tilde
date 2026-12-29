@@ -13,6 +13,7 @@ import {
   participants,
   tags,
 } from './schema';
+import { sentToCustomer } from './sent';
 
 type NewMessage = Omit<typeof messages.$inferInsert, 'conversationId'> & { rfcMessageId?: string };
 type NewParticipant = Omit<typeof participants.$inferInsert, 'conversationId'>;
@@ -127,6 +128,7 @@ export async function mergeConversations(db: Executor, sourceId: number, targetI
         target.last_read_message_id,
         (select min(m.id) - 1 from ${messages} as m
           where m.conversation_id = ${sourceId}
+            and m.sent_status is distinct from 'draft'
             and m.author_agent_id is distinct from target.agent_id
             and m.id > coalesce(
               (select source.last_read_message_id from ${conversationReads} as source
@@ -217,6 +219,7 @@ async function lastFromOthers(tx: Tx, agentId: number, conversationId: number) {
       and(
         eq(messages.conversationId, conversationId),
         sql`${messages.authorAgentId} is distinct from ${agentId}`,
+        sentToCustomer,
       ),
     );
   return row!.id || null;
@@ -255,6 +258,7 @@ export async function unreadConversationIds(db: Executor, agentId: number, ids: 
       and(
         inArray(messages.conversationId, ids),
         sql`${messages.authorAgentId} is distinct from ${agentId}`,
+        sentToCustomer,
         sql`${messages.id} > coalesce(${conversationReads.lastReadMessageId}, 0)`,
       ),
     )

@@ -1,0 +1,1 @@
+ALTER TYPE "public"."sent_status" ADD VALUE 'draft';

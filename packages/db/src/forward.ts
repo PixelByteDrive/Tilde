@@ -140,7 +140,9 @@ export async function prepareForward(
     .where(eq(messages.conversationId, conversationId))
     .orderBy(asc(messages.createdAt), asc(messages.id));
 
-  let chosen = thread.filter((m) => m.direction !== 'note' && m.sentStatus !== 'failed');
+  let chosen = thread.filter(
+    (m) => m.direction !== 'note' && m.sentStatus !== 'failed' && m.sentStatus !== 'draft',
+  );
   if (messageId !== undefined) {
     chosen = thread.filter((m) => m.id === messageId);
     if (chosen.length === 0) {

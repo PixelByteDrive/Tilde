@@ -11,6 +11,7 @@ import {
   messages,
   participants,
 } from './schema';
+import { sentToCustomer } from './sent';
 import { changeStatus } from './status';
 
 /** The ids of everyone assigned, lowest first. */
@@ -139,7 +140,8 @@ export function splitConversation(
     const thread = await tx
       .select({ id: messages.id, authorCustomerId: messages.authorCustomerId })
       .from(messages)
-      .where(eq(messages.conversationId, sourceId))
+      // A suggestion stays where it was made.
+      .where(and(eq(messages.conversationId, sourceId), sentToCustomer))
       .orderBy(asc(messages.createdAt), asc(messages.id));
     const moving = thread.filter((message) => chosen.includes(message.id));
     if (moving.length !== chosen.length) {

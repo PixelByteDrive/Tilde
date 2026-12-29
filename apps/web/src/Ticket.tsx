@@ -24,10 +24,12 @@ import {
 } from '@/components/ui/message-scroller';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import { useShortcuts } from '@/lib/keys';
 import { strings } from '@tilde/shared/strings';
 import { useCan } from './access';
 import { api, useChange } from './api';
+import { useMe } from './me';
 import { assignChoices } from './assign';
 import { setStatus, useBulk } from './bulk';
 import { Composer } from './Composer';
@@ -85,6 +87,12 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
   );
   const read = useChange((messageId: number) => api(`/conversations/${id}/read`, { messageId }));
   const retry = useChange((messageId: number) => api(`/messages/${messageId}/retry`, {}));
+  const approve = useChange((messageId: number) => api(`/messages/${messageId}/approve`, {}));
+  const discard = useChange((messageId: number) =>
+    api(`/messages/${messageId}/suggestion`, undefined, 'DELETE'),
+  );
+  const suggest = useChange(() => api(`/conversations/${id}/suggestions`, {}));
+  const drafting = useMe().data?.drafting;
 
   const latest = messages.data?.at(-1)?.id;
   const { mutate: markRead } = read;
@@ -115,7 +123,11 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
   const forward = useForward(id);
   const startForward = (messageId?: number) => !forward.isPending && forward.mutate(messageId);
   /** Notes stay with the team, and what was not sent is no part of the conversation. */
-  const sent = messages.data?.filter((m) => m.direction !== 'note' && m.sentStatus !== 'failed');
+  const sent = messages.data?.filter(
+    (m) => m.direction !== 'note' && m.sentStatus !== 'failed' && m.sentStatus !== 'draft',
+  );
+  /** What has been said, without a suggestion waiting to be. */
+  const thread = messages.data?.filter((m) => m.sentStatus !== 'draft') ?? [];
   const last = sent?.at(-1)?.id;
 
   // While tickets are selected in the list, the keys are for those.
@@ -315,7 +327,9 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
               <CustomerSheet ticket={ticket} me={me} />
             </div>
           </div>
-          <Problem error={act.error ?? retry.error} />
+          <Problem
+            error={act.error ?? retry.error ?? approve.error ?? discard.error ?? suggest.error}
+          />
         </header>
         <Separator />
         <div className="min-h-0 flex-1">
@@ -330,16 +344,27 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                         <MessageView
                           message={message}
                           onSplit={
-                            canMergeTickets && canMerge(ticket) && messages.data.length > 1
+                            canMergeTickets &&
+                            canMerge(ticket) &&
+                            thread.length > 1 &&
+                            message.sentStatus !== 'draft'
                               ? () => setSplitting(message.id)
                               : undefined
                           }
                           onRetry={canReply ? () => retry.mutate(message.id) : undefined}
                           onForward={
-                            canReply && message.direction !== 'note'
+                            canReply &&
+                            message.direction !== 'note' &&
+                            message.sentStatus !== 'draft'
                               ? () => startForward(message.id)
                               : undefined
                           }
+                          onApprove={
+                            canReply && !approve.isPending
+                              ? () => approve.mutate(message.id)
+                              : undefined
+                          }
+                          onDiscard={canReply ? () => discard.mutate(message.id) : undefined}
                         />
                       </MessageScrollerItem>
                     ))}
@@ -356,6 +381,19 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
             <Waiting />
           )}
         </div>
+        {drafting && canReply && (
+          <div className="flex justify-end px-4 pt-2">
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={suggest.isPending}
+              onClick={() => suggest.mutate()}
+            >
+              {suggest.isPending && <Spinner data-icon="inline-start" />}
+              {strings.message.suggest}
+            </Button>
+          </div>
+        )}
         <Composer id={id} replyTo={ticket.replyTo} />
       </section>
       <CustomerPanel ticket={ticket} me={me} />
@@ -363,7 +401,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
       {splitting !== undefined && messages.data && (
         <SplitTicket
           ticket={ticket}
-          messages={messages.data}
+          messages={thread}
           first={splitting}
           onClose={() => setSplitting(undefined)}
         />

@@ -10,6 +10,8 @@ Apply migrations with `bun run db:migrate` (`bun run dev` does this for you).
 - Email addresses are stored lowercased.
 - A conversation has `snoozed_until` exactly when its status is `snoozed`.
 - Only outbound messages have a `sent_status`. Only inbound messages have a customer author.
+- A `draft` is an outbound message that is only a suggestion. It has no author or Message-ID, and
+  reads of the conversation leave it out with `sentToCustomer`. See [suggested replies](suggestions.md).
 - An RFC `Message-ID` is stored once across the whole installation, so the same email
   delivered to two mailboxes is kept once.
 

@@ -18,6 +18,7 @@ import { notificationRoutes } from './notifications';
 import { oauthRoutes } from './oauth';
 import { resourceRoutes } from './resources';
 import { roleRoutes } from './roles';
+import { suggestionRoutes } from './suggestions';
 import { uploadRoutes } from './uploads';
 
 const SESSION_LIMIT = 600;
@@ -90,6 +91,7 @@ export async function buildApp(deps: Deps, options: FastifyServerOptions = {}) {
   forwardRoutes(app, deps);
   notificationRoutes(app, deps);
   draftRoutes(app, deps);
+  suggestionRoutes(app, deps);
   uploadRoutes(app, deps);
   mailboxRoutes(app, deps);
   oauthRoutes(app, deps);

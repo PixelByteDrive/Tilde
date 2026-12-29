@@ -80,7 +80,7 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
 
   app.get('/me', async (request) => {
     const { agentId, admin, permissions } = request.principal;
-    const access = { admin, permissions: [...permissions] };
+    const access = { admin, permissions: [...permissions], drafting: !!deps.drafter };
     const agent = (await listAgents(db)).find((a) => a.id === agentId);
     if (!agent) return { agent: null, ...access };
     return { agent: { ...agent, signature: await getSignature(db, agent.id) }, ...access };

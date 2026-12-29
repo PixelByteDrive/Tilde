@@ -34,6 +34,9 @@ interface Props {
   onSplit?: () => void;
   /** Left out for what stays with the team. */
   onForward?: () => void;
+  /** For a suggested reply. Left out when the person may not send mail. */
+  onApprove?: () => void;
+  onDiscard?: () => void;
 }
 
 const LOOK = {
@@ -42,8 +45,10 @@ const LOOK = {
   note: 'bg-note',
 };
 
-export function MessageView({ message, onRetry, onSplit, onForward }: Props) {
+export function MessageView(props: Props) {
+  const { message, onRetry, onSplit, onForward, onApprove, onDiscard } = props;
   const failed = message.sentStatus === 'failed';
+  const suggested = message.sentStatus === 'draft';
   const actions = [
     {
       label: strings.copy.text,
@@ -55,7 +60,9 @@ export function MessageView({ message, onRetry, onSplit, onForward }: Props) {
     onSplit && { label: strings.ticket.split, run: onSplit },
   ].filter((action) => !!action);
   const { author } = message;
-  const label = author?.name ?? author?.email ?? strings.ticket.unknownAuthor;
+  const label = suggested
+    ? strings.message.suggested
+    : (author?.name ?? author?.email ?? strings.ticket.unknownAuthor);
   const who =
     author && message.direction === 'inbound' && message.authorCustomerId !== null ? (
       <PersonLink kind="customer" id={message.authorCustomerId}>
@@ -85,6 +92,7 @@ export function MessageView({ message, onRetry, onSplit, onForward }: Props) {
         className={cn(
           'grid gap-1 rounded-xl border px-3 py-2.5 text-sm leading-[1.45]',
           LOOK[message.direction],
+          suggested && 'border-dashed',
         )}
       >
         <div className="flex justify-between gap-2 text-[12.5px] text-muted-foreground">
@@ -153,10 +161,20 @@ export function MessageView({ message, onRetry, onSplit, onForward }: Props) {
           </AttachmentGroup>
         )}
         {message.sentStatus && (
-          <div className="flex items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <span className={cn('text-xs text-muted-foreground', failed && 'text-destructive')}>
               {strings.message.state[message.sentStatus]}
             </span>
+            {suggested && onDiscard && (
+              <Button variant="ghost" size="xs" onClick={onDiscard}>
+                {strings.message.discard}
+              </Button>
+            )}
+            {suggested && onApprove && (
+              <Button size="xs" onClick={onApprove}>
+                {strings.message.approve}
+              </Button>
+            )}
             {failed && onRetry && (
               <Button variant="outline" size="xs" onClick={onRetry}>
                 {strings.message.sendAgain}
