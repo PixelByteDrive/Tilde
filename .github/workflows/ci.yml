@@ -31,8 +31,24 @@ jobs:
       - run: bun run build
       - run: bun run services
       - run: bun run test:integration
+
+  # The browser tests take the longest, so they are split across two machines.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun run services
       - run: bunx --bun playwright install --with-deps chromium
-      - run: bun run test:e2e
+      - run: bun run test:e2e --shard=${{ matrix.shard }}/2
 
   # The published image, run the way an install runs it.
   image:
