@@ -33,9 +33,12 @@ export function uploadRoutes(app: FastifyInstance, { db, storage }: Deps) {
         async function* counted() {
           for await (const chunk of (request.body ?? []) as AsyncIterable<Buffer>) {
             size += chunk.length;
-            if (size > MAX_FILE_BYTES) throw tooLarge();
-            yield chunk;
+            // The rest is read and thrown away, because refusing while it is still arriving can
+            // leave the connection stuck. Anything far past the limit is cut off.
+            if (size > 2 * MAX_FILE_BYTES) break;
+            if (size <= MAX_FILE_BYTES) yield chunk;
           }
+          if (size > MAX_FILE_BYTES) throw tooLarge();
           // A connection that breaks off can look like the end of the file.
           if (expected !== undefined && size !== expected) {
             throw new Rejected(strings.files.interrupted, 400);

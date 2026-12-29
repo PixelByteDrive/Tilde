@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A file refused for being too large no longer leaves its connection stuck on x64 servers, which
+  could stall whatever was sent next.
 - Roles. Admins can make roles of their own under Settings, Roles, and choose what each allows:
   writing to customers (including forwarding and new/reply drafts), internal notes, assigning,
   resolving, spam and trash, editing details (including marking threading as checked), merging and
