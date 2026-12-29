@@ -106,7 +106,8 @@ can read every mailbox in the domain. Not proposed.
 - OpenID Connect, authorization code with PKCE, for Entra ID and Google.
 - Only the configured organization gets in: check `tid` for Microsoft and `hd` for Google, from the
   validated ID token.
-- **The first sign-in creates the account** for someone whose role is mapped (2c). Anyone else is
+- **The first sign-in creates the account** for someone whose role is mapped (2c), once an admin has
+  opened registration. Anyone else is
   turned away, and no account is made.
 - People are identified by (`tid`, `oid`) or Google's `sub`, never by email, which can change hands.
   An existing account is linked by an address the directory confirms, not an unverified claim.
@@ -140,7 +141,6 @@ privileges are not read or copied; what a role allows is set in Tilde, under Set
   instead. Until then there is none.
 - Losing the last mapped role ends access, sessions and keys. Getting a mapped role again restores
   it. Access an admin removed by hand stays removed.
-- Before any mapping exists, nobody new can sign in. An admin sets them up from their own account.
 - Read at every sign-in and hourly, so a change does not wait for the person to sign in again.
   Someone disabled or deleted in the directory loses access, sessions and keys. A failed sync changes
   nothing.
@@ -151,9 +151,20 @@ privileges are not read or copied; what a role allows is set in Tilde, under Set
 Google's admin roles are meant for running the Admin console, so most support staff will have none
 and cannot get in. The organization creates custom admin roles for them, or sets a default role.
 
+#### Setup comes first
+
+Nobody can register until an admin has set Tilde up:
+
+1. The installer makes the first admin, with a password, as it does now.
+2. That admin connects Microsoft or Google and maps roles.
+3. The admin turns on **Let people register**, which is off until then. It cannot be turned on
+   without a working connection and at least one mapping or a default role.
+
+While it is off, single sign-on works only for accounts that already exist.
+
 ### Data
 
-- `directory_connections`: provider, tenant, client id, sealed secret, default role (none unless set), last sync.
+- `directory_connections`: provider, tenant, client id, sealed secret, default role (none unless set), registration on or off, last sync.
 - `agent_identities`: agent_id, provider, tenant, subject (unique together).
 - `role_mappings`: connection, external role id, name, role_id, position.
 - A source on an agent's role: by hand or synced.
