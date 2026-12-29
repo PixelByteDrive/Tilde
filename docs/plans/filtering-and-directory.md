@@ -1,28 +1,25 @@
 # Plan: mail filtering, and Microsoft 365 and Google Workspace
 
-Status: **draft for review.** Nothing here is built. It adds tables, so it needs agreement first
-(see the working agreements in [PLAN.md](../../PLAN.md)).
-
-Lines marked **Decide** are open questions. Each has the default this plan assumes.
+Status: **draft, updated with answers to the first round of questions.** Nothing here is built. It
+adds tables, so it needs agreement first (see the working agreements in [PLAN.md](../../PLAN.md)).
 
 ## 1. Mail filtering
 
 ### Behaviour
 
-- A filter entry is **allow** or **block**, for one address (`ada@example.org`) or a domain
-  (`example.org`, which covers its subdomains). It applies to every mailbox, or to one.
-- Each mailbox says what happens to senders on no list: **let in** (the default, so blocking is all
-  that filters) or **hold** (only allowed senders get in).
-- The most specific entry wins: an address before a domain, one mailbox before all mailboxes. A tie
-  goes to allow.
-- Both `From` and `Reply-To` are checked, so that a contact form is judged by the visitor. A block on
-  either holds the message. An allow on either lets it in.
-- In a mailbox that holds unknown senders, an answer to mail the team sent still gets in: a valid
-  signed reply address, or a reference to one of our Message-IDs. A block still applies to it.
+- Each shared mailbox is in one of two modes, which an admin can switch at any time:
+  - **Blocklist** (the default): everyone gets in except listed senders.
+  - **Allowlist**: only listed senders get in.
+- Admins keep both lists. Only the one for the current mode applies, and switching keeps both.
+- An entry is an address (`ada@example.org`) or a domain (`example.org`, which covers its
+  subdomains), for one mailbox or for all of them.
+- Both `From` and `Reply-To` are checked, so that a contact form is judged by the visitor. A match on
+  either counts.
+- In allowlist mode, an answer to mail the team sent still gets in: a valid signed reply address, or
+  a reference to one of our Message-IDs.
+- Switching to an empty allowlist would hold all new mail, so the screen says so first.
+- A switch or a new entry affects mail that arrives afterwards. Existing tickets and held mail stay.
 - Sent folder mail and imported history are not filtered.
-
-**Decide:** is this what "either allow or block" means? The other reading is one mode per mailbox
-with one list. Default: the above, which covers both.
 
 ### Held mail
 
@@ -36,7 +33,7 @@ each blocked sender would still become a customer and a ticket.
 
 ### Where it goes
 
-- A pure function (`sender, recipients, entries, policy` → `let in` or `hold`) in `packages/core`,
+- A pure function (`senders, entries, mode` → `let in` or `hold`) in `packages/core`,
   written test first.
 - Called from `ingestMessage` (`apps/worker/src/incoming.ts`), after the account-mail and duplicate
   checks and before `storeIncoming`.
@@ -45,10 +42,10 @@ each blocked sender would still become a customer and a ticket.
 
 ### Data
 
-- `mail_filters`: action, kind, value (lowercased), mailbox_id (null is all), note, created_by.
+- `mail_filters`: list (`allow` or `block`), kind, value (lowercased), mailbox_id (null is all), note, created_by.
 - `held_messages`: mailbox_id, rfc_message_id (unique), raw_mime_ref, from, subject, received_at,
   provider_message_id, filter_id.
-- `mailboxes.unlisted`: `accept` or `hold`.
+- `mailboxes.filter_mode`: `block` or `allow`.
 
 ### Who can use it
 
@@ -60,21 +57,65 @@ the provider's DMARC result could come later.
 
 ## 2. Microsoft 365 and Google Workspace
 
-Three features that share a provider but not permissions. Each can be turned on alone: single
-sign-on, mailboxes, and directory sync. Tilde is self-hosted, so each operator registers an app in
-their own tenant or Cloud project and pastes its IDs into Tilde. Setup documentation is part of the
-work, not an afterthought.
+Three features: mailboxes, single sign-on and role mapping. An organization can use mailboxes
+without the others. Tilde is self-hosted, so each operator registers an app in their own tenant or
+Cloud project and pastes its IDs into Tilde. Setup documentation is part of the work.
 
-### 2a. Single sign-on
+### 2a. Receiving mailboxes
+
+Like Resend: an admin connects the service under Settings, Integrations, and Tilde reads and sends
+through its API. Each is a new `MailTransport` adapter that must pass the contract tests. No IMAP,
+no SMTP AUTH and no mailbox passwords.
+
+#### Exchange Online: Microsoft Graph
+
+- **Connect once** for the organization (tenant, client id, secret or certificate), then add any
+  support address by typing it. Shared mailboxes need no password and no sign-in.
+- App-only `Mail.ReadWrite` (needed to write drafts) and `Mail.Send`, **limited to the support
+  mailboxes** with Exchange's application RBAC. Without the limit the app reaches every mailbox.
+- Receive: list Inbox and Sent Items oldest first after a (time, id) cursor, as the Resend adapter
+  does, and download each message's raw MIME. Poll every 30 to 60 seconds. Push can come later.
+- Send: create a draft from MIME, so that our headers go with it, then send it. Large files are added
+  to the draft through an upload session (up to 150 MB), because a single request is limited to a few
+  MB.
+
+#### Google Workspace: Gmail API
+
+- **Connect once** with the app's client id and secret, then **Add mailbox** and sign in as the
+  support account. Tilde keeps that account's refresh token, which reaches no other mailbox.
+- Scopes `gmail.readonly` and `gmail.send`. Tilde never changes the mailbox.
+- Receive: the history API from a saved `historyId`, and raw messages. A history id usually lasts at
+  least a week. When it has expired, list recent mail again; duplicates are already skipped.
+- Send: upload the MIME, up to 35 MB, which just holds Tilde's 25 MB of attachments.
+- The support address must be a real account. A `support@` that is only a Google Group has no
+  mailbox to read.
+
+The alternative is domain-wide delegation: add mailboxes without signing in to each, with a key that
+can read every mailbox in the domain. Not proposed.
+
+#### Both
+
+- A new `mail_connections` table holds the organization's sealed credentials, and each mailbox points
+  at its connection.
+- Tokens refresh without changing `credentials_ref`, which would restart the worker's watcher.
+- Threading does not depend on the provider keeping our `Message-ID`: the signed reply address and
+  `References` still match, as with Resend. The address uses `+`, so test that it is delivered.
+
+### 2b. Single sign-on and accounts
 
 - OpenID Connect, authorization code with PKCE, for Entra ID and Google.
-- Only the configured tenant gets in: check `tid` for Microsoft and `hd` for Google, from the
+- Only the configured organization gets in: check `tid` for Microsoft and `hd` for Google, from the
   validated ID token.
+- **The first sign-in creates the account**, with the Tilde role from 2c.
 - People are identified by (`tid`, `oid`) or Google's `sub`, never by email, which can change hands.
-- First sign-in links to an existing account only where an admin or directory sync already named that
-  person. An unverified email claim is never enough.
+  An existing account is linked by an address the directory confirms, not an unverified claim.
+- An account whose access an admin removed is not let back in or recreated by signing in.
 - Password sign-in stays. An admin can require single sign-on, keeping at least one admin who can use
-  a password, so that a broken app registration does not lock everyone out.
+  a password.
+
+Everyone who can sign in to Tilde reads every ticket. With accounts made automatically, that is the
+whole organization. To narrow it, require assignment to the app in Entra, or set the app's access in
+the Google Admin console.
 
 Traps in the current code:
 
@@ -84,65 +125,35 @@ Traps in the current code:
 - The session cookie is `SameSite=Strict`. The callback arrives from another site, so the state cookie
   must be `Lax`, and the step from the callback into the app needs a browser test.
 
-**Decide:** does a first sign-in create an account? Default: only for people in a mapped group (2c).
+### 2c. Role mapping
 
-### 2b. Receiving mailboxes
+Only the mapping: an admin says which platform role gives which Tilde role. The platform's own
+privileges are not read or copied; what a role allows is set in Tilde, under Settings, Roles.
 
-| Route | Work | Trade-off |
-| --- | --- | --- |
-| **A. IMAP and SMTP with OAuth** | Small: the `smtp-imap` adapter gets an access token in place of a password | Microsoft needs SMTP AUTH enabled on the mailbox. Google needs the full-mail scope |
-| **B. Graph and Gmail APIs** | Two new adapters | Narrower scopes. Graph limits a MIME send to about 4 MB, and Tilde allows 25 MB of attachments |
-
-PLAN.md orders Graph and Gmail API adapters. **Decide:** default here is **A first**, to lift the
-"cannot be connected yet" limit soonest, and B later if the trade-offs hurt. Both sit behind
-`MailTransport` and must pass the contract tests.
-
-- **Microsoft:** app-only access, limited to the support mailboxes with Exchange's role-based access
-  control for applications. Without that limit the app can reach every mailbox. Shared mailboxes are
-  the usual support address and must be tested early.
-- **Google:** an admin signs in as the support account and Tilde keeps that account's refresh token.
-  The alternative, domain-wide delegation, can reach every mailbox in the domain and is not proposed.
-  A `support@` that is only a Google Group has no inbox: it needs a real account that receives it.
-- Tokens are sealed like mailbox passwords. The worker reopens a mailbox when `credentials_ref`
-  changes, so a rotated refresh token must be saved without restarting the watcher every hour.
-
-Start each provider with a short trial on a real tenant: that our `Message-ID` and `References`
-survive sending, that the Sent folder reads correctly, and that a shared mailbox works.
-
-### 2c. Grouping people by their role on the platform
-
-A sync reads the directory, and an admin maps what it finds to Tilde:
-
-| From | Microsoft | Google |
-| --- | --- | --- |
-| Recommended | App roles assigned to the Tilde app | Groups |
-| Also | Security groups, directory roles | Admin roles, organizational units |
-
-| To | Rule |
+| Platform | Roles read |
 | --- | --- |
-| A Tilde **role** (permissions) | One per person. Mappings are ordered and the first match wins |
-| A Tilde **team** (grouping) | All matches apply |
+| Google Workspace | Admin roles, built-in and custom, including those held through a group |
+| Entra ID | Directory roles, and app roles assigned to the Tilde app |
 
-- Runs at sign-in and on a schedule (default hourly). Google's ID token carries no groups, and
-  Microsoft's drops them past 200, so the sync calls the directory APIs with read-only scopes.
-- Someone removed or disabled in the directory loses access, sessions and keys. A failed or partial
-  sync changes nothing.
+- A person has one Tilde role. Mappings are ordered and the first match wins.
+- Someone with no mapped role gets a default an admin chooses. It starts as a new role with no
+  permissions: they can read, and change nothing.
+- Read at every sign-in and hourly, so a change does not wait for the person to sign in again.
+  Someone disabled or deleted in the directory loses access, sessions and keys. A failed sync changes
+  nothing.
 - The sync never removes the last admin. Mapping something to `admin` asks for confirmation.
-- A synced role or team cannot be edited by hand. Accounts made by hand are left alone.
-- A role that a mapping uses cannot be deleted.
+- A synced role cannot be edited by hand. Accounts made by hand are left alone.
+- A Tilde role that a mapping uses cannot be deleted.
 
-Teams exist in the database and in filters, but **nothing can create one**: there is no screen, API
-write or command. Team management has to come first.
-
-**Decide:** which of the platform's "roles" do you mean, and should they set permissions, teams or
-both? Default: the table above, both.
+Google's admin roles are meant for running the Admin console, so most support staff will have none
+and get the default. To tell them apart, the organization creates custom admin roles for them.
 
 ### Data
 
-- `directory_connections`: provider, tenant, client id, sealed secret, settings, last sync.
+- `directory_connections`: provider, tenant, client id, sealed secret, default role, last sync.
 - `agent_identities`: agent_id, provider, tenant, subject (unique together).
-- `directory_mappings`: connection, kind, external id, name, role_id, team_id, position.
-- A source on `team_members` and on an agent's role: by hand or synced.
+- `role_mappings`: connection, external role id, name, role_id, position.
+- A source on an agent's role: by hand or synced.
 
 ## 3. Order of work
 
@@ -150,28 +161,28 @@ Each step is a branch and pull request, or a few, under about 500 changed lines.
 
 | # | Step | Done when |
 | --- | --- | --- |
-| 1 | Filter matching and ingest | A blocked sender's mail is held, and nothing reacts to it |
-| 2 | Filter screens and API | An admin can block from a ticket and release a held message |
-| 3 | OAuth plumbing and Microsoft 365 mailbox | Mail goes both ways on a real shared mailbox |
-| 4 | Google Workspace mailbox | The same on a Workspace account |
-| 5 | Single sign-on | Someone in the tenant signs in, and anyone else cannot |
-| 6 | Team management | Admins create teams and assign people and tickets to them |
-| 7 | Directory sync and mappings | A group change in the directory shows in Tilde |
+| 1 | Filter modes, matching and ingest | In either mode the right mail is held, and nothing reacts to it |
+| 2 | Filter screens and API | An admin can switch modes, block from a ticket and release a held message |
+| 3 | Organization connections and the Graph adapter | Mail goes both ways on a real shared mailbox |
+| 4 | Gmail API adapter | The same on a Workspace account |
+| 5 | Single sign-on with account creation | Someone in the organization signs in, and anyone else cannot |
+| 6 | Role mapping and sync | A role change in the directory shows in Tilde |
 
-Filtering depends on none of the rest. Step 7 needs 5 and 6.
+Filtering depends on none of the rest. Step 6 needs 5.
 
-**Testing.** CI has no tenants, so token and directory URLs are configurable and point at fakes, as
-Resend's `apiUrl` does. Steps 3, 4, 5 and 7 also need a manual check against a real Microsoft 365
-tenant and Workspace domain. **Needed from you:** a test tenant of each, or someone who will run the
-checks.
+**Testing.** CI has no tenants, so token and API URLs are configurable and point at fakes, as
+Resend's `apiUrl` does. Steps 3 to 6 also need a manual check against a real Microsoft 365 tenant and
+Workspace domain. **Needed from you:** a test tenant of each, or someone who will run the checks.
 
-## To confirm before building
+## To check on real tenants first
 
-Read from search results on 2026-12-29, not tried:
+Start steps 3 and 4 with a short trial of each.
 
-- [Exchange application RBAC](https://learn.microsoft.com/Exchange/permissions-exo/application-rbac)
-  limits app-only mail access. At least one report says it did not limit Graph, so test the limit.
-- SMTP with app-only OAuth needs `SMTP.SendAsApp` or an RBAC assignment. Shared mailbox support for
-  this flow was not confirmed.
-- Graph's [MIME send](https://learn.microsoft.com/en-us/graph/outlook-send-mime-message) size limit.
-- That an app marked Internal in Workspace needs no Google verification for mail scopes.
+- **Large attachments from a shared mailbox.** Microsoft's
+  [large attachment guide](https://learn.microsoft.com/en-us/graph/outlook-large-attachments) warns of
+  a known issue with upload sessions there. This is the largest risk in the Graph route.
+- That Exchange's
+  [application RBAC](https://learn.microsoft.com/Exchange/permissions-exo/application-rbac) really
+  limits Graph. At least one report says it did not.
+- What Exchange and Gmail do to our `Message-ID`, and that sent mail appears once in Tilde.
+- That an app marked Internal in Workspace needs no Google verification for these scopes.
