@@ -137,7 +137,7 @@ test('a tab in the background still asks what is new, and nothing else', async (
   await page.evaluate(`
     for (const [name, value] of [['hidden', true], ['visibilityState', 'hidden']])
       Object.defineProperty(document, name, { configurable: true, get: () => value });
-    document.dispatchEvent(new Event('visibilitychange'));`);
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));`);
   await page.waitForTimeout(1000);
   const asked: string[] = [];
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));

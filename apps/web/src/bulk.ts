@@ -102,7 +102,14 @@ export function useBulk() {
           duration: why ? 12_000 : 8000,
           action:
             changes.length > 0
-              ? { label: strings.common.undo, onClick: () => undo.mutate({ changes, tickets }) }
+              ? {
+                  label: strings.common.undo,
+                  onClick: (event) => {
+                    // Otherwise Sonner removes this toast 200 ms later, taking Undone down with it.
+                    event.preventDefault();
+                    if (!undo.isPending) undo.mutate({ changes, tickets });
+                  },
+                }
               : undefined,
         },
       );
