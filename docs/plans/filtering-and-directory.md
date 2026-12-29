@@ -107,8 +107,7 @@ can read every mailbox in the domain. Not proposed.
 - Only the configured organization gets in: check `tid` for Microsoft and `hd` for Google, from the
   validated ID token.
 - **The first sign-in creates the account** for someone whose role is mapped (2c), once an admin has
-  opened registration. Anyone else is
-  turned away, and no account is made.
+  opened registration. Anyone else is turned away, and no account is made.
 - People are identified by (`tid`, `oid`) or Google's `sub`, never by email, which can change hands.
   An existing account is linked by an address the directory confirms, not an unverified claim.
 - An account whose access an admin removed is not let back in or recreated by signing in.
@@ -164,7 +163,8 @@ While it is off, single sign-on works only for accounts that already exist.
 
 ### Data
 
-- `directory_connections`: provider, tenant, client id, sealed secret, default role (none unless set), registration on or off, last sync.
+- `directory_connections`: provider, tenant, client id, sealed secret, default role (none unless set),
+  registration on or off, last sync.
 - `agent_identities`: agent_id, provider, tenant, subject (unique together).
 - `role_mappings`: connection, external role id, name, role_id, position.
 - A source on an agent's role: by hand or synced.
