@@ -13,7 +13,7 @@ export function sendOutcome(error: unknown): 'retry' | 'permanent' | 'unknown' {
   // Failures from before a connection was ready. A later drop or timeout is not in this list,
   // because it can happen after the server has taken the message.
   const notConnected =
-    /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|Greeting never received|Connection timeout/;
+    /ECONNREFUSED|ConnectionRefused|Unable to connect|ENOTFOUND|EHOSTUNREACH|ENETUNREACH|Greeting never received|Connection timeout/;
   if (code === 'EDNS' || code === 'ETLS' || notConnected.test(message ?? '')) return 'retry';
   return code === 'EAUTH' ? 'permanent' : 'unknown';
 }

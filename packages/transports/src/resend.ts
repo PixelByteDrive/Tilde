@@ -1,4 +1,5 @@
 import { strings } from '@tilde/shared/strings';
+import { readRaw } from './http';
 import { ConnectionProblem } from './problem';
 import { sendSmtp, type ServerConfig, verifySmtp } from './smtp';
 import type { InboundMessage, MailTransport } from './types';
@@ -72,22 +73,6 @@ const positionOf = (email: Received): Position => {
   if (Number.isNaN(at)) throw new Error('Resend: unreadable date');
   return { at, id: email.id };
 };
-
-/** The body up to `limit` bytes. An oversized one is cut down to its headers. */
-async function readRaw(response: Response, limit: number) {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  // Leaving the loop early cancels the download.
-  for await (const chunk of response.body!) {
-    chunks.push(chunk);
-    size += chunk.length;
-    if (size > limit) break;
-  }
-  const raw = Buffer.concat(chunks);
-  if (size <= limit) return { raw, oversized: false };
-  const end = raw.indexOf('\r\n\r\n');
-  return { raw: raw.subarray(0, end < 0 ? limit : end + 4), oversized: true };
-}
 
 /** Reads one thing from the API. Null for something that no longer exists. */
 async function get<T>({ apiKey, apiUrl = API_URL }: ResendConfig, path: string): Promise<T | null> {

@@ -191,8 +191,24 @@ export async function insertMailbox(db: Db, values: typeof mailboxes.$inferInser
   return mailbox;
 }
 
-export async function setCredentials(db: Db, id: number, credentialsRef: string) {
-  await db.update(mailboxes).set({ credentialsRef }).where(eq(mailboxes.id, id));
+/** With `previous`, only replaces that one. False if something else is there now. */
+export async function setCredentials(
+  db: Db,
+  id: number,
+  credentialsRef: string,
+  previous?: string,
+) {
+  const rows = await db
+    .update(mailboxes)
+    .set({ credentialsRef })
+    .where(
+      and(
+        eq(mailboxes.id, id),
+        previous === undefined ? undefined : eq(mailboxes.credentialsRef, previous),
+      ),
+    )
+    .returning({ id: mailboxes.id });
+  return rows.length > 0;
 }
 
 /** The name shown as the sender of mail from this address. Null shows the address alone. */
@@ -208,6 +224,11 @@ export async function setFromName(db: Db, id: number, fromName: string | null) {
 /** Mailboxes that have been given credentials. */
 export function connectedMailboxes(db: Db) {
   return db.select().from(mailboxes).where(isNotNull(mailboxes.credentialsRef));
+}
+
+export async function findMailbox(db: Db, address: string) {
+  const [mailbox] = await db.select().from(mailboxes).where(eq(mailboxes.address, address));
+  return mailbox ?? null;
 }
 
 export async function getMailbox(db: Db, id: number) {

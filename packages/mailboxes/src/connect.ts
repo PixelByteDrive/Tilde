@@ -1,17 +1,28 @@
 import { Rejected } from '@tilde/core';
-import { type Db, getMailbox, insertMailbox, saveSyncCursor, setCredentials } from '@tilde/db';
+import {
+  type Db,
+  findMailbox,
+  getMailbox,
+  insertMailbox,
+  saveSyncCursor,
+  setCredentials,
+} from '@tilde/db';
 import type { Storage } from '@tilde/storage';
 import {
   ConnectionProblem,
   type Folder,
   type MailTransport,
   type ResendConfig,
-  resendTransport,
-  smtpImapTransport,
-  type SmtpImapConfig,
 } from '@tilde/transports';
 import { strings } from '@tilde/shared/strings';
-import { openCredentials, openTransport, saveCredentials } from './credentials';
+import {
+  type MailboxSettings,
+  openCredentials,
+  openTransport,
+  saveCredentials,
+  spoolOf,
+  transportFor,
+} from './credentials';
 
 export interface MailboxDeps {
   db: Db;
@@ -69,9 +80,6 @@ export async function connectMailbox(
   }
 }
 
-export type MailboxSettings =
-  { type: 'resend'; config: ResendConfig } | { type: 'smtp-imap'; config: SmtpImapConfig };
-
 /**
  * Checks the settings against the mail servers, then saves the mailbox. Nothing is saved when
  * they do not work. The running worker picks it up within a minute.
@@ -81,16 +89,9 @@ export async function addMailbox(
   { address, settings, start }: { address: string; settings: MailboxSettings; start: Start },
 ) {
   if (!secretKey) throw new Rejected(strings.errors.setSecretKey);
-  const transport =
-    settings.type === 'resend'
-      ? resendTransport(settings.config)
-      : smtpImapTransport(settings.config);
-  try {
-    await transport.verify();
-  } catch (error) {
-    if (error instanceof ConnectionProblem) throw new Rejected(error.message, 400);
-    throw error;
-  }
+  // A new Postmark mailbox has nothing waiting, whatever its spool is to be called.
+  const transport = transportFor(settings, storage, 'new');
+  await verify(transport);
   const syncCursor = await startingState(transport, start);
   return insertMailbox(db, {
     address: address.toLowerCase(),
@@ -98,6 +99,40 @@ export async function addMailbox(
     credentialsRef: await saveCredentials(storage, secretKey, settings.config),
     syncCursor,
   });
+}
+
+async function verify(transport: MailTransport) {
+  try {
+    await transport.verify();
+  } catch (error) {
+    if (error instanceof ConnectionProblem) throw new Rejected(error.message, 400);
+    throw error;
+  }
+}
+
+/**
+ * Connects a mailbox someone has signed in to. One already connected the same way gets the new
+ * sign-in and carries on where it was.
+ */
+export async function signInMailbox(
+  deps: MailboxDeps,
+  input: { address: string; settings: MailboxSettings; start: Start },
+) {
+  const { db, storage, secretKey } = deps;
+  const address = input.address.toLowerCase();
+  const existing = await findMailbox(db, address);
+  if (!existing) return addMailbox(deps, input);
+  if (existing.transportType !== input.settings.type) {
+    throw new Rejected(strings.errors.alreadyConnected(address));
+  }
+  if (!secretKey) throw new Rejected(strings.errors.setSecretKey);
+  await verify(transportFor(input.settings, storage, spoolOf(existing.id)));
+  await setCredentials(
+    db,
+    existing.id,
+    await saveCredentials(storage, secretKey, input.settings.config),
+  );
+  return existing;
 }
 
 /** Saves the signing secret of a Resend mailbox's webhook. The worker reopens it within a minute. */

@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { transportContract } from './contract';
 import { resendReceiving, resendTransport, type ResendConfig } from './resend';
+import { received } from './testing';
 
 // A stand-in for the receiving API. Mail leaves over SMTP to Mailpit.
 interface Email {
@@ -107,24 +108,7 @@ function harness(overrides: Partial<ResendConfig> = {}) {
   return { transport, deliver };
 }
 
-async function mailpit(path: string) {
-  const response = await fetch(`http://127.0.0.1:8026/api/v1/${path}`);
-  if (!response.ok) throw new Error(`Mailpit: HTTP ${response.status}`);
-  return response;
-}
-
-transportContract('resend', () => ({
-  ...harness(),
-  received: (message) =>
-    vi.waitFor(async () => {
-      const query = encodeURIComponent(`subject:"${message.subject}"`);
-      const found = (await (await mailpit(`search?query=${query}`)).json()) as {
-        messages: { ID: string }[];
-      };
-      expect(found.messages).toHaveLength(1);
-      return (await mailpit(`message/${found.messages[0]!.ID}/raw`)).text();
-    }),
-}));
+transportContract('resend', () => ({ ...harness(), received }));
 
 describe('resend', () => {
   it('works through a backlog longer than one page, leaving other addresses alone', async () => {

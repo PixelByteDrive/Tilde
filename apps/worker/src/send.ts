@@ -69,7 +69,7 @@ export async function deliver(deps: SenderDeps, messageId: number, lastAttempt =
         .select()
         .from(mailboxes)
         .where(eq(mailboxes.address, outbound.from.address));
-      const transport = await openTransport(mailbox!, storage, deps.secretKey);
+      const transport = await openTransport(mailbox!, storage, deps.secretKey, db);
       const mail = { ...outbound, attachments: await readFiles(storage, outbound.attachments) };
       attempted = true;
       result = await transport.send(mail);

@@ -1029,6 +1029,23 @@ export const strings = {
       `Cannot make a secure connection to the ${server} server. Check its port and security.`,
     serverUnreachable: (server: string) =>
       `Cannot reach the ${server} server. Check its name and port.`,
+    postmarkBadToken: 'Postmark refused the token. Use the server API token.',
+    postmarkSilent: 'Cannot reach Postmark. Try again in a moment.',
+    postmarkNoRawEmail: 'Turn on “Include raw email content” for this inbound webhook in Postmark',
+    mailgunRefused: 'Mailgun refused the API key or the domain. Check both, and the region.',
+    mailgunSilent: 'Cannot reach Mailgun. Try again in a moment.',
+    sesBucketRefused: 'Amazon S3 refused. Check the keys, the region, the bucket and its policy.',
+    sesSendRefused: 'Amazon SES refused. Check that the keys may send email in this region.',
+    sesSilent: 'Cannot reach Amazon. Try again in a moment.',
+    microsoftRefused: (address: string) =>
+      `Microsoft did not allow reading ${address}. The account that signed in needs access to that mailbox.`,
+    microsoftSilent: 'Cannot reach Microsoft. Try again in a moment.',
+    gmailRefused:
+      'Google did not allow reading the mailbox. Allow everything asked for when signing in.',
+    gmailSilent: 'Cannot reach Google. Try again in a moment.',
+    signInExpired: 'The sign-in is no longer valid. Connect the mailbox again under Settings.',
+    signInUnreachable: 'Cannot sign in right now. Try again in a moment.',
+    unknownTransport: 'This version of Tilde cannot open that kind of mailbox',
     sendInterrupted: 'Sending was interrupted. The message may or may not have been delivered.',
   },
 

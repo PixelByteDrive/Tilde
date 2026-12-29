@@ -11,6 +11,9 @@
     "nodemailer": "^11.3.0"
   },
   "devDependencies": {
-    "@types/nodemailer": "^8.0.2"
+    "@tilde/storage": "workspace:*",
+    "@types/mailparser": "^3.4.6",
+    "@types/nodemailer": "^8.0.2",
+    "mailparser": "^3.15.13"
   }
 }

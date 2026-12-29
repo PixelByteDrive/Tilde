@@ -133,7 +133,7 @@ export function startIngest(
 
   async function watch(mailbox: Mailbox) {
     const { id, credentialsRef } = mailbox;
-    const transport = await open(mailbox, deps.storage, deps.secretKey);
+    const transport = await open(mailbox, deps.storage, deps.secretKey, deps.db);
     let running: Promise<void> | undefined;
     let again = false;
     let closed = false;
