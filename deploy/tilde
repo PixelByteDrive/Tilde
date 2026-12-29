@@ -96,7 +96,9 @@ back_up() { # [folder, relative to where you ran the command]
 
 status() {
   say "Tilde $(setting TILDE_VERSION) in $PWD"
-  say "https://$(setting TILDE_DOMAIN)"
+  port="$(setting HTTPS_PORT)"
+  case "$port" in '' | 443) port='' ;; *) port=":$port" ;; esac
+  say "https://$(setting TILDE_DOMAIN)$port"
   compose ps
 }
 

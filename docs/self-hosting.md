@@ -25,6 +25,11 @@ it, download it first and run `sh install.sh`.
 Copy `tilde/deploy/.env` somewhere safe off the server. Without `TILDE_SECRET_KEY` a restored
 backup cannot read its mailbox passwords.
 
+If something else on the server already uses port 80 or 443, the installer picks another one
+(from 8080 or 8443 up), saves it as `HTTP_PORT` or `HTTPS_PORT` in `deploy/.env`, and tells you the
+address to open. With a real domain, ports 80 and 443 still have to reach Tilde for it to get a
+certificate, for example by forwarding them from the web server that holds them.
+
 Before real customers write in, read [deliverability](deliverability.md).
 
 ## The `tilde` command
