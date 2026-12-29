@@ -22,3 +22,4 @@ export * from './signatures';
 export * from './bulk';
 export * from './forward';
 export * from './notifications';
+export * from './filters';

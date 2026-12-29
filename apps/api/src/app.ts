@@ -10,6 +10,7 @@ import { authRoutes, SESSION_COOKIE } from './auth';
 import { bulkRoutes } from './bulk';
 import { conversationRoutes } from './conversations';
 import { draftRoutes } from './drafts';
+import { filterRoutes } from './filters';
 import { checkAccess, type Deps, handleErrors, requireAccessRules, withinLimit } from './http';
 import { forwardRoutes } from './forward';
 import { inboundRoutes } from './inbound';
@@ -91,6 +92,7 @@ export async function buildApp(deps: Deps, options: FastifyServerOptions = {}) {
   draftRoutes(app, deps);
   uploadRoutes(app, deps);
   mailboxRoutes(app, deps);
+  filterRoutes(app, deps);
   inboundRoutes(app, deps);
   resourceRoutes(app, deps);
   roleRoutes(app, deps);

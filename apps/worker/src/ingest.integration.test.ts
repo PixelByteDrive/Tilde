@@ -1,4 +1,5 @@
 import {
+  addFilter,
   attachments,
   changeStatus,
   conversations,
@@ -6,8 +7,12 @@ import {
   customers,
   events,
   getConversation,
+  heldMessages,
+  listHeld,
   mailboxes,
   messages,
+  releaseHeld,
+  setFilterMode,
   unreadConversationIds,
   createAgent,
 } from '@tilde/db';
@@ -537,5 +542,95 @@ describe('the Sent folder after connecting', () => {
       { status: 'open' },
       { subject: 'Outreach', status: 'closed' },
     ]);
+  });
+});
+
+describe('filtering', () => {
+  const from = (address: string, headers: Record<string, string> = {}, to = 'x@example.com') =>
+    inbound(mime({ From: address, To: to, Subject: 'Hi', 'Message-ID': newId(), ...headers }));
+  const heldIn = async (mailboxId: number) =>
+    (await listHeld(test.db, { limit: 200 })).filter((h) => h.mailboxId === mailboxId);
+  const eventCount = () => test.db.$count(events);
+
+  it('holds a blocked sender: no ticket, no customer and no event', async () => {
+    const mailbox = await createMailbox();
+    const sender = person();
+    await addFilter(test.db, { list: 'block', value: sender, mailboxId: mailbox.id });
+    const before = await eventCount();
+    const mail = from(sender);
+
+    expect(await ingestMessage(deps(), mailbox, mail)).toBeNull();
+    // Fetched again, it is not held twice.
+    expect(await ingestMessage(deps(), mailbox, mail)).toBeNull();
+
+    expect(await conversationsOf(mailbox.id)).toHaveLength(0);
+    expect(await heldIn(mailbox.id)).toMatchObject([{ sender, subject: 'Hi', matched: sender }]);
+    expect(await eventCount()).toBe(before);
+    expect(await test.db.$count(customers, eq(customers.primaryEmail, sender))).toBe(0);
+  });
+
+  it('lets only the allowlist in, and answers to what the team sent', async () => {
+    const mailbox = await createMailbox();
+    const friend = person();
+    await addFilter(test.db, { list: 'allow', value: friend, mailboxId: mailbox.id });
+    // While the mailbox uses the blocklist, the allowlist changes nothing.
+    expect(await ingestMessage(deps(), mailbox, from(person()))).not.toBeNull();
+    await setFilterMode(test.db, mailbox.id, 'allow');
+
+    expect(await ingestMessage(deps(), mailbox, from(friend))).not.toBeNull();
+    expect(await ingestMessage(deps(), mailbox, from(person()))).toBeNull();
+
+    const sent = newId();
+    const outgoing = from(mailbox.address, { 'Message-ID': sent }, person());
+    await ingestMessage(deps(), mailbox, outgoing, 'live-sent');
+    const answer = from(person(), { 'In-Reply-To': sent });
+    expect(await ingestMessage(deps(), mailbox, answer)).not.toBeNull();
+
+    const secret = deriveKey(secretKey, 'threading').toString('hex');
+    const signed = replyAddress(mailbox.address, 999_999, secret);
+    expect(await ingestMessage(deps(), mailbox, from(person(), {}, signed))).not.toBeNull();
+
+    expect(await heldIn(mailbox.id)).toMatchObject([{ matched: null }]);
+  });
+
+  it('does not take a reference to a customer’s own mail as an answer', async () => {
+    const mailbox = await createMailbox();
+    const first = newId();
+    await ingestMessage(deps(), mailbox, from(person(), { 'Message-ID': first }));
+    await setFilterMode(test.db, mailbox.id, 'allow');
+    const stranger = from(person(), { 'In-Reply-To': first });
+    expect(await ingestMessage(deps(), mailbox, stranger)).toBeNull();
+  });
+
+  it('judges a contact form by the visitor', async () => {
+    const mailbox = await createMailbox();
+    const visitor = person();
+    await addFilter(test.db, { list: 'block', value: visitor });
+    const form = from(mailbox.address, { 'Reply-To': visitor }, mailbox.address);
+    expect(await ingestMessage(deps(), mailbox, form)).toBeNull();
+    expect(await heldIn(mailbox.id)).toMatchObject([{ sender: visitor }]);
+  });
+
+  it('does not filter imported history', async () => {
+    const mailbox = await createMailbox();
+    await setFilterMode(test.db, mailbox.id, 'allow');
+    const old = from(person());
+    expect(await ingestMessage(deps(), mailbox, old, 'import-inbox')).not.toBeNull();
+  });
+
+  it('files released mail on the next run, even with the mail server away', async () => {
+    const mailbox = await createMailbox();
+    const sender = person();
+    await addFilter(test.db, { list: 'block', value: sender, mailboxId: mailbox.id });
+    await ingestMessage(deps(), mailbox, from(sender));
+    const [held] = await heldIn(mailbox.id);
+
+    expect(await releaseHeld(test.db, held!.id)).toBe(mailbox.id);
+    expect(await heldIn(mailbox.id)).toHaveLength(0);
+    // The mailbox has no cursor, so nothing is asked of a server.
+    await syncMailbox(deps(), mailbox.id, undefined as never);
+
+    expect(await conversationsOf(mailbox.id)).toMatchObject([{ status: 'open' }]);
+    expect(await test.db.$count(heldMessages, eq(heldMessages.id, held!.id))).toBe(0);
   });
 });

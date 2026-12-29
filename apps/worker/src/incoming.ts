@@ -1,12 +1,17 @@
 import {
   conversationExists,
   type Db,
+  filtersFor,
   findReferenced,
+  holdMessage,
+  isHeld,
   type IncomingMail,
   isStored,
   ownAddresses,
+  refersToSent,
   storeIncoming,
 } from '@tilde/db';
+import { screen } from '@tilde/core';
 import { clean } from '@tilde/shared/files';
 import { deriveKey, type Storage } from '@tilde/storage';
 import { accountMark, decideThread, parseEmail, verifyReplyAddress } from '@tilde/threading';
@@ -22,7 +27,8 @@ export interface IngestDeps {
   secretKey: string | undefined;
 }
 
-export type Source = 'live' | 'live-sent' | 'import-inbox' | 'import-sent';
+/** `released` is held mail an admin let in, which is filed like new mail but not filtered again. */
+export type Source = 'live' | 'live-sent' | 'import-inbox' | 'import-sent' | 'released';
 
 const UNKNOWN_SENDER = 'unknown-sender@invalid';
 /** Longer ids do not fit in the database index. */
@@ -63,6 +69,7 @@ export async function ingestMessage(
       email.messageId && usable(email.messageId) ? clean(email.messageId, MAX_ID_LENGTH) : hashId;
     // Covers refetched mail and our own replies coming back.
     if (await isStored(db, rfcMessageId)) return null;
+    if (source !== 'released' && (await isHeld(db, mailbox.id, rfcMessageId))) return null;
 
     const own = mailbox.address;
     const isOwn = (address: string) =>
@@ -88,6 +95,42 @@ export async function ingestMessage(
 
     const inReplyTo = email.inReplyTo.filter(usable).slice(-100);
     const references = email.references.filter(usable).slice(-100);
+
+    /** What keeps this mail out, or null to let it in. */
+    async function caughtBy(senders: string[]) {
+      const { mode, entries } = await filtersFor(db, mailbox.id);
+      const caught = screen(senders, entries, mode);
+      if (!caught || mode === 'block') return caught;
+      // An answer to the team gets in, though its writer is on no list.
+      const answers =
+        [...email.to, ...email.cc, ...email.deliveredTo].some(
+          (a) => verifyReplyAddress(a, own, secret) !== null,
+        ) || (await refersToSent(db, [...inReplyTo, ...references]));
+      return answers ? null : caught;
+    }
+
+    // Only new mail in the inbox. History and what the team sent are not filtered.
+    if (source === 'live') {
+      const senders = [email.from, replyTo].filter(
+        (a): a is string => !!a && validAddress(a) && !isOurs(a),
+      );
+      // Mail from nobody but ourselves is ours to keep.
+      const caught = senders.length === 0 && fromOwn ? null : await caughtBy(senders);
+      if (caught) {
+        await holdMessage(db, {
+          mailboxId: mailbox.id,
+          rfcMessageId,
+          ...stored,
+          oversized: message.oversized,
+          sender: clean(writer ?? UNKNOWN_SENDER, 320),
+          subject: clean(email.subject, 1000),
+          matched: caught.entry,
+          receivedAt: message.receivedAt,
+        });
+        return null;
+      }
+    }
+
     const known = await findReferenced(db, [...inReplyTo, ...references]);
     const decision = decideThread(
       { ...email, inReplyTo, references },

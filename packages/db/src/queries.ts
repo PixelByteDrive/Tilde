@@ -206,6 +206,7 @@ export const listMailboxes = (db: Executor) =>
       id: mailboxes.id,
       address: mailboxes.address,
       fromName: mailboxes.fromName,
+      filterMode: mailboxes.filterMode,
       transportType: mailboxes.transportType,
       importing: sql<boolean>`coalesce(${mailboxes.syncCursor} like '%"import":%', false)`,
       // Written to match the conversations_recent index, which finds it without a scan.

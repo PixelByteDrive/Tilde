@@ -1,5 +1,5 @@
-import { Rejected } from '@tilde/core';
-import { getMailbox, listMailboxes, setFromName } from '@tilde/db';
+import { FILTER_MODES, Rejected } from '@tilde/core';
+import { getMailbox, listMailboxes, setFilterMode, setFromName } from '@tilde/db';
 import {
   addMailbox,
   type MailboxSettings,
@@ -45,14 +45,18 @@ const newMailbox = z.discriminatedUnion('type', [
   }),
 ]);
 
-const sender = z.strictObject({
-  fromName: z
-    .string()
-    .trim()
-    .max(100)
-    // A line break would start a new mail header.
-    .regex(/^[^\p{Cc}]*$/u, strings.errors.badSenderName),
-});
+const change = z
+  .strictObject({
+    fromName: z
+      .string()
+      .trim()
+      .max(100)
+      // A line break would start a new mail header.
+      .regex(/^[^\p{Cc}]*$/u, strings.errors.badSenderName),
+    filterMode: z.enum(FILTER_MODES),
+  })
+  .partial()
+  .refine((body) => Object.keys(body).length > 0);
 
 function settingsOf(body: z.infer<typeof newMailbox>): MailboxSettings {
   const { address } = body;
@@ -80,11 +84,12 @@ export function mailboxRoutes(app: FastifyInstance, { db, storage, secretKey }: 
 
   app.patch(
     '/mailboxes/:id',
-    { config, schema: { params: idParams, body: sender } },
+    { config, schema: { params: idParams, body: change } },
     async (request, reply) => {
       const { id } = request.params as z.infer<typeof idParams>;
-      const { fromName } = request.body as z.infer<typeof sender>;
-      await setFromName(db, id, fromName || null);
+      const { fromName, filterMode } = request.body as z.infer<typeof change>;
+      if (fromName !== undefined) await setFromName(db, id, fromName || null);
+      if (filterMode !== undefined) await setFilterMode(db, id, filterMode);
       return reply.code(204).send();
     },
   );

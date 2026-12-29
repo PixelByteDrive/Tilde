@@ -49,6 +49,8 @@ export interface Mailbox {
   address: string;
   /** Shown as the sender of its mail. */
   fromName: string | null;
+  /** `block` keeps the blocklist out. `allow` lets only the allowlist in. */
+  filterMode: 'block' | 'allow';
   transportType: string;
   /** Its history is still being brought in. */
   importing: boolean;
@@ -215,4 +217,24 @@ export interface BulkResult {
   error?: string;
   /** Left out when nothing changed. */
   undo?: BulkUndo;
+}
+
+export interface MailFilter {
+  id: number;
+  list: 'block' | 'allow';
+  /** An address or a domain. */
+  value: string;
+  /** Null applies to every mailbox. */
+  mailboxId: number | null;
+}
+
+/** Mail a filter kept out. */
+export interface Held {
+  id: number;
+  mailboxId: number;
+  sender: string;
+  subject: string;
+  /** The blocklist entry that caught it. Null is a sender who is not on the allowlist. */
+  matched: string | null;
+  receivedAt: string;
 }

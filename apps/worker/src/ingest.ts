@@ -1,4 +1,4 @@
-import { connectedMailboxes, getMailbox, saveSyncCursor } from '@tilde/db';
+import { connectedMailboxes, getMailbox, releasedFor, removeHeld, saveSyncCursor } from '@tilde/db';
 import { type Mailbox, openTransport, type SyncState } from '@tilde/mailboxes';
 import type { Folder, InboundMessage, MailTransport } from '@tilde/transports';
 import { type IngestDeps, ingestMessage } from './incoming';
@@ -17,7 +17,10 @@ export async function syncMailbox(
   stopped: () => boolean = () => false,
 ) {
   const mailbox = await getMailbox(deps.db, mailboxId);
-  if (!mailbox?.syncCursor) return;
+  if (!mailbox) return;
+  // First, so that it does not wait on a mail server that is down.
+  await fileReleased(deps, mailbox);
+  if (!mailbox.syncCursor) return;
   let saved = mailbox.syncCursor;
   const state = JSON.parse(saved) as SyncState;
 
@@ -61,6 +64,21 @@ export async function syncMailbox(
     await save();
   } else {
     await follow('sent');
+  }
+}
+
+/** Files the held mail an admin has let in. */
+async function fileReleased(deps: IngestDeps, mailbox: Mailbox) {
+  for (const held of await releasedFor(deps.db, mailbox.id)) {
+    const message = {
+      providerMessageId: held.providerMessageId,
+      receivedAt: held.receivedAt,
+      raw: await deps.storage.get(held.rawMimeRef),
+      oversized: held.oversized,
+    };
+    // Should it throw, the row stays and the next run tries again.
+    await ingestMessage(deps, mailbox, message, 'released');
+    await removeHeld(deps.db, held.id);
   }
 }
 

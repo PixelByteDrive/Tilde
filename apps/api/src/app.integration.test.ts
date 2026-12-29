@@ -7,6 +7,7 @@ import {
   createRule,
   events,
   getRole,
+  holdMessage,
   insertMailbox,
   messages,
   revokeApiKey,
@@ -216,6 +217,7 @@ it('starts a new ticket by writing to someone, once', async () => {
     id: mailboxId,
     address: expect.stringContaining('@'),
     fromName: null,
+    filterMode: 'block',
     transportType: 'smtp-imap',
     importing: false,
     lastActivity: expect.stringMatching(/^\d{4}-.*Z$/),
@@ -856,6 +858,7 @@ it('connects a mailbox once its settings work, for admins only', async () => {
     id: expect.any(Number),
     address,
     fromName: null,
+    filterMode: 'block',
     transportType: 'smtp-imap',
     importing: false,
     lastActivity: null,
@@ -930,4 +933,64 @@ it('wakes the worker for a signed Resend webhook, and nothing else', async () =>
   expect((await send()).statusCode).toBe(204);
   await expect.poll(() => heard).toEqual([String(id)]);
   listener.disconnect();
+});
+
+it('lets admins filter mail and release what was held, and nobody else', async () => {
+  const boss = await createAgent(test.db, {
+    email: `${randomUUID()}@example.com`,
+    name: 'Boss',
+    role: 'admin',
+    password,
+  });
+  const admin = {
+    authorization: `Bearer ${(await createApiKey(test.db, { name: 'f', agentId: boss.id })).key}`,
+  };
+  const send = (method: 'POST' | 'PATCH' | 'DELETE', url: string, payload?: object) =>
+    app.inject({ method, url, headers: admin, payload });
+  const read = async (url: string) => (await app.inject({ url, headers: admin })).json().items;
+  for (const url of ['/filters', '/held']) expect((await get(url)).statusCode).toBe(403);
+  expect((await post('/filters', { list: 'block', value: 'x.example' })).statusCode).toBe(403);
+
+  const { mailboxId } = await test.seed();
+  const added = { list: 'allow', value: '@Example.ORG', mailboxId };
+  expect((await send('POST', '/filters', added)).statusCode).toBe(204);
+  expect((await send('POST', '/filters', added)).statusCode).toBe(204);
+  expect((await send('POST', '/filters', { list: 'block', value: 'ada' })).statusCode).toBe(400);
+  const items = await read('/filters');
+  expect(items).toEqual([
+    { id: expect.any(Number), list: 'allow', value: 'example.org', mailboxId },
+  ]);
+  expect((await send('DELETE', `/filters/${items[0].id}`)).statusCode).toBe(204);
+  expect((await send('DELETE', `/filters/${items[0].id}`)).statusCode).toBe(404);
+
+  const mode = () =>
+    read('/mailboxes').then(
+      (all) => all.find((m: { id: number }) => m.id === mailboxId).filterMode,
+    );
+  expect((await send('PATCH', `/mailboxes/${mailboxId}`, { filterMode: 'allow' })).statusCode).toBe(
+    204,
+  );
+  expect(await mode()).toBe('allow');
+  expect((await send('PATCH', `/mailboxes/${mailboxId}`, {})).statusCode).toBe(400);
+
+  await holdMessage(test.db, {
+    mailboxId,
+    rfcMessageId: `<${randomUUID()}@example.org>`,
+    rawMimeRef: 'mime/x',
+    providerMessageId: '1',
+    sender: 'eve@example.net',
+    subject: 'Offer',
+    receivedAt: new Date(),
+  });
+  const [held] = await read('/held');
+  expect(held).toMatchObject({ mailboxId, sender: 'eve@example.net', matched: null });
+
+  const woken = new Redis(loadConfig().redisUrl);
+  const messages: string[] = [];
+  woken.on('message', (_channel, id) => messages.push(id));
+  await woken.subscribe(MAIL_ARRIVED);
+  expect((await send('POST', `/held/${held.id}/release`)).statusCode).toBe(202);
+  await expect.poll(() => messages).toContain(String(mailboxId));
+  woken.disconnect();
+  expect(await read('/held')).toEqual([]);
 });

@@ -47,6 +47,7 @@ export const participantRole = pgEnum('participant_role', ['from', 'to', 'cc']);
 
 export const draftKind = pgEnum('draft_kind', ['reply', 'note', 'new']);
 export const builtInRole = pgEnum('agent_role', ['admin', 'agent']);
+export const filterMode = pgEnum('filter_mode', ['block', 'allow']);
 
 /** What someone may do. The two built-in ones are made by a migration and always exist. */
 export const roles = pgTable(
@@ -108,6 +109,8 @@ export const mailboxes = pgTable(
     credentialsRef: text(),
     syncCursor: text(),
     fromName: text(),
+    /** Whether senders are kept out by the blocklist, or let in by the allowlist. */
+    filterMode: filterMode().notNull().default('block'),
     dkimStatus: dkimStatus().notNull().default('unverified'),
     createdAt: createdAt(),
   },
@@ -506,5 +509,51 @@ export const webhookDeliveries = pgTable(
     index('webhook_deliveries_pending')
       .on(t.nextAttemptAt)
       .where(sql`${t.deliveredAt} is null and ${t.failedAt} is null`),
+  ],
+);
+
+export const mailFilters = pgTable(
+  'mail_filters',
+  {
+    id: id(),
+    list: filterMode().notNull(),
+    /** An address or a domain. */
+    value: text().notNull(),
+    /** Null applies to every mailbox. */
+    mailboxId: ref().references(() => mailboxes.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    lowercase('mail_filters_value_lowercase', t.value),
+    uniqueIndex('mail_filters_once').on(t.list, t.value, sql`coalesce(${t.mailboxId}, 0)`),
+  ],
+);
+
+/** Mail a filter kept out. It is not a ticket, and nothing reacts to it, unless it is released. */
+export const heldMessages = pgTable(
+  'held_messages',
+  {
+    id: id(),
+    mailboxId: ref()
+      .notNull()
+      .references(() => mailboxes.id, { onDelete: 'cascade' }),
+    rfcMessageId: text().notNull(),
+    rawMimeRef: text().notNull(),
+    providerMessageId: text().notNull(),
+    oversized: boolean().notNull().default(false),
+    sender: text().notNull(),
+    subject: text().notNull(),
+    /** The blocklist entry that caught it. Null is a sender who is not on the allowlist. */
+    matched: text(),
+    receivedAt: time().notNull(),
+    /** Set when an admin lets it in. The worker then files it and removes this row. */
+    releasedAt: time(),
+  },
+  (t) => [
+    // Per mailbox, because another one may let the same message in.
+    uniqueIndex('held_messages_once').on(t.mailboxId, t.rfcMessageId),
+    index()
+      .on(t.id)
+      .where(sql`${t.releasedAt} is null`),
   ],
 );
