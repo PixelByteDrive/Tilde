@@ -94,6 +94,8 @@ export const strings = {
       Teammates: 'Other tickets',
       Snoozed: 'Snoozed',
       Closed: 'Resolved',
+      Spam: 'Spam',
+      Trash: 'Trash',
     },
     search: 'Search',
     searchTickets: 'Search tickets',
@@ -137,7 +139,7 @@ export const strings = {
     share: 'Share with the team',
     shareHint: 'Everyone sees it in their list, and any admin can rename or delete it.',
     save: 'Save view',
-    saved: (name: string) => `Saved “${name}”. It is at the bottom of the list.`,
+    saved: (name: string) => `Saved “${name}”. It is in the list, below Resolved.`,
     change: (name: string) => `Change the view ${name}`,
     rename: 'Rename',
     delete: 'Delete',
@@ -167,8 +169,12 @@ export const strings = {
     assign: 'Assign',
     snooze: 'Snooze',
     resolve: 'Resolve or reopen',
+    forward: 'Forward the last message',
+    unread: 'Mark as unread',
+    trash: 'Move to trash, or restore',
+    select: 'Select / select up to here',
+    clearSelection: 'Clear the selection, or leave a text box or menu',
     search: 'Search',
-    leave: 'Leave a text box or menu',
   },
 
   ticket: {
@@ -187,6 +193,15 @@ export const strings = {
     moreActions: 'More actions',
     spam: 'Spam',
     notSpam: 'Not spam',
+    trash: 'Move to trash',
+    restore: 'Restore',
+    markRead: 'Mark as read',
+    markUnread: 'Mark as unread',
+    /** Beside a ticket that is there. */
+    staysAway: {
+      spam: 'New messages on it stay in spam, and nobody is told.',
+      trash: 'New messages on it stay in the trash, and nobody is told.',
+    },
     unknownAuthor: 'Automatic or other mail app',
     merge: 'Merge into another ticket…',
     split: 'Split into a new ticket…',
@@ -226,12 +241,15 @@ export const strings = {
     resolveTicket: 'Resolve ticket',
     reopenTicket: 'Reopen ticket',
     openInNewTab: 'Open in new tab',
+    select: 'Select',
+    selectTicket: (subject: string) => `Select ${subject}`,
     changeFailed: (subject: string) => `Could not change “${subject}”`,
   },
 
   message: {
     state: { queued: 'Waiting to send', sending: 'Sending…', sent: 'Sent', failed: 'Not sent' },
     internalNote: 'internal note',
+    actions: 'Message actions',
     download: (filename: string) => `Download ${filename}`,
     sendAgain: 'Send again',
     emailBody: 'Email body',
@@ -264,6 +282,31 @@ export const strings = {
   },
 
   compose: { title: 'New message', from: 'From', subject: 'Subject' },
+
+  forward: {
+    title: 'Forward',
+    message: 'Forward…',
+    last: 'Forward the last message…',
+    conversation: 'Forward the conversation…',
+    failed: 'Could not forward it',
+    subject: (subject: string) => `Fwd: ${subject}`.trimEnd(),
+    /** Begins what is sent on. The signature is put above it. */
+    marker: '---------- Forwarded message ----------',
+    from: 'From',
+    date: 'Date',
+    to: 'To',
+    cc: 'Cc',
+    about: (subject: string) => `Subject: ${subject}`,
+    shortened: '[This message was shortened, because it is too long to send on.]',
+    earlierLeftOut: (count: number) =>
+      `[${count === 1 ? '1 earlier message is' : `${count} earlier messages are`} left out, because this would be too long.]`,
+    /** Why a file is not on it, after “x is not attached.” */
+    noRoom:
+      'The files on one message can be 25 MB together. Download it from the ticket and send it in a message of its own, or send a link to it.',
+    /** The note on the original ticket. `link` turns the words into a link to the new one. */
+    note: (people: string[], bcc: number, link: (words: string) => string) =>
+      `Forwarded to ${listed(people)}${bcc > 0 ? `, and ${bcc} more on Bcc,` : ''} as ${link('a ticket of its own')}.`,
+  },
 
   editor: {
     formatting: 'Formatting',
@@ -301,6 +344,7 @@ export const strings = {
     rules: 'Rules',
     macros: 'Macros',
     signature: 'Signature',
+    notifications: 'Notifications',
     team: 'Team',
     personal: 'Personal',
     location: 'You are here',
@@ -636,6 +680,107 @@ export const strings = {
     add: 'Add signature',
   },
 
+  notifications: {
+    /** The title of the tab. */
+    title: (unread: number) => (unread > 0 ? `(${unread > 99 ? '99+' : unread}) Tilde` : 'Tilde'),
+    intro:
+      'Hear about tickets while Tilde is open in a tab. These settings are for this browser on this device.',
+    turnOn: 'Show notifications',
+    turnOnHint: 'Your browser asks whether you allow it.',
+    asking: 'Waiting for your answer to the browser…',
+    unanswered: 'The browser got no answer, so they are still off. Turn them on to be asked again.',
+    works: 'Notifications are on',
+    worksDetail: 'This is what they look like.',
+    about: 'Tell me about',
+    kinds: {
+      new: { name: 'New tickets', hint: 'That nobody has claimed yet.' },
+      answer: { name: 'Answers', hint: 'When a customer writes on a ticket assigned to you.' },
+      assigned: { name: 'Assignments', hint: 'When someone else, or a rule, gives you a ticket.' },
+    },
+    sound: 'Play a sound',
+    soundHint: 'Browsers keep it silent until you have clicked something in Tilde.',
+    limits:
+      'Notifications show who wrote and the subject, never the message. Once every tab with Tilde is closed, nothing is shown.',
+    problems: {
+      blocked: {
+        title: 'Your browser blocks notifications from Tilde',
+        detail:
+          'Tilde cannot ask again. Allow notifications in the site settings, which open from the icon beside the address, then come back here.',
+      },
+      insecure: {
+        title: 'Notifications need a secure address',
+        detail: 'Browsers only show them for pages opened over HTTPS. Ask whoever runs Tilde.',
+      },
+      unsupported: {
+        title: 'This browser cannot show notifications',
+        detail:
+          'Browsers on phones do not show them for an open page. Use one on a computer instead.',
+      },
+    },
+    new: (customer: string) => `New ticket from ${customer}`,
+    answer: (customer: string) => `${customer} answered`,
+    assigned: (by: string | null) =>
+      by ? `${by} assigned you a ticket` : 'A rule assigned you a ticket',
+    many: (count: number) => `${count} tickets need a look`,
+    counts: (fresh: number, answers: number, assigned: number) =>
+      [
+        fresh > 0 && `${fresh} new`,
+        answers > 0 && (answers === 1 ? '1 answer' : `${answers} answers`),
+        assigned > 0 && `${assigned} assigned to you`,
+      ]
+        .filter(Boolean)
+        .join(', '),
+  },
+
+  /** Changing several tickets at once. Also used where one is changed, for the message after it. */
+  bulk: {
+    label: 'Selected tickets',
+    actions: 'What to do with them',
+    selected: (count: number) => `${count} selected`,
+    selectAll: (count: number) => `Select all ${count}`,
+    clear: 'Clear selection',
+    tag: 'Add or remove a tag',
+    readOrUnread: 'Mark as read or unread',
+    /** “5 tickets”, or “4 of 5 tickets” when some could not be changed. */
+    tickets: (count: number, of: number) =>
+      `${count === of ? count : `${count} of ${of}`} ${of === 1 ? 'ticket' : 'tickets'}`,
+    did: {
+      open: (tickets: string) => `Reopened ${tickets}`,
+      closed: (tickets: string) => `Resolved ${tickets}`,
+      spam: (tickets: string) => `Moved ${tickets} to spam`,
+      trash: (tickets: string) => `Moved ${tickets} to the trash`,
+      snoozed: (tickets: string) => `Snoozed ${tickets}`,
+      assigned: (tickets: string) => `Assigned ${tickets}`,
+      unassigned: (tickets: string) => `Unassigned ${tickets}`,
+      tagged: (tickets: string) => `Tagged ${tickets}`,
+      untagged: (tickets: string) => `Took the tag off ${tickets}`,
+      read: (tickets: string) => `Marked ${tickets} as read`,
+      unread: (tickets: string) => `Marked ${tickets} as unread`,
+    },
+    stays: {
+      spam: 'New messages there stay in spam too.',
+      trash: 'New messages there stay in the trash too.',
+    },
+    failed: 'Nothing was changed',
+    because: (subjects: string[], reason: string) => {
+      const named = subjects.slice(0, 3).map((subject) => `“${subject}”`);
+      const more = subjects.length - named.length;
+      return `${listed(more > 0 ? [...named, `${more} more`] : named)}: ${reason}.`;
+    },
+    undone: 'Undone',
+    notAllUndone: 'Not everything could be undone',
+    tagging: {
+      title: (count: number) => `Tag ${count === 1 ? '1 ticket' : `${count} tickets`}`,
+      description: 'Tickets that already have the tag, or do not have it, stay as they are.',
+      what: 'What to do with the tag',
+      addShort: 'Add',
+      removeShort: 'Remove',
+      tag: 'Tag',
+      add: 'Add tag',
+      remove: 'Remove tag',
+    },
+  },
+
   drafts: {
     title: 'Drafts',
     noSubject: '(no subject)',
@@ -702,7 +847,23 @@ export const strings = {
     badRecipients: 'A message needs valid recipient addresses',
     chooseMailbox: 'Choose the mailbox to send from',
     nothingToAssign: 'Nothing to assign',
-    badTransition: (event: string, from: string) => `Cannot ${event} a ${from} conversation`,
+    badTransition: (event: string, from: string) => {
+      const verbs: Record<string, string> = { close: 'resolve', spam: 'mark as spam' };
+      const tickets: Record<string, string> = {
+        open: 'an open ticket',
+        closed: 'a resolved ticket',
+        spam: 'a ticket in spam',
+        trash: 'a ticket in the trash',
+      };
+      return `Cannot ${verbs[event] ?? event} ${tickets[from] ?? `a ${from} ticket`}`;
+    },
+    changedSince: 'It has changed since',
+    wasMerged: 'It was merged into another ticket',
+    nothingToRead: 'Cannot mark it as unread: nobody else has written on it',
+    notesStay: 'Internal notes stay with your team. They cannot be forwarded.',
+    nothingToForward: 'There is no message on this ticket to forward',
+    badTimeZone: 'Not a time zone',
+    notInBulk: 'That cannot be done to several tickets at once',
     viewNotFound: (view: string | number) => `View ${view} not found`,
     conversationNotFound: (id: number) => `Conversation ${id} not found`,
     someConversationNotFound: 'Conversation not found',

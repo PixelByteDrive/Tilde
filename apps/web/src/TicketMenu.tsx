@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/context-menu';
 import { api } from './api';
 import { assignChoices } from './assign';
+import { setStatus, useBulk } from './bulk';
 import { useCardAction } from './CardActions';
 import { copy } from './lib/copy';
 import { canMerge, MergeTicket } from './MergeTicket';
@@ -22,10 +23,17 @@ import { SNOOZES } from './snooze';
 interface Props {
   card: Card;
   me: Agent;
+  /** Left out where tickets cannot be selected. The way to start on a phone. */
+  onSelect?: () => void;
 }
 
-function Items({ card, me, onMerge }: Props & { onMerge: () => void }) {
+function Items({ card, me, onSelect, onMerge }: Props & { onMerge: () => void }) {
   const act = useCardAction(card);
+  const bulk = useBulk();
+  /** Said out loud, with a way back, because the ticket leaves the list. */
+  const move = (done: 'spam' | 'trash' | 'open') => () =>
+    bulk.mutate({ tickets: [card], body: setStatus(done), done });
+  const read = card.unread;
   const agents = useQuery({
     queryKey: ['agents'],
     queryFn: () => api<{ items: Agent[] }>('/agents'),
@@ -88,18 +96,30 @@ function Items({ card, me, onMerge }: Props & { onMerge: () => void }) {
         {active && (
           <ContextMenuItem onSelect={set('closed')}>{strings.ticket.resolve}</ContextMenuItem>
         )}
-        {(card.status === 'closed' || card.status === 'trash') && (
+        {card.status === 'closed' && (
           <ContextMenuItem onSelect={set('open')}>{strings.ticket.reopen}</ContextMenuItem>
         )}
+        <ContextMenuItem
+          onSelect={() =>
+            bulk.mutate({ tickets: [card], body: { read }, done: read ? 'read' : 'unread' })
+          }
+        >
+          {read ? strings.ticket.markRead : strings.ticket.markUnread}
+        </ContextMenuItem>
         {canMerge(card) && (
           <ContextMenuItem onSelect={onMerge}>{strings.ticket.merge}</ContextMenuItem>
         )}
         {card.status === 'spam' ? (
-          <ContextMenuItem onSelect={set('open')}>{strings.ticket.notSpam}</ContextMenuItem>
+          <ContextMenuItem onSelect={move('open')}>{strings.ticket.notSpam}</ContextMenuItem>
         ) : (
           card.status !== 'trash' && (
-            <ContextMenuItem onSelect={set('spam')}>{strings.ticket.spam}</ContextMenuItem>
+            <ContextMenuItem onSelect={move('spam')}>{strings.ticket.spam}</ContextMenuItem>
           )
+        )}
+        {card.status === 'trash' ? (
+          <ContextMenuItem onSelect={move('open')}>{strings.ticket.restore}</ContextMenuItem>
+        ) : (
+          <ContextMenuItem onSelect={move('trash')}>{strings.ticket.trash}</ContextMenuItem>
         )}
         {card.needsReview && (
           <ContextMenuItem onSelect={() => act.mutate({ type: 'mark_checked' })}>
@@ -109,6 +129,7 @@ function Items({ card, me, onMerge }: Props & { onMerge: () => void }) {
       </ContextMenuGroup>
       <ContextMenuSeparator />
       <ContextMenuGroup>
+        {onSelect && <ContextMenuItem onSelect={onSelect}>{strings.card.select}</ContextMenuItem>}
         <ContextMenuItem asChild>
           <a href={link} target="_blank" rel="noreferrer">
             {strings.card.openInNewTab}

@@ -18,7 +18,8 @@ A customer's reply reopens an imported conversation like any other.
 - The raw MIME is stored before anything parses it. The sync cursor moves only after the mail
   before it is filed.
 - A Message-ID that is already stored is skipped. Mail without one gets an ID made from its bytes.
-- A customer's message reopens a conversation. An automatic out-of-office answer does not.
+- A customer's message reopens a conversation. An automatic out-of-office answer does not. One in spam or
+  the trash stays there, with the new message on it, until someone restores it.
 - Mail claiming to be from the mailbox's own address is shown as incoming, never reopens anything
   and writes no events. This stops loops, and the From line alone proves nothing.
 - `Reply-To` names who wrote, if it is not one of Tilde's own addresses. A contact form that sends

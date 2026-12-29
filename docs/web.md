@@ -11,7 +11,7 @@ its components, and style with their variants and the theme's colours. Colours o
 on InputGroup. A button inside a form sends it unless it has `type="button"`.
 
 Tickets are in a drawer on the left, in collapsible groups: Unclaimed, My tickets, Other tickets,
-Snoozed, Resolved, then saved views. Its divider can be dragged, or focused and moved with the arrow keys;
+Snoozed, Resolved, then saved views, and at the bottom Spam and Trash, which show no count. Its divider can be dragged, or focused and moved with the arrow keys;
 double-click it to reset. Whoever is signed in is at the bottom. The thread and composer are in the
 middle, the customer on the right (behind a button on narrow screens). A ticket opens at its latest
 message.
@@ -88,6 +88,71 @@ them back in. The last admin cannot be removed or made an agent.
 **Rules** act on tickets by themselves, and **Macros** are steps people run in one go. See
 [Macros and rules](rules.md).
 
+## Selecting tickets
+
+Point at a ticket in a list to get its checkbox, or right-click it (on a phone, a long press) and
+choose **Select**. Once one is selected, every ticket shows its checkbox. Shift-click selects everything
+from the last one to there, and Ctrl or ⌘ + click on a ticket adds just that one.
+
+The bar under the lists says how many are selected, selects everything that is loaded, and can assign,
+snooze, resolve or reopen, tag, mark as read or unread, and move to spam or the trash. While tickets
+are selected, the keys for those act on them and not on the open ticket. Only tickets you can see
+listed count: one that leaves the lists, or whose group you close, is not changed.
+
+Each ticket is changed by itself. If some cannot be, the message says which and why, and those stay
+selected. **Undo** puts everything back exactly as it was, such as the time a ticket was snoozed until
+or the people on it, except on tickets that have changed since. Rules and webhooks see an undo as one
+more change.
+
+## Forwarding
+
+**Forward…** in the menu of a message (⋯, or right-click), or in the menu beside Resolve, opens a new
+message with the message in it, under who wrote it, when, to whom and about what. That menu also has
+**Forward the conversation…**, which takes all of them, oldest first. You can write above it, change
+what is forwarded, and take files off. Nobody is on **To** until you add someone.
+
+- Internal notes and their files, and people who were on Bcc, are never in it. Messages that failed to
+  send are left out of a conversation.
+- It starts a ticket of its own, so answers to it stay out of the customer's ticket. The original gets
+  an internal note that says who it went to, with a link. People on Bcc are counted there, not named.
+- Files are not uploaded or stored again. Together they can be 25 MB, and any past that are named, so
+  that you can download them and send them apart.
+- Your signature goes under what you wrote, above what you forward.
+- Tables become lines of text, and pictures inside the text are left out. A very long message is cut
+  short, and of a very long conversation the latest messages are kept. The text says so.
+
+## Spam and trash
+
+**Move to trash** and **Spam** are in the ticket's menu, the right-click menu and the bar for selected
+tickets. **Restore**, or **Not spam**, opens a ticket again. New mail on a ticket that is there stays
+there with it, and nobody is told, so look in the group now and then if you expect an answer.
+
+The trash keeps everything. Tilde never empties it and has no way to delete a ticket for good.
+
+## Unread
+
+Opening a ticket reads it, for you alone. **Mark as unread** is in the same menus. It holds, whatever
+arrives, until you open the ticket again.
+
+## Notifications
+
+The title of the tab counts the unread open tickets that are yours or nobody's, up to 99+, and its icon
+gets a dot.
+
+**Notifications**, in settings beside Signature, turns on the browser's own, for a new unclaimed
+ticket, a customer's answer on a ticket assigned to you, and a ticket that someone else or a rule gives
+you. Clicking one opens the ticket. You are never told about what you did yourself, spam, trash,
+out-of-office replies or imported history. Each is shown once, however many tabs are open, and more
+than three at once become one that counts them. They name the customer and the subject, which anyone
+who sees your screen can read.
+
+- **Only while Tilde is open in a tab.** Closed tabs get nothing, and nothing is made up for later.
+- The browser allows them for each device, so the choices are kept in the browser, not in your account.
+- Browsers only offer them over HTTPS (or on the machine itself), and not on phones. If they are
+  blocked, the page says so, and only the browser's own settings for the site can allow them.
+- In a tab in the background they come within 15 seconds, or about a minute once it has been there for
+  a while, because browsers slow such tabs down. Everything else rests there.
+
 ## Passwords
 
 Admins never see or set anyone's password. A new account, and a reset, is emailed a link that works
@@ -107,7 +172,12 @@ People are shown by their initials. IMAP and SMTP carry no profile pictures.
 | Ctrl or ⌘ + Enter | Send                          |
 | `c`               | Claim                         |
 | `a` / `s`         | Assign / snooze               |
-| `e`               | Resolve or reopen               |
+| `e`               | Resolve, reopen or restore    |
+| `f`               | Forward the last message      |
+| `u`               | Mark as unread                |
+| `t`               | Move to trash, or restore     |
+| `x` / `X`         | Select a ticket / up to there |
+| Esc               | Clear the selection           |
 | `/`               | Search                        |
 | `?`               | Show shortcuts                |
 

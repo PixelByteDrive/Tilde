@@ -3,6 +3,7 @@ import type { Storage } from '@tilde/storage';
 import { strings } from '@tilde/shared/strings';
 import type { Executor } from './client';
 import { createConversation } from './conversations';
+import { type ForwardedFrom, noteForward } from './forward';
 import { findOrCreateCustomer } from './incoming';
 import { listMailboxes } from './queries';
 import { type Outgoing, queueReply } from './replies';
@@ -23,6 +24,8 @@ export interface Compose extends Outgoing {
   automatic?: boolean;
   /** False leaves the writer's signature out. */
   signature?: boolean;
+  /** The ticket this sends something on from, which gets a note that says so. */
+  forward?: ForwardedFrom;
 }
 
 class AlreadySent {
@@ -36,7 +39,7 @@ class AlreadySent {
 export async function composeConversation(
   db: Executor,
   outbox: { storage: Storage; secretKey: string | undefined },
-  { to, mailboxId, subject, ...message }: Compose,
+  { to, mailboxId, subject, forward, ...message }: Compose,
 ): Promise<number> {
   const email = to[0]?.trim().toLowerCase();
   if (!email) throw new Rejected(strings.errors.badRecipients, 400);
@@ -54,16 +57,21 @@ export async function composeConversation(
         customerId: await findOrCreateCustomer(tx, { email, name: null }),
       });
       if (message.agentId !== null) {
-        await assignConversation(tx, conversation.id, { add: message.agentId });
+        await assignConversation(tx, conversation.id, {
+          add: message.agentId,
+          by: message.agentId,
+        });
       }
       const sent = await queueReply(tx, outbox, {
         ...message,
         conversationId: conversation.id,
         to,
         opening: true,
+        forwarded: !!forward,
       });
       // The same request was made before, so undo this second ticket.
       if (sent.conversationId !== conversation.id) throw new AlreadySent(sent.conversationId);
+      if (forward) await noteForward(tx, forward, conversation.id, { ...message, to });
       return conversation.id;
     });
   } catch (error) {

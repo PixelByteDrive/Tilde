@@ -28,6 +28,8 @@ const content = z.object({
     .default(''),
   mailboxId: id.nullable().default(null),
   leaveOutSignature: z.boolean().default(false),
+  /** The ticket a new message sends something on from. */
+  forwardOf: id.nullable().default(null),
   uploadIds: z.array(id).max(MAX_FILES).default([]),
   /** The version this was written on top of. Null when there was no draft yet. */
   base: z.uuid().nullable(),

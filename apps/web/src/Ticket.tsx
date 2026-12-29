@@ -10,6 +10,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -27,14 +28,18 @@ import { useShortcuts } from '@/lib/keys';
 import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
 import { assignChoices } from './assign';
+import { setStatus, useBulk } from './bulk';
 import { Composer } from './Composer';
+import { useForward } from './forwarding';
 import { canMerge, MergeTicket, useReplacement } from './MergeTicket';
 import { MessageView } from './MessageView';
 import { Problem } from './Problem';
+import { useSelection } from './selection';
 import { ShortcutMenu } from './ShortcutMenu';
 import { SNOOZES } from './snooze';
 import { SplitTicket } from './SplitTicket';
 import { StageBadge } from './stage';
+import { letRead, useKeptUnread } from './unread';
 import { CustomerPanel, CustomerSheet } from './CustomerPanel';
 
 async function allMessages(id: number) {
@@ -74,9 +79,12 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
 
   const latest = messages.data?.at(-1)?.id;
   const { mutate: markRead } = read;
+  // Opening it reads it. After that, someone can mark it as unread and leave it on screen.
+  useEffect(() => letRead([id]), [id]);
+  const keptUnread = useKeptUnread(id);
   useEffect(() => {
-    if (latest) markRead(latest);
-  }, [latest, markRead]);
+    if (latest && !keptUnread) markRead(latest);
+  }, [latest, keptUnread, markRead]);
 
   const ticket = useReplacement(conversation.data);
   const [merging, setMerging] = useState(false);
@@ -84,9 +92,35 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
   const [splitting, setSplitting] = useState<number>();
   const closed = ticket?.status === 'closed';
   const claim = () => act.mutate({ type: 'add_assignee', agentId: me.id });
-  const toggle = () => act.mutate({ type: 'set_status', status: closed ? 'open' : 'closed' });
+  /** In spam or the trash, which it has to leave before anything else. */
+  const away = ticket?.status === 'spam' || ticket?.status === 'trash' ? ticket.status : undefined;
+  const bulk = useBulk();
+  const move = (done: 'open' | 'spam' | 'trash') =>
+    ticket && bulk.mutate({ tickets: [ticket], body: setStatus(done), done });
+  const markUnread = () =>
+    ticket && bulk.mutate({ tickets: [ticket], body: { read: false }, done: 'unread' });
+  const toggle = () =>
+    away ? move('open') : act.mutate({ type: 'set_status', status: closed ? 'open' : 'closed' });
 
-  useShortcuts(ticket ? { c: claim, e: toggle } : {});
+  const forward = useForward(id);
+  const startForward = (messageId?: number) => !forward.isPending && forward.mutate(messageId);
+  /** Notes stay with the team, and what was not sent is no part of the conversation. */
+  const sent = messages.data?.filter((m) => m.direction !== 'note' && m.sentStatus !== 'failed');
+  const last = sent?.at(-1)?.id;
+
+  // While tickets are selected in the list, the keys are for those.
+  const selecting = useSelection().selected.length > 0;
+  useShortcuts(
+    ticket && !selecting
+      ? {
+          c: claim,
+          e: toggle,
+          f: () => last && startForward(last),
+          t: () => move(ticket.status === 'trash' ? 'open' : 'trash'),
+          u: markUnread,
+        }
+      : {},
+  );
 
   if (!ticket) {
     if (!conversation.error) {
@@ -109,7 +143,6 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
     );
   }
   const names = new Map(agents.map((a) => [a.id, a.name]));
-  const set = (status: string) => act.mutate({ type: 'set_status', status });
 
   return (
     <>
@@ -130,6 +163,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
               <span>
                 {ticket.assigneeIds.map((a) => names.get(a)).join(', ') || strings.drawer.unclaimed}
               </span>
+              {away && <span>{strings.ticket.staysAway[away]}</span>}
               {ticket.needsReview && (
                 <>
                   <Badge variant="destructive">{strings.ticket.checkThreading}</Badge>
@@ -152,7 +186,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
               )}
               <ShortcutMenu
                 label={strings.ticket.assign}
-                shortcut="a"
+                shortcut={selecting ? undefined : 'a'}
                 options={[
                   ...assignChoices(agents, ticket.assigneeIds).map(
                     ({ agent, checked, action }) => ({
@@ -169,7 +203,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
               />
               <ShortcutMenu
                 label={strings.ticket.snooze}
-                shortcut="s"
+                shortcut={selecting ? undefined : 's'}
                 options={SNOOZES.map(({ label, minutes }) => ({
                   label,
                   choose: () => act.mutate({ type: 'snooze', minutes: minutes() }),
@@ -177,12 +211,18 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
               />
               <ButtonGroup>
                 <Button variant="outline" size="sm" onClick={toggle}>
-                  {closed ? (
+                  {closed || away ? (
                     <RotateCcwIcon data-icon="inline-start" />
                   ) : (
                     <CheckIcon data-icon="inline-start" />
                   )}
-                  {closed ? strings.ticket.reopen : strings.ticket.resolve}
+                  {away
+                    ? away === 'spam'
+                      ? strings.ticket.notSpam
+                      : strings.ticket.restore
+                    : closed
+                      ? strings.ticket.reopen
+                      : strings.ticket.resolve}
                 </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -194,7 +234,7 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                       <ChevronDownIcon />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="min-w-36">
+                  <DropdownMenuContent align="end" className="w-auto">
                     <DropdownMenuGroup>
                       {canMerge(ticket) && (
                         <>
@@ -206,11 +246,32 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                           </DropdownMenuItem>
                         </>
                       )}
-                      <DropdownMenuItem
-                        onSelect={() => set(ticket.status === 'spam' ? 'open' : 'spam')}
-                      >
-                        {ticket.status === 'spam' ? strings.ticket.notSpam : strings.ticket.spam}
+                      {last && (
+                        <DropdownMenuItem onSelect={() => startForward(last)}>
+                          {strings.forward.last}
+                        </DropdownMenuItem>
+                      )}
+                      {sent && sent.length > 1 && (
+                        <DropdownMenuItem onSelect={() => startForward()}>
+                          {strings.forward.conversation}
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuGroup>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuGroup>
+                      <DropdownMenuItem onSelect={markUnread}>
+                        {strings.ticket.markUnread}
                       </DropdownMenuItem>
+                      {!away && (
+                        <DropdownMenuItem onSelect={() => move('spam')}>
+                          {strings.ticket.spam}
+                        </DropdownMenuItem>
+                      )}
+                      {away !== 'trash' && (
+                        <DropdownMenuItem onSelect={() => move('trash')}>
+                          {strings.ticket.trash}
+                        </DropdownMenuItem>
+                      )}
                     </DropdownMenuGroup>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -238,6 +299,11 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
                               : undefined
                           }
                           onRetry={() => retry.mutate(message.id)}
+                          onForward={
+                            message.direction === 'note'
+                              ? undefined
+                              : () => startForward(message.id)
+                          }
                         />
                       </MessageScrollerItem>
                     ))}

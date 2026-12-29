@@ -47,6 +47,21 @@ const setup = () => {
 const soon = () => vi.advanceTimersByTimeAsync(1000);
 
 describe('a draft', () => {
+  it('that was filled in to begin with is only saved once someone changes it', async () => {
+    const { remote, tab } = setup();
+    const { draft, poll } = tab();
+    draft.begin({ html: '<p>Sent on</p>', forwardOf: 3 });
+    await soon();
+    poll();
+    expect(remote.save).not.toHaveBeenCalled();
+    expect(draft.untouched).toBe(true);
+    expect(draft.state.body.html).toBe('<p>Sent on</p>');
+    draft.change({ subject: 'Fwd' });
+    await soon();
+    expect(remote.save.mock.calls[0]![1]).toMatchObject({ forwardOf: 3, subject: 'Fwd' });
+    expect(draft.untouched).toBe(false);
+  });
+
   it('is saved once typing stops, and is there in another tab', async () => {
     const { remote, tab } = setup();
     const [one, two] = [tab(), tab()];

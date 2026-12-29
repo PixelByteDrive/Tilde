@@ -53,6 +53,25 @@ Each message has its `author` (`name` and `email`), which is null when a rule wr
 ticket's customer; `cc` and `bcc` are lists. It is assigned to the writer, and rules do not run
 on it. `GET /search` takes the same filters as `GET /conversations`.
 
+`POST /conversations/:id/forward` prepares sending something on: one message with `messageId`, or without
+it the conversation. It answers with `subject`, `html`, `mailboxId`, `files` (uploads that are yours to
+use) and `leftOut`, the names of files that did not fit in 25 MB. Nothing is sent. Pass those to
+`POST /conversations` with the new recipients, and with `forwardOf`, the original ticket's id, to leave
+a note there. `timeZone`, such as `Europe/Paris`, is for the dates in it.
+
+`POST /conversations/bulk` changes up to 200 tickets: `ids`, and either `actions` (only those that
+assign, tag, snooze, set the status or mark as checked) or `read`, true or false. Each ticket is
+changed by itself, and the answer has one of `results` for each, with `ok`, and `error` when it could
+not be changed. `undo` is there when something changed. Send those as `changes` to
+`POST /conversations/bulk/undo` to put the tickets back. One that has changed since is left alone.
+
+`POST /conversations/:id/unread` marks a ticket as unread for you alone.
+
+`GET /notifications` has what to tell an agent: `items`, newest first, each with the `id` of its event
+and a `kind` (`new`, `answer` or `assigned`), and `unread`, how many open tickets of theirs or nobody's
+they have not read, up to 100. Ask again with `after` set to the last `cursor`. An event of the last
+minute can come again, so remember the ids you have seen.
+
 A ticket can have several assignees (`assigneeIds`). The `add_assignee` and `remove_assignee`
 actions change one at a time; `assign` with `assigneeId` replaces them all. It counts as unclaimed
 only when nobody is assigned, and a rule condition on `assigneeId` matches any one of them.

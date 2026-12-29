@@ -16,12 +16,27 @@ export interface DraftContent {
   mailboxId: number | null;
   leaveOutSignature: boolean;
   uploadIds: number[];
+  /** The ticket a new message sends something on from. */
+  forwardOf?: number | null;
 }
 
 /** A new message by its id, or the one reply or note someone has on a ticket. */
 export type DraftPlace = { id: string } | { conversationId: number; kind: 'reply' | 'note' };
 
 type Row = typeof drafts.$inferSelect;
+
+const NOBODY: DraftRecipients = {
+  to: [],
+  cc: [],
+  bcc: [],
+  typed: { to: '', cc: '', bcc: '' },
+};
+
+function stored(column: Row['recipients']) {
+  if (!column) return { recipients: null, forwardOf: null };
+  const { forwardOf = null, ...recipients } = column;
+  return { recipients, forwardOf };
+}
 
 async function withFiles(db: Executor, rows: Row[]): Promise<Draft[]> {
   const files =
@@ -42,7 +57,7 @@ async function withFiles(db: Executor, rows: Row[]): Promise<Draft[]> {
     kind: row.kind,
     conversationId: row.conversationId,
     html: bodyHtml,
-    recipients: row.recipients,
+    ...stored(row.recipients),
     subject: row.subject,
     mailboxId: row.mailboxId,
     leaveOutSignature: row.leaveOutSignature,
@@ -79,7 +94,7 @@ export function saveDraft(
   db: Executor,
   agentId: number,
   place: DraftPlace,
-  { html, uploadIds, ...content }: DraftContent,
+  { html, uploadIds, forwardOf, recipients, ...content }: DraftContent,
   { base, version = randomUUID() }: { base: string | null; version?: string },
 ): Promise<{ stale: boolean; draft: Draft | null }> {
   return db.transaction(async (tx) => {
@@ -104,7 +119,14 @@ export function saveDraft(
     if ((current?.version ?? null) !== base) {
       return { stale: true, draft: current ? (await withFiles(tx, [current]))[0]! : null };
     }
-    const values = { ...content, bodyHtml: sanitizeHtml(html), version, updatedAt: sql`now()` };
+    const people = forwardOf ? { ...(recipients ?? NOBODY), forwardOf } : recipients;
+    const values = {
+      ...content,
+      recipients: people,
+      bodyHtml: sanitizeHtml(html),
+      version,
+      updatedAt: sql`now()`,
+    };
     const [saved] = current
       ? await tx.update(drafts).set(values).where(eq(drafts.id, current.id)).returning()
       : await tx

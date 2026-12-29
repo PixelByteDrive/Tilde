@@ -16,8 +16,12 @@ import { useShortcuts } from '@/lib/keys';
 import { strings } from '@tilde/shared/strings';
 import { api } from './api';
 import { AppSidebar } from './AppSidebar';
+import { Compose } from './Compose';
+import { ComposeContext } from './forwarding';
 import { DRAWER } from './ResizeHandle';
+import { currentCard, SelectionProvider, useSelection } from './selection';
 import { Ticket } from './Ticket';
+import { letRead } from './unread';
 
 const fromHash = () => Number(location.hash.slice(1)) || null;
 
@@ -35,11 +39,17 @@ const SHORTCUTS: [string, ReactNode][] = [
   [strings.shortcuts.assign, 'a'],
   [strings.shortcuts.snooze, 's'],
   [strings.shortcuts.resolve, 'e'],
+  [strings.shortcuts.forward, 'f'],
+  [strings.shortcuts.unread, 'u'],
+  [strings.shortcuts.trash, 't'],
+  [strings.shortcuts.select, 'x / X'],
+  [strings.shortcuts.clearSelection, 'Esc'],
   [strings.shortcuts.search, '/'],
-  [strings.shortcuts.leave, 'Esc'],
 ];
 
 const open = (id: number) => {
+  // One that was marked as unread while open is read by opening it again.
+  if (fromHash() === id) letRead([id]);
   location.hash = String(id);
 };
 
@@ -73,10 +83,23 @@ function rememberedWidth() {
   }
 }
 
+/** Selects the ticket the keyboard is on, or the open one. */
+function SelectKeys() {
+  const { toggle } = useSelection();
+  const press = (range: boolean) => () => {
+    const card = currentCard();
+    if (card) toggle(card, range);
+  };
+  useShortcuts({ x: press(false), X: press(true) });
+  return null;
+}
+
 export function Inbox({ me }: { me: Agent }) {
   const [width, setWidth] = useState(rememberedWidth);
   const [selected, setSelected] = useState(fromHash);
   const [help, setHelp] = useState(false);
+  /** The draft in the new message window, while that is open. */
+  const [composing, setComposing] = useState<string>();
   const agents = useQuery({
     queryKey: ['agents'],
     queryFn: () => api<{ items: Agent[] }>('/agents'),
@@ -118,51 +141,59 @@ export function Inbox({ me }: { me: Agent }) {
       className="h-dvh **:data-[slot=sidebar-container]:transition-none **:data-[slot=sidebar-gap]:transition-none"
       style={{ '--sidebar-width': `${width}px` } as CSSProperties}
     >
-      <AppSidebar
-        me={me}
-        selected={selected}
-        onOpen={open}
-        onHelp={() => setHelp(true)}
-        width={width}
-        onResize={resize}
-      />
-      {/* Makes room for the button that opens the drawer. */}
-      <SidebarInset className="min-w-0 flex-row overflow-hidden max-md:[&_header]:pl-12 md:peer-data-[state=collapsed]:[&_header]:pl-12">
-        <OpenDrawer />
-        {selected ? (
-          <Ticket key={selected} id={selected} me={me} agents={agents.data?.items ?? []} />
-        ) : (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <InboxIcon />
-              </EmptyMedia>
-              <EmptyTitle>{strings.inbox.noTicket}</EmptyTitle>
-              <EmptyDescription>
-                {strings.inbox.pickBefore} <Kbd>j</Kbd>
-                {strings.inbox.pickAfter}
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        )}
-      </SidebarInset>
-      <Dialog open={help} onOpenChange={setHelp}>
-        <DialogContent aria-describedby={undefined}>
-          <DialogHeader>
-            <DialogTitle>{strings.sidebar.shortcuts}</DialogTitle>
-          </DialogHeader>
-          <dl className="grid gap-2 text-sm">
-            {SHORTCUTS.map(([what, keys]) => (
-              <div key={what} className="flex items-center justify-between gap-4">
-                <dt>{what}</dt>
-                <dd>
-                  <Kbd>{keys}</Kbd>
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </DialogContent>
-      </Dialog>
+      <ComposeContext value={setComposing}>
+        <SelectionProvider>
+          <SelectKeys />
+          <AppSidebar
+            me={me}
+            selected={selected}
+            onOpen={open}
+            onHelp={() => setHelp(true)}
+            width={width}
+            onResize={resize}
+          />
+          {/* Makes room for the button that opens the drawer. */}
+          <SidebarInset className="min-w-0 flex-row overflow-hidden max-md:[&_header]:pl-12 md:peer-data-[state=collapsed]:[&_header]:pl-12">
+            <OpenDrawer />
+            {selected ? (
+              <Ticket key={selected} id={selected} me={me} agents={agents.data?.items ?? []} />
+            ) : (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <InboxIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>{strings.inbox.noTicket}</EmptyTitle>
+                  <EmptyDescription>
+                    {strings.inbox.pickBefore} <Kbd>j</Kbd>
+                    {strings.inbox.pickAfter}
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            )}
+          </SidebarInset>
+          <Dialog open={help} onOpenChange={setHelp}>
+            <DialogContent aria-describedby={undefined}>
+              <DialogHeader>
+                <DialogTitle>{strings.sidebar.shortcuts}</DialogTitle>
+              </DialogHeader>
+              <dl className="grid gap-2 text-sm">
+                {SHORTCUTS.map(([what, keys]) => (
+                  <div key={what} className="flex items-center justify-between gap-4">
+                    <dt>{what}</dt>
+                    <dd>
+                      <Kbd>{keys}</Kbd>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </DialogContent>
+          </Dialog>
+          {composing && (
+            <Compose key={composing} id={composing} onClose={() => setComposing(undefined)} />
+          )}
+        </SelectionProvider>
+      </ComposeContext>
     </SidebarProvider>
   );
 }

@@ -19,9 +19,14 @@ import { canSend, WritingActions, WritingBox } from './Writing';
  * Writes to people who have not written in, which starts a ticket. `id` names the draft, which
  * stays when this is closed.
  */
-export function Compose({ id, onClose }: { id: string; onClose: () => void }) {
+export function Compose({ id, onClose: close }: { id: string; onClose: () => void }) {
   const { draft, state } = useDraft({ id });
-  const { subject, mailboxId } = state.body;
+  const { subject, mailboxId, forwardOf } = state.body;
+  function onClose() {
+    // Something to send on that nobody touched is not worth keeping.
+    if (draft.untouched) draft.drop();
+    close();
+  }
   const mailboxes = useQuery({
     queryKey: ['mailboxes'],
     queryFn: () => api<{ items: Mailbox[] }>('/mailboxes'),
@@ -40,6 +45,7 @@ export function Compose({ id, onClose }: { id: string; onClose: () => void }) {
         uploadIds: body.files.map((file) => file.id),
         signature: !body.leaveOutSignature,
         mailboxId: from,
+        forwardOf: body.forwardOf ?? undefined,
         draftVersion,
         requestId,
       }),
@@ -57,7 +63,7 @@ export function Compose({ id, onClose }: { id: string; onClose: () => void }) {
       <DialogContent className="gap-3 p-4 sm:max-w-xl" aria-describedby={undefined}>
         <DropZone draft={draft}>
           <DialogHeader className="mb-3">
-            <DialogTitle>{strings.compose.title}</DialogTitle>
+            <DialogTitle>{forwardOf ? strings.forward.title : strings.compose.title}</DialogTitle>
           </DialogHeader>
           <form
             onSubmit={(event) => {

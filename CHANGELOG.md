@@ -44,6 +44,24 @@
 - In the API: `POST /uploads`, `uploadIds`, `signature` and `draftVersion` when sending, `/drafts`,
   `/conversations/:id/drafts`, and `PATCH /me`. An agent's key now adds that agent's signature, if they
   wrote one; send `"signature": false` to leave it out.
+- Notifications in the browser, for new tickets, answers on your tickets, and tickets someone gives you.
+  Everyone turns them on for themselves under Settings, for the browser they are in. They need HTTPS,
+  and come only while Tilde is open in a tab. The tab's title counts your unread tickets.
+- Forward a message or a whole conversation, with its files. It starts a ticket of its own, so the
+  customer is not copied and answers stay apart, and the original gets a note that says who has it.
+  Internal notes and Bcc never go along.
+- Select several tickets to assign, snooze, resolve, tag, mark as read or unread, or move to spam or the
+  trash in one go, with Undo. Tickets that cannot be changed are named, with the reason.
+- Move tickets to the trash, and find them and spam in groups of their own at the bottom of the list.
+  New mail on a ticket there stays there, as before. The trash keeps everything: Tilde never empties
+  it.
+- Mark a ticket as unread, for yourself. New keys: `f` forwards, `u` marks as unread, `t` moves to the
+  trash and `x` selects.
+- Every message has a menu button, so that what was only on right-click works by keyboard and on a
+  phone.
+- In the API: `/notifications`, `/conversations/bulk`, `/conversations/:id/forward`,
+  `/conversations/:id/unread` and `forwardOf` on `POST /conversations`. The built-in views now include
+  Spam and Trash, and `conversation.assigned` events say who did it in `byAgentId`.
 - The upgrade adds two tables and a column. Nothing that is there changes.
 
 ## 0.6.0 - 2026-12-28
