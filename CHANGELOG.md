@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.0 - 2026-12-28
+## Unreleased
 
 - Roles. Admins can make roles of their own under Settings, Roles, and choose what each allows:
   writing to customers (including forwarding and new/reply drafts), internal notes, assigning,
@@ -14,6 +14,8 @@
 - API changes: an agent's `role` is now an object (`{ id, name, builtIn }`), `POST /agents` and
   `PATCH /agents/:id` take `roleId` instead of `role`, `GET /me` also returns `admin` and
   `permissions`, and `GET /macros` includes `allowed`.
+
+## 0.7.0 - 2026-12-28
 
 - Tilde is light or dark to match your system again, and changes with it while open. The dark look
   is the same as before. There is no setting for it in Tilde.
