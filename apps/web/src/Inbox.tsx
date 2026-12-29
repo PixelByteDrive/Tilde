@@ -12,12 +12,14 @@ import {
 import { Kbd } from '@/components/ui/kbd';
 import { CommandIcon, InboxIcon } from 'lucide-react';
 import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
+import { useHash } from '@/lib/hash';
 import { useShortcuts } from '@/lib/keys';
 import { strings } from '@tilde/shared/strings';
 import { api } from './api';
 import { AppSidebar } from './AppSidebar';
 import { Compose } from './Compose';
 import { ComposeContext } from './forwarding';
+import { Profile, type Person } from './Profile';
 import { DRAWER } from './ResizeHandle';
 import { currentCard, SelectionProvider, useSelection } from './selection';
 import { Ticket } from './Ticket';
@@ -46,6 +48,12 @@ const SHORTCUTS: [string, ReactNode][] = [
   [strings.shortcuts.clearSelection, 'Esc'],
   [strings.shortcuts.search, '/'],
 ];
+
+/** The profile the address asks for, if it asks for one. */
+function personIn(hash: string): Person | null {
+  const [, kind, id] = /^(customer|agent)\/(\d+)$/.exec(hash) ?? [];
+  return kind ? { kind: kind as Person['kind'], id: Number(id) } : null;
+}
 
 const open = (id: number) => {
   // One that was marked as unread while open is read by opening it again.
@@ -100,6 +108,7 @@ export function Inbox({ me }: { me: Agent }) {
   const [help, setHelp] = useState(false);
   /** The draft in the new message window, while that is open. */
   const [composing, setComposing] = useState<string>();
+  const person = personIn(useHash());
   const agents = useQuery({
     queryKey: ['agents'],
     queryFn: () => api<{ items: Agent[] }>('/agents'),
@@ -155,7 +164,9 @@ export function Inbox({ me }: { me: Agent }) {
           {/* Makes room for the button that opens the drawer. */}
           <SidebarInset className="min-w-0 flex-row overflow-hidden max-md:[&_header]:pl-12 md:peer-data-[state=collapsed]:[&_header]:pl-12">
             <OpenDrawer />
-            {selected ? (
+            {person ? (
+              <Profile key={`${person.kind}/${person.id}`} {...person} />
+            ) : selected ? (
               <Ticket key={selected} id={selected} me={me} agents={agents.data?.items ?? []} />
             ) : (
               <Empty>

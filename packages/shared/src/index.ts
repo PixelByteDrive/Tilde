@@ -99,6 +99,7 @@ export interface Conversation {
 export interface Message {
   id: number;
   direction: 'inbound' | 'outbound' | 'note';
+  authorCustomerId: number | null;
   authorAgentId: number | null;
   /** The customer or agent who wrote it. Null for automatic mail, or mail from another app. */
   author: { name: string | null; email: string } | null;

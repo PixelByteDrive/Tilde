@@ -34,6 +34,7 @@ import { api, useChange } from './api';
 import { Ask } from './Ask';
 import { copy } from './lib/copy';
 import { PersonAvatar } from './PersonAvatar';
+import { PersonLink } from './PersonLink';
 import { Problem } from './Problem';
 import { RightClick } from './RightClick';
 import { PageTitle } from './Settings';
@@ -91,7 +92,9 @@ function Account({ agent, me, ask }: { agent: Agent; me: Agent; ask: (asking: As
         </ItemMedia>
         <ItemContent className="min-w-0 gap-0">
           <ItemTitle>
-            {agent.name}
+            <PersonLink kind="agent" id={agent.id}>
+              {agent.name}
+            </PersonLink>
             {agent.id === me.id && (
               <span className="text-muted-foreground">{strings.accounts.you}</span>
             )}

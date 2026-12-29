@@ -22,6 +22,7 @@ import { api } from './api';
 import { drafts } from './drafts';
 import { Drawer } from './Drawer';
 import { PersonAvatar } from './PersonAvatar';
+import { PersonLink } from './PersonLink';
 import { ResizeHandle } from './ResizeHandle';
 
 interface Props {
@@ -95,7 +96,11 @@ export function AppSidebar({ me, selected, onOpen, onHelp, width, onResize }: Pr
           <div className="flex items-center gap-2 px-2 pt-3 pb-1">
             <PersonAvatar name={me.name} />
             <div className="min-w-0 flex-1 leading-tight">
-              <p className="truncate text-sm font-medium">{me.name}</p>
+              <p className="truncate text-sm font-medium">
+                <PersonLink kind="agent" id={me.id}>
+                  {me.name}
+                </PersonLink>
+              </p>
               <p className="truncate text-xs text-muted-foreground">{strings.roles[me.role]}</p>
             </div>
             <Button variant="ghost" size="icon-sm" quiet asChild>

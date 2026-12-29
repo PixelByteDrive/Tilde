@@ -322,6 +322,16 @@ export const strings = {
     linkPlaceholder: 'https://… (leave empty to remove)',
   },
 
+  profile: {
+    cannotOpen: 'Cannot open this profile',
+    teamMember: 'Team member',
+    access: 'Access',
+    active: 'Active',
+    tickets: 'Tickets',
+    assigned: 'Assigned tickets',
+    noTickets: 'No tickets.',
+  },
+
   customer: {
     title: 'Customer',
     details: 'Details',

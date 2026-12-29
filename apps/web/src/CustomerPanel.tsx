@@ -1,25 +1,22 @@
-import { useQuery } from '@tanstack/react-query';
-import type { Agent, Card, Conversation, Page } from '@tilde/shared';
+import type { Agent, Card, Conversation } from '@tilde/shared';
 import { UserIcon, XIcon } from 'lucide-react';
 import { useId, type FormEvent, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ContextMenuGroup, ContextMenuItem } from '@/components/ui/context-menu';
-import { Empty, EmptyDescription, EmptyHeader } from '@/components/ui/empty';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Item, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { strings } from '@tilde/shared/strings';
-import { ago, api, useChange } from './api';
+import { api, useChange } from './api';
 import { copy } from './lib/copy';
 import { PersonAvatar } from './PersonAvatar';
+import { PersonLink } from './PersonLink';
 import { Problem } from './Problem';
 import { RightClick } from './RightClick';
-import { StageBadge } from './stage';
+import { TicketList } from './TicketList';
 import { TicketMenu } from './TicketMenu';
 
 interface Props {
@@ -93,18 +90,12 @@ function Customer({ ticket, me }: Props) {
   // The panel can be on the page twice, so its fields cannot share fixed ids.
   const ids = useId();
   const { customer, id } = ticket;
-  const history = useQuery({
-    queryKey: ['history', customer.id],
-    queryFn: () => api<Page<Card>>(`/conversations?customerId=${customer.id}&limit=20`),
-  });
   const tag = useChange((action: { type: string; tag: string }) =>
     api(`/conversations/${id}/actions`, { actions: [action] }),
   );
   const field = useChange((customFields: Record<string, string>) =>
     api(`/customers/${customer.id}`, { customFields }, 'PATCH'),
   );
-  const others = history.data?.items.filter((card) => card.id !== id) ?? [];
-
   return (
     <div className="flex flex-col gap-3.5 text-sm wrap-anywhere">
       <RightClick
@@ -124,8 +115,24 @@ function Customer({ ticket, me }: Props) {
         <div className="flex items-center gap-3">
           <PersonAvatar name={customer.name ?? customer.primaryEmail} />
           <div className="min-w-0">
-            <h3 className="font-semibold">{customer.name ?? strings.customer.title}</h3>
-            <p className="text-xs text-muted-foreground">{customer.primaryEmail}</p>
+            <h3 className="font-semibold">
+              {customer.name ? (
+                <PersonLink kind="customer" id={customer.id}>
+                  {customer.name}
+                </PersonLink>
+              ) : (
+                strings.customer.title
+              )}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {customer.name ? (
+                customer.primaryEmail
+              ) : (
+                <PersonLink kind="customer" id={customer.id}>
+                  {customer.primaryEmail}
+                </PersonLink>
+              )}
+            </p>
           </div>
         </div>
       </RightClick>
@@ -200,30 +207,16 @@ function Customer({ ticket, me }: Props) {
         <Problem error={tag.error} />
       </Section>
       <Section title={strings.customer.otherTickets}>
-        {others.map((card) => (
-          <TicketMenu key={card.id} card={card} me={me}>
-            <Item variant="muted" size="xs" className="rounded-[10px] bg-card px-2.5 py-2" asChild>
-              <a href={`#${card.id}`}>
-                <ItemContent>
-                  {/* Lighter than the heading above, so that the two are told apart. */}
-                  <ItemTitle className="font-normal">{card.subject}</ItemTitle>
-                  <ItemDescription className="flex items-center gap-1">
-                    <StageBadge status={card.status} stage={card.stage} /> · {ago(card.activity)}
-                  </ItemDescription>
-                </ItemContent>
-              </a>
-            </Item>
-          </TicketMenu>
-        ))}
-        {history.isPending && <Skeleton className="h-12" />}
-        <Problem error={history.data ? null : history.error} />
-        {history.isSuccess && others.length === 0 && (
-          <Empty className="p-2">
-            <EmptyHeader>
-              <EmptyDescription>{strings.customer.noOtherTickets}</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        )}
+        <TicketList
+          filter={`customerId=${customer.id}`}
+          except={id}
+          empty={strings.customer.noOtherTickets}
+          wrap={(card: Card, link) => (
+            <TicketMenu key={card.id} card={card} me={me}>
+              {link}
+            </TicketMenu>
+          )}
+        />
       </Section>
     </div>
   );
