@@ -10,8 +10,50 @@ import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
 import { Service } from './Integrations';
 import { Problem } from './Problem';
+import { serviceOf, type Service as Kind } from './services';
 
 const STARTS = strings.connect.starts;
+
+interface Entry {
+  name: string;
+  label: string;
+  secret?: boolean;
+  optional?: boolean;
+  placeholder?: string;
+  hint?: string;
+}
+
+const words = strings.connect;
+const app: Entry[] = [
+  { name: 'clientId', label: words.clientId },
+  { name: 'clientSecret', label: words.clientSecret, secret: true, hint: words.secretHint },
+];
+/** What each service asks for, besides the address. IMAP and SMTP have a form of their own. */
+const FIELDS: Record<Exclude<Kind['type'], 'smtp-imap'>, Entry[]> = {
+  resend: [{ name: 'apiKey', label: words.apiKey, secret: true, hint: words.resendSecretHint }],
+  postmark: [
+    { name: 'serverToken', label: words.serverToken, secret: true, hint: words.secretHint },
+  ],
+  mailgun: [
+    { name: 'domain', label: words.domain, placeholder: words.domainPlaceholder },
+    { name: 'apiKey', label: words.apiKey, secret: true, hint: words.secretHint },
+  ],
+  ses: [
+    { name: 'accessKeyId', label: words.accessKeyId },
+    { name: 'secretAccessKey', label: words.secretAccessKey, secret: true, hint: words.secretHint },
+    { name: 'region', label: words.awsRegion, placeholder: 'eu-west-1' },
+    { name: 'bucket', label: words.bucket },
+    { name: 'prefix', label: words.prefix, optional: true, hint: words.prefixHint },
+  ],
+  microsoft: [
+    ...app,
+    { name: 'tenant', label: words.tenant, optional: true, hint: words.tenantHint },
+  ],
+  gmail: app,
+};
+
+/** These are connected by signing in, on the service's own site. */
+const signsIn = (type: Kind['type']) => type === 'microsoft' || type === 'gmail';
 
 function Server({ name, label, port }: { name: string; label: string; port: number }) {
   return (
@@ -54,10 +96,14 @@ function Server({ name, label, port }: { name: string; label: string; port: numb
   );
 }
 
-function bodyOf(type: 'resend' | 'smtp-imap', start: string, form: FormData) {
+function bodyOf(type: Kind['type'], start: string, form: FormData) {
   const text = (name: string) => String(form.get(name) ?? '');
   const common = { type, start, address: text('address') };
-  if (type === 'resend') return { ...common, apiKey: text('secret') };
+  if (type !== 'smtp-imap') {
+    const names = [...FIELDS[type].map((f) => f.name), ...(type === 'mailgun' ? ['region'] : [])];
+    const given = names.filter((name) => text(name)).map((name) => [name, text(name)]);
+    return { ...common, ...Object.fromEntries(given) };
+  }
   const server = (name: string) => ({
     host: text(name),
     port: Number(text(`${name}Port`)),
@@ -72,20 +118,26 @@ function bodyOf(type: 'resend' | 'smtp-imap', start: string, form: FormData) {
   };
 }
 
-export function ConnectMailbox({ type }: { type: 'resend' | 'smtp-imap' }) {
+export function ConnectMailbox({ type }: { type: Kind['type'] }) {
   const [start, setStart] = useState<keyof typeof STARTS>('fresh');
-  const resend = type === 'resend';
+  const imap = type === 'smtp-imap';
+  const signIn = signsIn(type);
   const connect = useChange(async (form: FormData) => {
-    const mailbox = await api<{ id: number; address: string }>(
-      '/mailboxes',
-      bodyOf(type, start, form),
-    );
+    const body = bodyOf(type, start, form);
+    if (signIn) {
+      const { url } = await api<{ url: string }>('/mailboxes/sign-in', body);
+      location.assign(url);
+      return;
+    }
+    const mailbox = await api<{ id: number; address: string }>('/mailboxes', body);
     toast.success(strings.connect.connected(mailbox.address), {
-      description: strings.connect.mailSoon,
+      description: type === 'postmark' ? undefined : strings.connect.mailSoon,
     });
-    // Resend still needs its DNS record.
-    location.hash = resend ? `settings/integrations/${mailbox.id}` : 'settings/integrations';
+    // Resend still needs its DNS record, and Postmark its webhook.
+    const next = type === 'resend' || type === 'postmark' ? `/${mailbox.id}` : '';
+    location.hash = `settings/integrations${next}`;
   });
+  const imports = strings.connect.imports as Partial<Record<Kind['type'], string>>;
 
   return (
     <form
@@ -98,8 +150,8 @@ export function ConnectMailbox({ type }: { type: 'resend' | 'smtp-imap' }) {
       <Service
         variant="plain"
         type={type}
-        name={resend ? strings.connect.resendTitle : strings.connect.smtpImapTitle}
-        detail={resend ? strings.connect.resendDetail : strings.connect.smtpImapDetail}
+        name={strings.connect.title(serviceOf(type)!.name)}
+        detail={strings.connect.about[type]}
       />
       <FieldGroup>
         <Field>
@@ -109,58 +161,102 @@ export function ConnectMailbox({ type }: { type: 'resend' | 'smtp-imap' }) {
             name="address"
             type="email"
             placeholder={
-              resend ? strings.connect.resendPlaceholder : strings.connect.addressPlaceholder
+              type === 'resend'
+                ? strings.connect.resendPlaceholder
+                : strings.connect.addressPlaceholder
             }
             autoComplete="off"
             required
             autoFocus
           />
         </Field>
-        {!resend && (
-          <Field>
-            <FieldLabel htmlFor="user">{strings.connect.username}</FieldLabel>
-            <Input id="user" name="user" autoComplete="off" autoCapitalize="none" />
-            <FieldDescription>{strings.connect.usernameHint}</FieldDescription>
-          </Field>
-        )}
-        <Field>
-          <FieldLabel htmlFor="secret">
-            {resend ? strings.connect.apiKey : strings.common.password}
-          </FieldLabel>
-          {/* "new-password" keeps the browser from filling in your Tilde password. */}
-          <Input id="secret" name="secret" type="password" autoComplete="new-password" required />
-          <FieldDescription>
-            {resend ? strings.connect.resendSecretHint : strings.connect.secretHint}
-          </FieldDescription>
-        </Field>
-        {!resend && (
+        {imap ? (
           <>
+            <Field>
+              <FieldLabel htmlFor="user">{strings.connect.username}</FieldLabel>
+              <Input id="user" name="user" autoComplete="off" autoCapitalize="none" />
+              <FieldDescription>{strings.connect.usernameHint}</FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="secret">{strings.common.password}</FieldLabel>
+              {/* "new-password" keeps the browser from filling in your Tilde password. */}
+              <Input
+                id="secret"
+                name="secret"
+                type="password"
+                autoComplete="new-password"
+                required
+              />
+              <FieldDescription>{strings.connect.secretHint}</FieldDescription>
+            </Field>
             <Server name="imap" label="IMAP" port={993} />
             <Server name="smtp" label="SMTP" port={465} />
           </>
+        ) : (
+          <>
+            {type === 'mailgun' && (
+              <Field>
+                <FieldLabel htmlFor="region">{strings.connect.region}</FieldLabel>
+                <NativeSelect id="region" name="region">
+                  <NativeSelectOption value="us">{strings.connect.regions.us}</NativeSelectOption>
+                  <NativeSelectOption value="eu">{strings.connect.regions.eu}</NativeSelectOption>
+                </NativeSelect>
+              </Field>
+            )}
+            {FIELDS[type].map(({ name, label, secret, optional, placeholder, hint }) => (
+              <Field key={name}>
+                <FieldLabel htmlFor={name}>{label}</FieldLabel>
+                <Input
+                  id={name}
+                  name={name}
+                  type={secret ? 'password' : 'text'}
+                  autoComplete={secret ? 'new-password' : 'off'}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder={placeholder}
+                  required={!optional}
+                />
+                {hint && <FieldDescription>{hint}</FieldDescription>}
+              </Field>
+            ))}
+          </>
         )}
-        <Field>
-          <FieldTitle id="start">{strings.connect.existingMail}</FieldTitle>
-          <ToggleGroup
-            type="single"
-            size="sm"
-            aria-labelledby="start"
-            value={start}
-            // Choosing the chosen one again would clear it.
-            onValueChange={(value) => value && setStart(value as keyof typeof STARTS)}
-          >
-            <ToggleGroupItem value="fresh">{strings.connect.startFresh}</ToggleGroupItem>
-            <ToggleGroupItem value="import">{strings.connect.importHistory}</ToggleGroupItem>
-          </ToggleGroup>
-          <FieldDescription>
-            {resend && start === 'import' ? strings.connect.resendImport : STARTS[start]}
-          </FieldDescription>
-        </Field>
+        {signIn && (
+          <Field>
+            <FieldLabel htmlFor="redirect">{strings.connect.redirectUri}</FieldLabel>
+            <Input
+              id="redirect"
+              value={`${location.origin}/api/oauth/${type}/callback`}
+              readOnly
+              onFocus={(event) => event.target.select()}
+            />
+          </Field>
+        )}
+        {/* Postmark hands over only the mail that arrives. */}
+        {type !== 'postmark' && (
+          <Field>
+            <FieldTitle id="start">{strings.connect.existingMail}</FieldTitle>
+            <ToggleGroup
+              type="single"
+              size="sm"
+              aria-labelledby="start"
+              value={start}
+              // Choosing the chosen one again would clear it.
+              onValueChange={(value) => value && setStart(value as keyof typeof STARTS)}
+            >
+              <ToggleGroupItem value="fresh">{strings.connect.startFresh}</ToggleGroupItem>
+              <ToggleGroupItem value="import">{strings.connect.importHistory}</ToggleGroupItem>
+            </ToggleGroup>
+            <FieldDescription>
+              {start === 'import' ? (imports[type] ?? STARTS.import) : STARTS.fresh}
+            </FieldDescription>
+          </Field>
+        )}
         <Problem error={connect.error} />
         <div className="flex gap-2">
           <Button type="submit" disabled={connect.isPending}>
             {connect.isPending && <Spinner data-icon="inline-start" />}
-            {strings.connect.submit}
+            {signIn ? strings.connect.signIn : strings.connect.submit}
           </Button>
           <Button variant="ghost" asChild>
             <a href="#settings/integrations">{strings.common.cancel}</a>

@@ -88,7 +88,7 @@ export function gmailTransport(
   }
 
   /** What is left to read of a listing, kept so that a long history is listed only once. */
-  let listed: { cursor: string; folder: Folder; upTo?: string; ids: string[] } | undefined;
+  const listed: Partial<Record<Folder, { cursor: string; upTo?: string; ids: string[] }>> = {};
 
   /** Every id from a time on, oldest first. Gmail lists only newest first. */
   async function idsSince(folder: Folder, at: number) {
@@ -112,10 +112,8 @@ export function gmailTransport(
   async function list(folder: Folder, cursor: string | null, upTo?: string) {
     const from: Cursor = cursor ? read(cursor) : { mode: 'list', at: 0, ids: [] };
     if (from.mode !== 'list') throw new Error('Invalid mail cursor');
-    const kept =
-      listed?.cursor === cursor && listed.folder === folder && listed.upTo === upTo
-        ? listed.ids
-        : [];
+    const last = listed[folder];
+    const kept = last && last.cursor === cursor && last.upTo === upTo ? last.ids : [];
     const queue = kept.length ? kept : await idsSince(folder, from.at);
     const until = upTo ? read(upTo).at : Infinity;
     const messages: InboundMessage[] = [];
@@ -137,7 +135,7 @@ export function gmailTransport(
     }
     const next: Cursor = { mode: 'list', at, ids, resume: from.resume };
     const nextCursor = moved ? JSON.stringify(next) : (cursor ?? JSON.stringify(next));
-    listed = { cursor: nextCursor, folder, upTo, ids: queue.slice(used) };
+    listed[folder] = { cursor: nextCursor, upTo, ids: queue.slice(used) };
     return { messages, nextCursor };
   }
 

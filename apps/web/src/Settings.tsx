@@ -43,9 +43,11 @@ import { ConnectMailbox } from './ConnectMailbox';
 import { Integrations } from './Integrations';
 import { Macros } from './Macros';
 import { NotificationsPage } from './NotificationsPage';
+import { PostmarkSetup } from './PostmarkSetup';
 import { ReceivingSetup } from './ReceivingSetup';
 import { EditRole, Roles, useRoles } from './Roles';
 import { Rules } from './Rules';
+import { serviceOf } from './services';
 import { SignaturePage } from './SignaturePage';
 
 const ADMIN_PAGES = [
@@ -98,14 +100,18 @@ export function Settings({ me, admin, path }: { me: Agent; admin: boolean; path:
     const words = rules ? strings.rules : strings.macros;
     content = rules ? <Rules item={item} /> : <Macros item={item} admin={admin} />;
     if (item) step = item === 'new' ? words.add : words.edit;
-  } else if (item === 'resend' || item === 'smtp-imap') {
-    content = <ConnectMailbox key={item} type={item} />;
-    step = item === 'resend' ? strings.connect.resendTitle : strings.connect.smtpImapTitle;
+  } else if (item && serviceOf(item)) {
+    const { type, name } = serviceOf(item)!;
+    content = <ConnectMailbox key={type} type={type} />;
+    step = strings.connect.title(name);
   } else if (Number(item)) {
-    content = <ReceivingSetup key={item} mailboxId={Number(item)} />;
-    step =
-      mailboxes.data?.items.find((m) => m.id === Number(item))?.address ??
-      strings.integrations.dnsRecord;
+    const mailbox = mailboxes.data?.items.find((m) => m.id === Number(item));
+    const Setup = mailbox?.transportType === 'postmark' ? PostmarkSetup : ReceivingSetup;
+    // Until the mailbox is known, so is which of the two it needs.
+    content = mailbox ? <Setup key={item} mailboxId={mailbox.id} /> : <Integrations />;
+    step = mailbox?.address;
+  } else if (item) {
+    content = <Integrations outcome={item} />;
   }
 
   return (

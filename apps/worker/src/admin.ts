@@ -17,6 +17,7 @@ import { loadConfig } from '@tilde/shared/config';
 import { diskStorage } from '@tilde/storage';
 import type { ServerConfig, SmtpImapConfig } from '@tilde/transports';
 import { eq } from 'drizzle-orm';
+import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { strings } from '@tilde/shared/strings';
@@ -24,8 +25,9 @@ import { strings } from '@tilde/shared/strings';
 const USAGE = strings.admin.usage;
 
 /** Never taken as an argument, which would leave it in shell history and the process list. */
-function password(label: string): Promise<string> {
-  if (process.env.TILDE_PASSWORD) return Promise.resolve(process.env.TILDE_PASSWORD);
+function password(label: string, variable = 'TILDE_PASSWORD'): Promise<string> {
+  const set = process.env[variable];
+  if (set) return Promise.resolve(set);
   const reader = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
   return new Promise((resolve) => {
     // readline clears the line when it prompts, so the label has to be its prompt.
@@ -59,6 +61,11 @@ const { positionals, values } = parseArgs({
     admin: { type: 'boolean' },
     role: { type: 'string' },
     resend: { type: 'boolean' },
+    postmark: { type: 'boolean' },
+    mailgun: { type: 'string' },
+    region: { type: 'string' },
+    ses: { type: 'string' },
+    prefix: { type: 'string' },
   },
 });
 const [command, first, ...rest] = positionals;
@@ -76,6 +83,33 @@ async function smtpImapSettings(address: string): Promise<SmtpImapConfig> {
     password: await password(strings.admin.mailboxPasswordPrompt),
   };
   return { imap: { ...imap, auth }, smtp: { ...smtp, auth } };
+}
+
+async function mailboxSettings(address: string): Promise<MailboxSettings> {
+  const { resend, postmark, mailgun, ses, region, prefix } = values;
+  if (resend) {
+    const apiKey = await password(strings.admin.resendKeyPrompt);
+    return { type: 'resend', config: { address, apiKey } };
+  }
+  if (postmark) {
+    const serverToken = await password(strings.admin.postmarkTokenPrompt);
+    const webhookSecret = randomBytes(24).toString('base64url');
+    return { type: 'postmark', config: { serverToken, webhookSecret } };
+  }
+  if (mailgun) {
+    if (region && region !== 'us' && region !== 'eu') throw new Error(USAGE);
+    const apiKey = await password(strings.admin.mailgunKeyPrompt);
+    const config = { address, apiKey, domain: mailgun, region: (region ?? 'us') as 'us' | 'eu' };
+    return { type: 'mailgun', config };
+  }
+  if (ses) {
+    if (!region || !/^[a-z]{2}(-[a-z]+)+-\d$/.test(region)) throw new Error(USAGE);
+    const accessKeyId = await password(strings.admin.sesKeyIdPrompt, 'TILDE_KEY_ID');
+    const secretAccessKey = await password(strings.admin.sesSecretPrompt);
+    const config = { accessKeyId, secretAccessKey, region, bucket: ses, prefix };
+    return { type: 'ses', config };
+  }
+  return { type: 'smtp-imap', config: await smtpImapSettings(address) };
 }
 
 async function run() {
@@ -128,15 +162,16 @@ async function run() {
   } else if (command === 'add-mailbox' && first && ['fresh', 'import'].includes(rest[0] ?? '')) {
     if (!config.secretKey) throw new Error(strings.admin.setSecretKey);
     const address = first.toLowerCase();
-    const settings: MailboxSettings = values.resend
-      ? {
-          type: 'resend',
-          config: { address, apiKey: await password(strings.admin.resendKeyPrompt) },
-        }
-      : { type: 'smtp-imap', config: await smtpImapSettings(address) };
+    const settings = await mailboxSettings(address);
     const deps = { db, storage, secretKey: config.secretKey };
     const mailbox = await addMailbox(deps, { address, settings, start: rest[0] as Start });
     console.log(strings.admin.mailboxConnected(mailbox.id));
+    if (settings.type === 'postmark') {
+      const url = new URL(`${config.publicUrl}/api/inbound/postmark/${mailbox.id}`);
+      url.username = 'postmark';
+      url.password = settings.config.webhookSecret;
+      console.log(strings.admin.postmarkWebhook(url.href));
+    }
   } else {
     throw new Error(USAGE);
   }

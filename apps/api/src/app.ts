@@ -15,6 +15,7 @@ import { forwardRoutes } from './forward';
 import { inboundRoutes } from './inbound';
 import { mailboxRoutes } from './mailboxes';
 import { notificationRoutes } from './notifications';
+import { oauthRoutes } from './oauth';
 import { resourceRoutes } from './resources';
 import { roleRoutes } from './roles';
 import { uploadRoutes } from './uploads';
@@ -91,6 +92,7 @@ export async function buildApp(deps: Deps, options: FastifyServerOptions = {}) {
   draftRoutes(app, deps);
   uploadRoutes(app, deps);
   mailboxRoutes(app, deps);
+  oauthRoutes(app, deps);
   inboundRoutes(app, deps);
   resourceRoutes(app, deps);
   roleRoutes(app, deps);

@@ -56,6 +56,33 @@ test('an admin manages mailboxes and accounts', async ({ page, browser }) => {
   await page.getByRole('link', { name: 'Connect Resend' }).click();
   await expect(page.getByLabel('API key')).toBeVisible();
   await page.screenshot({ path: 'test-results/settings-resend.png' });
+  await page.getByRole('link', { name: 'Cancel' }).click();
+  await page.screenshot({ path: 'test-results/settings-services.png', fullPage: true });
+
+  // Signing in: the provider's own page is as far as a test can follow.
+  await page.getByRole('link', { name: 'Connect Microsoft 365' }).click();
+  await expect(page.getByLabel('Redirect URI to register')).toHaveValue(
+    'http://localhost:5199/api/oauth/microsoft/callback',
+  );
+  await page.screenshot({ path: 'test-results/settings-microsoft.png', fullPage: true });
+  await page.getByLabel('Support address').fill('support@example.com');
+  await page.getByLabel('Client ID').fill('client');
+  await page.getByLabel('Client secret').fill('secret');
+  await page.route('https://login.microsoftonline.com/**', (route) =>
+    route.fulfill({ body: 'Microsoft sign-in' }),
+  );
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('Microsoft sign-in')).toBeVisible();
+  // Coming back without having signed in.
+  await page.goto('/api/oauth/microsoft/callback?state=nope');
+  await expect(page.getByRole('alert')).toContainText('took too long');
+
+  await page.getByRole('link', { name: 'Connect Amazon SES' }).click();
+  await expect(page.getByLabel('S3 bucket')).toBeVisible();
+  await page.getByRole('link', { name: 'Cancel' }).click();
+  await page.getByRole('link', { name: 'Connect Postmark' }).click();
+  await expect(page.getByLabel('Server API token')).toBeVisible();
+  await expect(page.getByText('Mail already there')).toHaveCount(0);
 
   // The answer Resend would give, since there is no account to ask.
   await page.route('**/api/mailboxes/1/receiving', (route) =>

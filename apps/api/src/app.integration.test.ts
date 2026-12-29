@@ -397,6 +397,7 @@ it('refuses every route that changes something to a role that allows nothing', a
       'POST /auth/forgot-password',
       'POST /auth/login',
       'POST /auth/reset-password',
+      'POST /inbound/postmark/{id}',
       'POST /inbound/resend/{id}',
       // Your own session, signature, drafts, unread markers and views.
       'POST /auth/logout',

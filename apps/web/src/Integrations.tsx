@@ -101,7 +101,20 @@ function SenderName({ mailbox, onClose }: { mailbox: Mailbox; onClose: () => voi
   );
 }
 
-export function Integrations() {
+/** How a sign-in on another site ended, from the address it came back to. */
+function Outcome({ outcome }: { outcome: string }) {
+  const problems = strings.connect.problems as Record<string, string>;
+  const problem = problems[outcome.replace(/^problem-/, '')];
+  if (problem) return <Problem error={new Error(problem)} />;
+  if (outcome !== 'connected') return null;
+  return (
+    <p role="status" className="text-sm">
+      {strings.connect.signedIn}
+    </p>
+  );
+}
+
+export function Integrations({ outcome }: { outcome?: string }) {
   const [naming, setNaming] = useState<Mailbox>();
   const mailboxes = useQuery({
     queryKey: ['mailboxes'],
@@ -112,6 +125,7 @@ export function Integrations() {
   return (
     <div className="grid gap-7">
       <PageTitle title={strings.settings.integrations}>{strings.integrations.intro}</PageTitle>
+      {outcome && <Outcome outcome={outcome} />}
       <section className="grid gap-2.5" aria-labelledby="connected">
         <h3 id="connected" className="text-sm font-medium">
           {strings.integrations.connected}
@@ -131,6 +145,13 @@ export function Integrations() {
                     <ContextMenuItem onSelect={() => setNaming(mailbox)}>
                       {strings.integrations.sender}
                     </ContextMenuItem>
+                    {mailbox.transportType === 'postmark' && (
+                      <ContextMenuItem asChild>
+                        <a href={`#settings/integrations/${mailbox.id}`}>
+                          {strings.integrations.webhook}
+                        </a>
+                      </ContextMenuItem>
+                    )}
                     {mailbox.transportType === 'resend' && (
                       <ContextMenuItem asChild>
                         <a href={`#settings/integrations/${mailbox.id}`}>
@@ -162,6 +183,16 @@ export function Integrations() {
                   >
                     {strings.integrations.sender}
                   </Button>
+                  {mailbox.transportType === 'postmark' && (
+                    <Button variant="outline" size="sm" asChild>
+                      <a
+                        href={`#settings/integrations/${mailbox.id}`}
+                        aria-label={strings.integrations.webhookFor(mailbox.address)}
+                      >
+                        {strings.integrations.webhook}
+                      </a>
+                    </Button>
+                  )}
                   {mailbox.transportType === 'resend' && (
                     <Button variant="outline" size="sm" asChild>
                       <a
@@ -183,22 +214,16 @@ export function Integrations() {
           {strings.integrations.addMailbox}
         </h3>
         <ItemGroup className="gap-2.5">
-          {SERVICES.map(({ type, name, detail, later }) => (
+          {SERVICES.map(({ type, name, detail }) => (
             <Service key={type} type={type} name={name} detail={detail}>
-              {later ? (
-                <span className="text-sm text-muted-foreground">
-                  {strings.integrations.comingLater}
-                </span>
-              ) : (
-                <Button variant="outline" size="sm" asChild>
-                  <a
-                    href={`#settings/integrations/${type}`}
-                    aria-label={strings.integrations.connectService(name)}
-                  >
-                    {strings.integrations.connect}
-                  </a>
-                </Button>
-              )}
+              <Button variant="outline" size="sm" asChild>
+                <a
+                  href={`#settings/integrations/${type}`}
+                  aria-label={strings.integrations.connectService(name)}
+                >
+                  {strings.integrations.connect}
+                </a>
+              </Button>
             </Service>
           ))}
         </ItemGroup>

@@ -122,20 +122,54 @@ resend_mailbox() {
   connect --resend
 }
 
+postmark_mailbox() {
+  history=fresh
+  say 'Now the server API token.'
+  connect --postmark
+}
+
+mailgun_mailbox() {
+  ask 'Mailgun domain' "${address#*@}"
+  domain="$answer"
+  ask 'Region, us or eu' us
+  region="$answer"
+  ask_history
+  say 'Now the API key.'
+  connect --mailgun "$domain" --region "$region"
+}
+
+ses_mailbox() {
+  ask 'AWS region' us-east-1
+  region="$answer"
+  ask 'S3 bucket your receipt rule writes to'
+  bucket="$answer"
+  ask 'Folder in the bucket, or Enter for none'
+  prefix="$answer"
+  ask_history
+  say 'Now the access key ID, then the secret access key.'
+  connect --ses "$bucket" --region "$region" --prefix "$prefix"
+}
+
 add_mailbox() {
   say ''
   say 'The support mailbox. How does its mail reach you?'
-  say '  1) IMAP and SMTP, with a password or app password. Gmail and Microsoft 365 accounts'
-  say '     that only allow OAuth sign-in cannot be connected yet.'
+  say '  1) IMAP and SMTP, with a password or app password.'
   say '  2) Resend, with a full-access API key. Turn on receiving for your domain in Resend'
   say '     first, and add the MX record it shows.'
-  say '  3) Connect it later, by running this again.'
+  say '  3) Postmark, with a server API token.'
+  say '  4) Mailgun, with an API key and a route that stores mail.'
+  say '  5) Amazon SES, with access keys and a receipt rule that writes to S3.'
+  say '  6) Microsoft 365 or Google: sign in from Tilde, under Settings, Integrations.'
+  say '  7) Connect it later, by running this again.'
   while :; do
-    ask 'Choose 1, 2 or 3' "${choice:-1}"
+    ask 'Choose 1 to 7' "${choice:-1}"
     case "$answer" in
       1) connector=imap_mailbox ;;
       2) connector=resend_mailbox ;;
-      3) return 0 ;;
+      3) connector=postmark_mailbox ;;
+      4) connector=mailgun_mailbox ;;
+      5) connector=ses_mailbox ;;
+      6 | 7) return 0 ;;
       *) continue ;;
     esac
     choice="$answer"

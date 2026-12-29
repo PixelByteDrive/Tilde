@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Connect a Microsoft 365 or Google account by signing in, under Settings, Integrations. You register
+  the app with Microsoft or Google yourself: see [self-hosting](docs/self-hosting.md#microsoft-365).
+- Mailboxes can use Postmark, Mailgun or Amazon SES, from the web app, the `add-mailbox` command or
+  the setup wizard.
+- These five have been tested against stand-ins for each service, not against real accounts. Try one
+  with a spare address first.
+- If you use your own reverse proxy and Postmark, let it pass request bodies of 80 MB on
+  `/api/inbound/postmark/`.
+- API: `POST /mailboxes` takes the types `postmark`, `mailgun` and `ses`, and there are
+  `POST /mailboxes/sign-in` and `GET /mailboxes/:id/webhook`.
+
 ## 0.8.0 - 2026-12-28
 
 - A file refused for being too large no longer leaves its connection stuck on x64 servers, which

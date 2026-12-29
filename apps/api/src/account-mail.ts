@@ -21,7 +21,7 @@ export async function sendPasswordLink(
   kind: 'invite' | 'reset',
 ) {
   const mailbox = await accountMailbox(deps);
-  const transport = await openTransport(mailbox, deps.storage, deps.secretKey);
+  const transport = await openTransport(mailbox, deps.storage, deps.secretKey, deps.db);
   const secret = deriveKey(deps.secretKey, 'threading').toString('hex');
   const words = strings.accountMail[kind];
   await transport.send({

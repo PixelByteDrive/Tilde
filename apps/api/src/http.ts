@@ -5,6 +5,7 @@ import type { FileStorage } from '@tilde/storage';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import type { Providers } from './oauth';
 import type { Permission } from '@tilde/shared/permissions';
 import { strings } from '@tilde/shared/strings';
 
@@ -15,6 +16,7 @@ export interface Deps {
   secretKey: string | undefined;
   secureCookies?: boolean;
   publicUrl: string;
+  providers?: Providers;
 }
 
 export interface Principal {

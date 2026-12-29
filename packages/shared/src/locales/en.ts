@@ -661,19 +661,26 @@ export const strings = {
       'Leave empty to show only the address. The picture beside it is chosen by the reader’s mail app, so Tilde cannot set it. Gmail, for one, shows the photo of the sending address’s Google account.',
     senderPreview: (name: string, address: string) => (name ? `${name} <${address}>` : address),
     senderSaved: 'Sender name saved',
+    webhook: 'Webhook',
+    webhookFor: (address: string) => `Webhook for ${address}`,
     dnsRecord: 'DNS record',
     dnsRecordFor: (address: string) => `DNS record for ${address}`,
     addMailbox: 'Add a mailbox',
-    comingLater: 'Coming later',
     connect: 'Connect',
     connectService: (name: string) => `Connect ${name}`,
   },
 
   services: {
     resend: { name: 'Resend', detail: 'An API key and one DNS record' },
-    smtpImap: { name: 'IMAP and SMTP', detail: 'Any mailbox with a password or app password' },
+    'smtp-imap': {
+      name: 'IMAP and SMTP',
+      detail: 'Any mailbox with a password or app password',
+    },
     microsoft: { name: 'Microsoft 365', detail: 'Sign in with Microsoft' },
-    google: { name: 'Google Workspace and Gmail', detail: 'Sign in with Google' },
+    gmail: { name: 'Google Workspace and Gmail', detail: 'Sign in with Google' },
+    postmark: { name: 'Postmark', detail: 'A server token and an inbound webhook' },
+    mailgun: { name: 'Mailgun', detail: 'An API key and a route that stores mail' },
+    ses: { name: 'Amazon SES', detail: 'Access keys and a receipt rule to S3' },
   },
 
   connect: {
@@ -681,7 +688,11 @@ export const strings = {
       fresh: 'Files only mail that arrives from now on.',
       import: 'Also brings in the inbox and Sent folder, as resolved tickets.',
     },
-    resendImport: 'Also brings in mail Resend has already received, as resolved tickets.',
+    imports: {
+      resend: 'Also brings in mail Resend has already received, as resolved tickets.',
+      mailgun: 'Also brings in mail Mailgun still stores, as resolved tickets.',
+      ses: 'Also brings in mail already in the bucket, as resolved tickets.',
+    },
     server: (protocol: string) => `${protocol} server`,
     portOf: (protocol: string) => `${protocol} port`,
     securityOf: (protocol: string) => `${protocol} security`,
@@ -690,10 +701,41 @@ export const strings = {
     security: 'Security',
     connected: (address: string) => `${address} is connected`,
     mailSoon: 'New mail shows up within a minute.',
-    resendTitle: 'Connect Resend',
-    smtpImapTitle: 'Connect IMAP and SMTP',
-    resendDetail: 'Mail is checked every 30 seconds',
-    smtpImapDetail: 'Use an app password if your provider has them',
+    title: (name: string) => `Connect ${name}`,
+    about: {
+      resend: 'Mail is checked every 30 seconds',
+      'smtp-imap': 'Use an app password if your provider has them',
+      postmark: 'Postmark sends new mail to Tilde as it arrives',
+      mailgun: 'Needs a route with the store() action. Mail is checked every 30 seconds',
+      ses: 'Needs a receipt rule that writes to S3. Mail is checked every 30 seconds',
+      microsoft: 'Needs an app registered in Microsoft Entra',
+      gmail: 'Needs an OAuth client with the Gmail API in Google Cloud',
+    },
+    serverToken: 'Server API token',
+    domain: 'Mailgun domain',
+    domainPlaceholder: 'mg.example.org',
+    region: 'Region',
+    regions: { us: 'US', eu: 'EU' },
+    accessKeyId: 'Access key ID',
+    secretAccessKey: 'Secret access key',
+    awsRegion: 'AWS region',
+    bucket: 'S3 bucket',
+    prefix: 'Folder in the bucket',
+    prefixHint: 'Optional. Give each mailbox its own.',
+    clientId: 'Client ID',
+    clientSecret: 'Client secret',
+    tenant: 'Directory (tenant) ID',
+    tenantHint: 'Needed if the app is for your organisation only.',
+    redirectUri: 'Redirect URI to register',
+    signIn: 'Sign in',
+    signedIn: 'The mailbox is connected',
+    problems: {
+      denied: 'The sign-in was not completed.',
+      expired: 'The sign-in took too long or was already used. Start it again.',
+      account: 'You signed in to a different account. Sign in as the support address.',
+      connected: 'That address is already connected another way.',
+      failed: 'The mailbox could not be connected. Check the app’s permissions and try again.',
+    },
     address: 'Support address',
     resendPlaceholder: 'support@help.example.org',
     addressPlaceholder: 'support@example.org',
@@ -706,6 +748,15 @@ export const strings = {
     startFresh: 'Start fresh',
     importHistory: 'Import history',
     submit: 'Check and connect',
+  },
+
+  postmarkSetup: {
+    title: 'Inbound webhook',
+    intro:
+      'In Postmark, open the server’s inbound stream, paste this as the webhook URL and turn on “Include raw email content in JSON payload”. No mail arrives until you do.',
+    url: 'Webhook URL',
+    secret: 'It holds a password, so keep it to Postmark.',
+    copy: 'Copy URL',
   },
 
   receiving: {
@@ -1045,6 +1096,11 @@ export const strings = {
     gmailSilent: 'Cannot reach Google. Try again in a moment.',
     signInExpired: 'The sign-in is no longer valid. Connect the mailbox again under Settings.',
     signInUnreachable: 'Cannot sign in right now. Try again in a moment.',
+    notPostmark: 'Only Postmark has a webhook to set up',
+    badRegion: 'An AWS region looks like eu-west-1',
+    badBucket: 'That is not a bucket name',
+    badDomain: 'A domain looks like mg.example.org',
+    badTenant: 'A directory is an ID or a domain',
     unknownTransport: 'This version of Tilde cannot open that kind of mailbox',
     sendInterrupted: 'Sending was interrupted. The message may or may not have been delivered.',
   },
@@ -1077,12 +1133,23 @@ export const strings = {
   add-mailbox <address> <fresh|import> --imap host:port --smtp host:port
               [--user name] [--security tls|starttls]
   add-mailbox <address> <fresh|import> --resend
-Passwords and API keys are asked for, or read from TILDE_PASSWORD.`,
+  add-mailbox <address> fresh --postmark
+  add-mailbox <address> <fresh|import> --mailgun domain [--region us|eu]
+  add-mailbox <address> <fresh|import> --ses bucket --region name [--prefix folder/]
+Microsoft 365 and Google accounts sign in from the web app, under Settings, Integrations.
+Passwords and API keys are asked for, or read from TILDE_PASSWORD. An AWS access key ID is read
+from TILDE_KEY_ID.`,
     unencryptedRemote: '--security none is only for a mail server on this machine',
     passwordPrompt: 'Password',
     newPasswordPrompt: 'New password',
     mailboxPasswordPrompt: 'Mailbox password',
     resendKeyPrompt: 'Resend API key',
+    postmarkTokenPrompt: 'Postmark server API token',
+    mailgunKeyPrompt: 'Mailgun API key',
+    sesKeyIdPrompt: 'AWS access key ID',
+    sesSecretPrompt: 'AWS secret access key',
+    postmarkWebhook: (url: string) =>
+      `In Postmark, set this as the inbound webhook URL and turn on “Include raw email content”:\n${url}`,
     setSecretKey: 'Set TILDE_SECRET_KEY first',
     created: (role: string, id: number) => `Created ${role} ${id}`,
     noAccess: '(no access)',

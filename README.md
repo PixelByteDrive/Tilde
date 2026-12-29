@@ -7,8 +7,8 @@ to `support@yourdomain.org`; your team gets a shared inbox where every conversat
 an owner, a state and a history. It runs on one server with Docker Compose, keeps your customers'
 mail on hardware you control, and is free software under the GPL.
 
-Connect any mailbox that offers IMAP and SMTP, or a domain that receives through
-[Resend](https://resend.com). For developers there is a REST API with an OpenAPI spec, signed
+Connect any mailbox that offers IMAP and SMTP, a Microsoft 365 or Google account, or a domain that
+receives through Resend, Postmark, Mailgun or Amazon SES. For developers there is a REST API with an OpenAPI spec, signed
 webhooks, and a TypeScript codebase from the database to the browser.
 
 **[Features](#features)** · **[Install](#install)** · **[Manage](#manage-your-install)** ·
@@ -71,10 +71,7 @@ You need:
 | ------------- | -------------------------------------------------------------------------------- |
 | A server      | Linux on amd64 or arm64, with `curl`, Docker and the Docker Compose plugin       |
 | A domain name | Pointing at the server, with ports 80 and 443 open. HTTPS is set up for you      |
-| A mailbox     | IMAP and SMTP with a password or app password, or a domain receiving via Resend |
-
-> [!IMPORTANT]
-> Gmail and Microsoft 365 accounts that only allow OAuth sign-in cannot be connected yet.
+| A mailbox     | See [connecting a mailbox](docs/self-hosting.md#more-mailboxes)                  |
 
 To only try it out on your own machine, answer `localhost` when asked for a domain. Your browser
 will warn about the self-signed certificate.
@@ -131,7 +128,7 @@ deploy/restore.sh /var/backups/tilde/20270101T031500Z --yes
 ```
 
 [Self-hosting](docs/self-hosting.md) covers restoring onto a new server, extra hostnames, more
-mailboxes, Resend webhooks and running behind your own reverse proxy.
+mailboxes, each mail service and running behind your own reverse proxy.
 
 ## API and webhooks
 
@@ -208,7 +205,7 @@ app built with Vite, TanStack Query and shadcn/ui.
 | `packages/core`       | Domain types and the status machine                |
 | `packages/threading`  | Which conversation an email belongs to             |
 | `packages/rules`      | Rule evaluation and actions                        |
-| `packages/transports` | SMTP/IMAP and Resend adapters                      |
+| `packages/transports` | Adapters for each kind of mailbox                  |
 | `packages/db`         | Schema, migrations and repositories                |
 
 ## Documentation
@@ -223,13 +220,14 @@ app built with Vite, TanStack Query and shadcn/ui.
 | [API](docs/api.md)                       | Authentication, roles and endpoints           |
 | [Webhooks](docs/webhooks.md)             | Payloads, signatures and retries              |
 | [Threading](docs/threading.md)           | How mail is matched to tickets                |
+| [Mail transports](docs/transports.md)    | How each kind of mailbox behaves              |
 | [Roadmap](PLAN.md)                       | What is planned                               |
 
 ## Status
 
 Tilde is in early development, before 1.0: a minor release may need action from whoever runs it,
-and the [changelog](CHANGELOG.md) says what. OAuth sign-in for Gmail and Microsoft 365 and more mail
-services are on the [roadmap](PLAN.md). Live chat, SMS and social channels are not planned for now.
+and the [changelog](CHANGELOG.md) says what. Live chat, SMS and social channels are not planned for
+now.
 
 ## License
 

@@ -276,12 +276,16 @@ export function microsoftTransport(
       const draft = encodeURIComponent(((await created.json()) as { id: string }).id);
       try {
         for (const file of attachments) await attach(draft, file);
-        await graph(`/messages/${draft}/send`, { method: 'POST' });
       } catch (error) {
-        // An unsent draft would sit in the mailbox. A sent one cannot be found by this id.
+        // An unsent draft would sit in the mailbox.
         await graph(`/messages/${draft}`, { method: 'DELETE' }).catch(() => {});
-        throw error;
+        // Nothing has been sent, so this is safe to try again unless it was refused.
+        const failure = error as { responseCode?: number };
+        failure.responseCode ??= 400;
+        throw failure;
       }
+      // Not cleaned up after: if this failed late, the id is now that of the sent copy.
+      await graph(`/messages/${draft}/send`, { method: 'POST' });
       return { rejected: [] };
     },
 
