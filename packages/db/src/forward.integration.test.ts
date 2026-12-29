@@ -111,7 +111,7 @@ it('writes out one message under the usual lines, readable as plain text', async
   expect(htmlToText(made.html).split('\n').filter(Boolean)).toEqual([
     '---------- Forwarded message ----------',
     `From: Ada <${customer}>`,
-    'Date: Mon, 28 Dec 2026 at 10:05 GMT+1',
+    'Date: Mon, 28 Dec 2026, 10:05 GMT+1',
     'Subject: Kiln',
     `To: ${address}`,
     'Cc: bo@example.org',
