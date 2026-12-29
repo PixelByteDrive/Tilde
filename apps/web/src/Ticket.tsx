@@ -152,7 +152,6 @@ export function Ticket({ id, me, agents }: { id: number; me: Agent; agents: Agen
       </PersonLink>
     ) : null;
   };
-  const set = (status: string) => act.mutate({ type: 'set_status', status });
 
   return (
     <>
