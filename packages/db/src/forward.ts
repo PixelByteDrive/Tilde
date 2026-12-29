@@ -84,7 +84,7 @@ async function envelopeOf(
 }
 
 function writtenAt(date: Date, timeZone: string) {
-  return new Intl.DateTimeFormat('en-GB', {
+  const written = new Intl.DateTimeFormat('en-GB', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -94,6 +94,8 @@ function writtenAt(date: Date, timeZone: string) {
     timeZoneName: 'shortOffset',
     timeZone,
   }).format(date);
+  // Bun's date data puts "at" before the time on macOS and a comma on Linux.
+  return written.replace(' at ', ', ');
 }
 
 interface Wanted {
