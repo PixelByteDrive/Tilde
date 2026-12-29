@@ -28,7 +28,8 @@ import { RightClick } from './RightClick';
 
 interface Props {
   message: Message;
-  onRetry: () => void;
+  /** Left out when the person may not send mail. */
+  onRetry?: () => void;
   /** Left out where the message cannot leave the ticket. */
   onSplit?: () => void;
   /** Left out for what stays with the team. */
@@ -50,7 +51,7 @@ export function MessageView({ message, onRetry, onSplit, onForward }: Props) {
       disabled: !message.bodyText,
     },
     onForward && { label: strings.forward.message, run: onForward },
-    failed && { label: strings.message.sendAgain, run: onRetry },
+    failed && onRetry && { label: strings.message.sendAgain, run: onRetry },
     onSplit && { label: strings.ticket.split, run: onSplit },
   ].filter((action) => !!action);
   const { author } = message;
@@ -156,7 +157,7 @@ export function MessageView({ message, onRetry, onSplit, onForward }: Props) {
             <span className={cn('text-xs text-muted-foreground', failed && 'text-destructive')}>
               {strings.message.state[message.sentStatus]}
             </span>
-            {failed && (
+            {failed && onRetry && (
               <Button variant="outline" size="xs" onClick={onRetry}>
                 {strings.message.sendAgain}
               </Button>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseMacroActions, parseRuleActions } from './actions';
+import { type Action, parseMacroActions, parseRuleActions, permissionFor } from './actions';
 
 describe('actions', () => {
   it('accepts the whole vocabulary', () => {
@@ -27,6 +27,22 @@ describe('actions', () => {
     [{ type: 'set_field', field: 'customer.__proto__', value: 'x' }],
   ])('rejects %j', (action) => {
     expect(() => parseMacroActions([action])).toThrow();
+  });
+
+  it.each<[string, Action, Parameters<typeof permissionFor>[1]?]>([
+    ['tickets.reply', { type: 'reply', text: 'Hi' }],
+    ['tickets.note', { type: 'add_note', text: 'Hi' }],
+    ['tickets.assign', { type: 'assign', assigneeId: null }],
+    ['tickets.status', { type: 'snooze', minutes: 1 }],
+    ['tickets.status', { type: 'set_status', status: 'open' }, 'closed'],
+    ['tickets.discard', { type: 'set_status', status: 'trash' }, 'open'],
+    // Also needed to take a ticket back out.
+    ['tickets.discard', { type: 'set_status', status: 'open' }, 'spam'],
+    ['tickets.edit', { type: 'set_field', field: 'subject', value: 'x' }],
+    ['customers.edit', { type: 'set_field', field: 'customer.plan', value: 'x' }],
+    ['tickets.merge', { type: 'merge', targetId: 1 }],
+  ])('needs %s for %j', (permission, action, status) => {
+    expect(permissionFor(action, status)).toBe(permission);
   });
 
   it('lets only rules apply a macro, so macros cannot recurse', () => {

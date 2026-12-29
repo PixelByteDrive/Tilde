@@ -1,3 +1,4 @@
+import { EVERYTHING } from '@tilde/shared/permissions';
 import { asc, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -34,6 +35,7 @@ const context = () => ({
   storage: { put: async () => randomUUID(), get: async () => Buffer.from('') },
   secretKey: 'k'.repeat(32),
   agentId: ann,
+  permissions: EVERYTHING,
 });
 async function ticket(messages = 1) {
   const { id } = await createConversation(test.db, { subject: 'S', mailboxId, customerId });

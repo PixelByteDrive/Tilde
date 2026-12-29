@@ -99,9 +99,10 @@ test('an admin manages mailboxes and accounts', async ({ page, browser }) => {
   await theirs.goto('/#settings/accounts');
   await expect(theirs.getByRole('heading', { name: 'Accounts' })).toBeHidden();
 
-  await cleo.getByLabel('Role of Cleo').selectOption('admin');
+  const chosen = (name: string) => page.getByLabel(`Role of ${name}`).locator('option:checked');
+  await cleo.getByLabel('Role of Cleo').selectOption('Admin');
   await expect(theirs.getByRole('heading', { name: 'Accounts' })).toBeVisible();
-  await expect(cleo.getByLabel('Role of Cleo')).toHaveValue('admin');
+  await expect(chosen('Cleo')).toHaveText('Admin');
 
   await cleo.getByRole('button', { name: 'More actions for Cleo' }).click();
   await page.getByRole('menuitem', { name: 'Remove access' }).click();
@@ -111,13 +112,94 @@ test('an admin manages mailboxes and accounts', async ({ page, browser }) => {
   await page.screenshot({ path: 'test-results/settings-accounts.png' });
 
   // The last admin who can sign in stays one.
-  await page.getByLabel('Role of Ann').selectOption('agent');
-  await expect(page.getByText('The last admin cannot be made an agent')).toBeVisible();
-  await expect(page.getByLabel('Role of Ann')).toHaveValue('admin');
+  await page.getByLabel('Role of Ann').selectOption('Agent');
+  await expect(page.getByText('The last admin has to stay one')).toBeVisible();
+  await expect(chosen('Ann')).toHaveText('Admin');
 
   await page.setViewportSize({ width: 390, height: 800 });
   await page.screenshot({ path: 'test-results/settings-phone.png' });
   await page.getByRole('button', { name: 'Toggle Sidebar' }).click();
   await page.getByRole('link', { name: 'Inbox' }).click();
   await expect(page.getByText('No ticket open')).toBeVisible();
+});
+
+test('a developer reads tickets and writes notes, and nothing else', async ({ page, browser }) => {
+  await signIn(page, 'ann@example.com');
+  await page.goto('/#settings/roles');
+  await page.getByRole('link', { name: 'Add role' }).click();
+  await page.getByLabel('Name').fill('Developer');
+  await page.getByRole('checkbox', { name: 'Write internal notes' }).click();
+  await page.screenshot({ path: 'test-results/settings-role.png', fullPage: true });
+  await page.getByRole('button', { name: 'Add role' }).click();
+  const developer = page.getByRole('listitem', { name: 'Developer' });
+  await expect(developer).toContainText('Write internal notes');
+  await expect(developer).toContainText('Not used');
+
+  await page.getByRole('link', { name: 'Accounts' }).click();
+  await page.getByLabel('Role of Bob').selectOption('Developer');
+  await page.getByRole('link', { name: 'Roles', exact: true }).click();
+  await expect(developer).toContainText('Used by 1');
+  await page.screenshot({ path: 'test-results/settings-roles.png' });
+
+  const theirs = await (await browser.newContext()).newPage();
+  await signIn(theirs, 'bob@example.com');
+  await theirs.goto('/#1');
+  const ticket = theirs.getByRole('region', { name: 'Ticket' });
+  await expect(ticket.getByRole('textbox', { name: 'Internal note' })).toBeVisible();
+  for (const name of ['Reply', 'Claim', 'Assign', 'Snooze', 'Resolve']) {
+    await expect(ticket.getByRole('button', { name, exact: true })).toHaveCount(0);
+    await expect(ticket.getByRole('radio', { name, exact: true })).toHaveCount(0);
+  }
+  await ticket.getByRole('button', { name: 'More actions', exact: true }).click();
+  await expect(theirs.getByRole('menuitem', { name: 'Mark as unread' })).toBeVisible();
+  for (const name of [
+    'Merge into another ticket…',
+    'Split into a new ticket…',
+    'Forward the last message…',
+    'Forward the conversation…',
+    'Spam',
+    'Move to trash',
+  ]) {
+    await expect(theirs.getByRole('menuitem', { name })).toHaveCount(0);
+  }
+  await theirs.keyboard.press('Escape');
+  await expect(theirs.getByRole('button', { name: 'Compose' })).toHaveCount(0);
+  const directForward = await theirs.request.post('/api/conversations/1/forward', {
+    data: {},
+  });
+  expect(directForward.status()).toBe(403);
+  const noteEditor = ticket.getByRole('textbox', { name: 'Internal note' });
+  await noteEditor.click();
+  await theirs.keyboard.type('This is a bug on our side.');
+  await theirs.keyboard.press('Control+Enter');
+  const note = theirs.locator('article[data-direction="note"]').last();
+  await expect(note.frameLocator('iframe').locator('body')).toContainText('a bug on our side');
+  await theirs.screenshot({ path: 'test-results/developer-ticket.png' });
+  // Asking the API directly, with the session the page has, gets no further.
+  const direct = await theirs.request.post('/api/conversations/1/replies', {
+    data: { text: 'Hi' },
+  });
+  expect(direct.status()).toBe(403);
+
+  // More permissions show up without signing in again.
+  await developer.getByRole('link', { name: 'Edit Developer' }).click();
+  await page.getByRole('checkbox', { name: 'Write to customers' }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(theirs.getByRole('radio', { name: 'Reply' })).toBeVisible({ timeout: 15_000 });
+
+  // Deleting is refused while someone has it.
+  await developer.getByRole('link', { name: 'Edit Developer' }).click();
+  await page.getByRole('button', { name: 'Delete role' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete role' }).click();
+  await expect(page.getByRole('dialog')).toContainText('still used by 1 account');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await page.goto('/#settings/accounts');
+  await page.getByLabel('Role of Bob').selectOption('Agent');
+  await page.goto('/#settings/roles');
+  await expect(developer).toContainText('Not used');
+  await developer.getByRole('link', { name: 'Edit Developer' }).click();
+  await page.getByRole('button', { name: 'Delete role' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete role' }).click();
+  await expect(page.getByRole('listitem', { name: 'Agent' })).toBeVisible();
+  await expect(developer).toHaveCount(0);
 });

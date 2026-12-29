@@ -12,6 +12,7 @@ import {
   mailboxes,
   messages,
   participants,
+  roles,
   tags,
   teams,
   views,
@@ -189,13 +190,14 @@ export const listAgents = (db: Executor) =>
       id: agents.id,
       name: agents.name,
       email: agents.email,
-      role: agents.role,
+      role: { id: roles.id, name: roles.name, builtIn: roles.builtIn },
       /** False once an admin has taken their access away. */
       hasAccess: sql<boolean>`${agents.passwordHash} is not null`,
       /** Has been sent a link, and has not chosen a password yet. */
       invited: sql<boolean>`coalesce(${agents.passwordHash} = ${UNSET_PASSWORD}, false)`,
     })
     .from(agents)
+    .innerJoin(roles, eq(roles.id, agents.roleId))
     .orderBy(agents.id);
 
 export const listMailboxes = (db: Executor) =>
@@ -219,14 +221,14 @@ export const listMailboxes = (db: Executor) =>
 
 export const listTeams = (db: Executor) => db.select().from(teams).orderBy(teams.id);
 
-/** Your own, and for an admin the shared ones too. */
-const manageable = (id: number, agentId: number, admin: boolean) =>
-  and(eq(views.id, id), or(admin ? isNull(views.ownerId) : undefined, eq(views.ownerId, agentId)));
+/** Your own, and with `shared` the shared ones too. */
+const manageable = (id: number, agentId: number, shared: boolean) =>
+  and(eq(views.id, id), or(shared ? isNull(views.ownerId) : undefined, eq(views.ownerId, agentId)));
 
-export async function deleteView(db: Executor, id: number, agentId: number, admin = false) {
+export async function deleteView(db: Executor, id: number, agentId: number, shared = false) {
   const rows = await db
     .delete(views)
-    .where(manageable(id, agentId, admin))
+    .where(manageable(id, agentId, shared))
     .returning();
   if (rows.length === 0) throw new Rejected(strings.errors.viewNotFound(id), 404);
 }
@@ -236,12 +238,12 @@ export async function renameView(
   id: number,
   name: string,
   agentId: number,
-  admin = false,
+  shared = false,
 ) {
   const [view] = await db
     .update(views)
     .set({ name })
-    .where(manageable(id, agentId, admin))
+    .where(manageable(id, agentId, shared))
     .returning();
   if (!view) throw new Rejected(strings.errors.viewNotFound(id), 404);
   return view;

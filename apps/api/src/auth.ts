@@ -72,20 +72,22 @@ export function authRoutes(app: FastifyInstance, deps: Deps) {
     },
   );
 
-  app.post('/auth/logout', async (request, reply) => {
+  app.post('/auth/logout', { config: { access: 'anyone' } }, async (request, reply) => {
     const token = request.cookies[SESSION_COOKIE];
     if (token) await logout(db, token);
     return reply.clearCookie(SESSION_COOKIE, cookie).code(204).send();
   });
 
   app.get('/me', async (request) => {
-    const agent = (await listAgents(db)).find((a) => a.id === request.principal.agentId);
-    if (!agent) return { agent: null };
-    return { agent: { ...agent, signature: await getSignature(db, agent.id) } };
+    const { agentId, admin, permissions } = request.principal;
+    const access = { admin, permissions: [...permissions] };
+    const agent = (await listAgents(db)).find((a) => a.id === agentId);
+    if (!agent) return { agent: null, ...access };
+    return { agent: { ...agent, signature: await getSignature(db, agent.id) }, ...access };
   });
 
   /** What people can change about themselves. */
-  app.patch('/me', { schema: { body: profile } }, async (request) => {
+  app.patch('/me', { config: { access: 'anyone' }, schema: { body: profile } }, async (request) => {
     const { signature } = request.body as z.infer<typeof profile>;
     return { signature: await setSignature(db, agentOf(request), signature) };
   });

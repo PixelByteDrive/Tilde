@@ -11,6 +11,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/co
 import { Spinner } from '@/components/ui/spinner';
 import { strings } from '@tilde/shared/strings';
 import { api, useChange } from './api';
+import { useCan } from './access';
 import { copy } from './lib/copy';
 import { PersonAvatar } from './PersonAvatar';
 import { PersonLink } from './PersonLink';
@@ -87,6 +88,9 @@ export function CustomerSheet({ ticket, me }: Props) {
 }
 
 function Customer({ ticket, me }: Props) {
+  const can = useCan();
+  const canEditCustomer = can('customers.edit');
+  const canEditTicket = can('tickets.edit');
   // The panel can be on the page twice, so its fields cannot share fixed ids.
   const ids = useId();
   const { customer, id } = ticket;
@@ -143,68 +147,85 @@ function Customer({ ticket, me }: Props) {
             <dd>{String(value)}</dd>
           </dl>
         ))}
-        <form
-          onSubmit={(event) => {
-            const { name, value } = fields(event);
-            field.mutate({ [name!]: value! });
-          }}
-        >
-          <FieldGroup className="gap-2">
-            <Field>
-              <FieldLabel htmlFor={`${ids}-name`} className="sr-only">
-                {strings.customer.fieldName}
-              </FieldLabel>
-              <Input
-                id={`${ids}-name`}
-                name="name"
-                placeholder={strings.customer.fieldNamePlaceholder}
-                required
-                maxLength={50}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={`${ids}-value`} className="sr-only">
-                {strings.customer.fieldValue}
-              </FieldLabel>
-              <Input
-                id={`${ids}-value`}
-                name="value"
-                placeholder={strings.customer.fieldValuePlaceholder}
-                required
-              />
-            </Field>
-            <Button type="submit" variant="outline" size="sm" disabled={field.isPending}>
-              {field.isPending && <Spinner data-icon="inline-start" />}
-              {strings.common.save}
-            </Button>
-            <Problem error={field.error} />
-          </FieldGroup>
-        </form>
+        {canEditCustomer && (
+          <form
+            onSubmit={(event) => {
+              const { name, value } = fields(event);
+              field.mutate({ [name!]: value! });
+            }}
+          >
+            <FieldGroup className="gap-2">
+              <Field>
+                <FieldLabel htmlFor={`${ids}-name`} className="sr-only">
+                  {strings.customer.fieldName}
+                </FieldLabel>
+                <Input
+                  id={`${ids}-name`}
+                  name="name"
+                  placeholder={strings.customer.fieldNamePlaceholder}
+                  required
+                  maxLength={50}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={`${ids}-value`} className="sr-only">
+                  {strings.customer.fieldValue}
+                </FieldLabel>
+                <Input
+                  id={`${ids}-value`}
+                  name="value"
+                  placeholder={strings.customer.fieldValuePlaceholder}
+                  required
+                />
+              </Field>
+              <Button type="submit" variant="outline" size="sm" disabled={field.isPending}>
+                {field.isPending && <Spinner data-icon="inline-start" />}
+                {strings.common.save}
+              </Button>
+              <Problem error={field.error} />
+            </FieldGroup>
+          </form>
+        )}
       </Section>
       <Section title={strings.customer.tags}>
         <div className="flex flex-wrap gap-1">
-          {ticket.tags.map((name) => (
-            <Badge key={name} variant="secondary" asChild>
-              <button
-                type="button"
-                aria-label={strings.customer.removeTag(name)}
-                onClick={() => tag.mutate({ type: 'remove_tag', tag: name })}
-              >
+          {ticket.tags.map((name) =>
+            canEditTicket ? (
+              <Badge key={name} variant="secondary" asChild>
+                <button
+                  type="button"
+                  aria-label={strings.customer.removeTag(name)}
+                  onClick={() => tag.mutate({ type: 'remove_tag', tag: name })}
+                >
+                  {name}
+                  <XIcon />
+                </button>
+              </Badge>
+            ) : (
+              <Badge key={name} variant="secondary">
                 {name}
-                <XIcon />
-              </button>
-            </Badge>
-          ))}
+              </Badge>
+            ),
+          )}
         </div>
-        <form onSubmit={(event) => tag.mutate({ type: 'add_tag', tag: fields(event).tag! })}>
-          <Field>
-            <FieldLabel htmlFor={`${ids}-tag`} className="sr-only">
-              {strings.customer.addTag}
-            </FieldLabel>
-            <Input id={`${ids}-tag`} name="tag" placeholder={strings.customer.addTag} required />
-          </Field>
-        </form>
-        <Problem error={tag.error} />
+        {canEditTicket && (
+          <>
+            <form onSubmit={(event) => tag.mutate({ type: 'add_tag', tag: fields(event).tag! })}>
+              <Field>
+                <FieldLabel htmlFor={`${ids}-tag`} className="sr-only">
+                  {strings.customer.addTag}
+                </FieldLabel>
+                <Input
+                  id={`${ids}-tag`}
+                  name="tag"
+                  placeholder={strings.customer.addTag}
+                  required
+                />
+              </Field>
+            </form>
+            <Problem error={tag.error} />
+          </>
+        )}
       </Section>
       <Section title={strings.customer.otherTickets}>
         <TicketList

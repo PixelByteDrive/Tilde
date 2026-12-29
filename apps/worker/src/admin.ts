@@ -4,7 +4,9 @@ import {
   createApiKey,
   createDb,
   agents,
+  findRoleByName,
   listAgents,
+  listRoles,
   retryDeadDeliveries,
   revokeApiKey,
   setPassword,
@@ -55,6 +57,7 @@ const { positionals, values } = parseArgs({
     user: { type: 'string' },
     security: { type: 'string', default: 'tls' },
     admin: { type: 'boolean' },
+    role: { type: 'string' },
     resend: { type: 'boolean' },
   },
 });
@@ -83,29 +86,36 @@ async function run() {
     const agent = await createAgent(db, { email: first, name, password: secret, role });
     console.log(strings.admin.created(role, agent.id));
   } else if (command === 'list-agents') {
-    for (const { email, name, role, hasAccess } of await listAgents(db)) {
+    const accounts = await listAgents(db);
+    const width = Math.max(...accounts.map(({ role }) => role.name.length));
+    for (const { email, name, role, hasAccess } of accounts) {
       console.log(
-        `${role.padEnd(6)} ${email}  ${name}${hasAccess ? '' : `  ${strings.admin.noAccess}`}`,
+        `${role.name.padEnd(width)} ${email}  ${name}${hasAccess ? '' : `  ${strings.admin.noAccess}`}`,
       );
     }
-  } else if (command === 'set-role' && first && (rest[0] === 'admin' || rest[0] === 'agent')) {
+  } else if (command === 'list-roles') {
+    for (const { name, permissions } of await listRoles(db)) {
+      console.log([name, ...permissions.map((p) => `  ${strings.permissions[p].name}`)].join('\n'));
+    }
+  } else if (command === 'set-role' && first && rest[0]) {
+    const role = await findRoleByName(db, rest.join(' '));
     const [agent] = await db.select().from(agents).where(eq(agents.email, first.toLowerCase()));
     if (!agent) throw new Error(strings.errors.noAgentWithEmail(first));
-    await setRole(db, agent.id, rest[0]);
-    console.log(
-      rest[0] === 'admin' ? strings.admin.nowAdmin(first) : strings.admin.nowAgent(first),
-    );
+    await setRole(db, agent.id, role.id);
+    console.log(strings.admin.roleChanged(first, role.name));
   } else if (command === 'set-password' && first) {
     await setPassword(db, first, await password(strings.admin.newPasswordPrompt));
     console.log(strings.admin.passwordChanged(first));
   } else if (command === 'create-key' && first) {
+    if (rest[0] && values.role) throw new Error(strings.admin.roleIsForIntegrations);
+    const role = values.role ? (await findRoleByName(db, values.role)).id : undefined;
     let agentId: number | null = null;
     if (rest[0]) {
       const [agent] = await db.select().from(agents).where(eq(agents.email, rest[0].toLowerCase()));
       if (!agent) throw new Error(strings.errors.noAgentWithEmail(rest[0]));
       agentId = agent.id;
     }
-    const { id, key } = await createApiKey(db, { name: first, agentId });
+    const { id, key } = await createApiKey(db, { name: first, agentId, role });
     console.log(strings.admin.keyCreated(id, key));
   } else if (command === 'revoke-key' && Number(first)) {
     await revokeApiKey(db, Number(first));

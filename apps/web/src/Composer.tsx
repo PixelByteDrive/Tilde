@@ -16,6 +16,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useShortcuts } from '@/lib/keys';
 import { strings } from '@tilde/shared/strings';
+import { useCan } from './access';
 import { api, useChange } from './api';
 import { useDraft, useSavedDrafts } from './drafts';
 import { DropZone } from './Files';
@@ -37,7 +38,12 @@ interface Props {
 }
 
 export function Composer({ id, replyTo }: Props) {
-  const [mode, setMode] = useState<Mode>('reply');
+  const can = useCan();
+  const canReply = can('tickets.reply');
+  const canNote = can('tickets.note');
+  const canSnooze = can('tickets.status');
+  const [chosen, setMode] = useState<Mode>(canReply ? 'reply' : 'note');
+  const mode: Mode = canReply && canNote ? chosen : canReply ? 'reply' : 'note';
   useSavedDrafts(id);
   const drafts = {
     reply: useDraft({ conversationId: id, kind: 'reply' }),
@@ -50,9 +56,10 @@ export function Composer({ id, replyTo }: Props) {
 
   const macros = useQuery({
     queryKey: ['macros'],
-    queryFn: () => api<{ items: { id: number; name: string }[] }>('/macros'),
+    queryFn: () => api<{ items: { id: number; name: string; allowed: boolean }[] }>('/macros'),
     refetchInterval: false,
   });
+  const allowedMacros = (macros.data?.items ?? []).filter((m) => m.allowed);
 
   /** With `snooze`, the ticket is put away for that many minutes once the reply is queued. */
   const send = useChange(async (snooze: number | undefined) => {
@@ -79,11 +86,14 @@ export function Composer({ id, replyTo }: Props) {
   const macro = useChange((macroId: number) => api(`/conversations/${id}/macros/${macroId}`, {}));
 
   function focus(next: Mode) {
+    if ((next === 'reply' && !canReply) || (next === 'note' && !canNote)) return;
     if (next === mode) return text.now?.();
     text.wanted = true;
     setMode(next);
   }
   useShortcuts({ r: () => focus('reply'), n: () => focus('note') });
+
+  if (!canReply && !canNote && allowedMacros.length === 0) return null;
 
   const ready = canSend(state) && (mode === 'note' || addresses !== null);
   /** Marks the kind that is not on screen when something is waiting in it. */
@@ -95,6 +105,24 @@ export function Composer({ id, replyTo }: Props) {
         <span className="sr-only">{strings.drafts.waiting}</span>
       </>
     );
+
+  if (!canReply && !canNote) {
+    return (
+      <>
+        <Separator />
+        <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+          <ShortcutMenu
+            label={strings.composer.macros}
+            options={allowedMacros.map((m) => ({
+              label: m.name,
+              choose: () => macro.mutate(m.id),
+            }))}
+          />
+          <Problem error={macro.error} />
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
@@ -109,27 +137,29 @@ export function Composer({ id, replyTo }: Props) {
         >
           <div className="-m-1 grid content-start gap-2 overflow-y-auto p-1">
             <div className="flex flex-wrap items-center gap-2">
-              <ToggleGroup
-                type="single"
-                size="sm"
-                value={mode}
-                aria-label={strings.composer.writeA}
-                // Empty when the one already chosen is pressed again.
-                onValueChange={(next) => next && setMode(next as Mode)}
-              >
-                <ToggleGroupItem value="reply">
-                  {label('reply')}
-                  {waiting('reply')}
-                </ToggleGroupItem>
-                <ToggleGroupItem value="note">
-                  {label('note')}
-                  {waiting('note')}
-                </ToggleGroupItem>
-              </ToggleGroup>
-              {!!macros.data?.items.length && (
+              {canReply && canNote && (
+                <ToggleGroup
+                  type="single"
+                  size="sm"
+                  value={mode}
+                  aria-label={strings.composer.writeA}
+                  // Empty when the one already chosen is pressed again.
+                  onValueChange={(next) => next && setMode(next as Mode)}
+                >
+                  <ToggleGroupItem value="reply">
+                    {label('reply')}
+                    {waiting('reply')}
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="note">
+                    {label('note')}
+                    {waiting('note')}
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              )}
+              {allowedMacros.length > 0 && (
                 <ShortcutMenu
                   label={strings.composer.macros}
-                  options={macros.data.items.map((m) => ({
+                  options={allowedMacros.map((m) => ({
                     label: m.name,
                     choose: () => macro.mutate(m.id),
                   }))}
@@ -161,7 +191,7 @@ export function Composer({ id, replyTo }: Props) {
               {send.isPending && <Spinner data-icon="inline-start" />}
               {mode === 'reply' ? strings.composer.sendReply : strings.composer.addNote}
             </Button>
-            {mode === 'reply' && (
+            {mode === 'reply' && canSnooze && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="sm" disabled={!ready}>

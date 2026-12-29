@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import type { Permission } from '@tilde/shared/permissions';
 import { strings } from '@tilde/shared/strings';
+import type { ConversationStatus } from './status';
 
 const { fix } = strings.errors;
 
@@ -50,6 +52,38 @@ const ruleAction = z.discriminatedUnion('type', [...actions, applyMacro], fix.ac
 
 export type Action = z.infer<typeof action>;
 export type RuleAction = z.infer<typeof ruleAction>;
+
+/**
+ * What someone needs to be allowed for an action, on a ticket with this status. There is no
+ * default, so a new kind of action does not compile until it is given an answer here.
+ */
+export function permissionFor(action: Action, status?: ConversationStatus): Permission {
+  switch (action.type) {
+    case 'reply':
+      return 'tickets.reply';
+    case 'add_note':
+      return 'tickets.note';
+    case 'assign':
+    case 'add_assignee':
+    case 'remove_assignee':
+      return 'tickets.assign';
+    case 'set_status':
+      // Opening a ticket that is in spam or trash takes it back out.
+      return [action.status, status].some((s) => s === 'spam' || s === 'trash')
+        ? 'tickets.discard'
+        : 'tickets.status';
+    case 'snooze':
+      return 'tickets.status';
+    case 'add_tag':
+    case 'remove_tag':
+    case 'mark_checked':
+      return 'tickets.edit';
+    case 'set_field':
+      return action.field.startsWith('customer.') ? 'customers.edit' : 'tickets.edit';
+    case 'merge':
+      return 'tickets.merge';
+  }
+}
 
 /** What a macro may contain. */
 export const parseMacroActions = (value: unknown): Action[] => z.array(action).max(50).parse(value);

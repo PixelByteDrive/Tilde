@@ -75,7 +75,8 @@ The menu beside Resolve has two more:
 - **Split into a new ticket** moves the messages you choose, with their attachments. At least one has
   to stay, because a ticket cannot be left empty.
 
-Everyone has a settings button beside their name, for their signature. The rest is for admins.
+Everyone has a settings button beside their name, for their signature and notifications. People with
+the **Manage macros** permission also see **Macros** there. The rest is for admins.
 **Integrations** connects mailboxes: the settings
 are tried against the mail servers and nothing is saved unless they work. **Sender name** is what
 people see beside a mailbox's address. The picture next to it is chosen by the reader's mail app:
@@ -83,7 +84,12 @@ Gmail, for one, uses the photo of the sending address's Google account.
 
 **Accounts** adds people, changes roles, sends password resets and removes access. Someone without
 access cannot sign in and their API keys are revoked, but what they wrote stays. **Restore** lets
-them back in. The last admin cannot be removed or made an agent.
+them back in. The last admin cannot be removed or given another role.
+
+**Roles** says what people may do beyond reading tickets: write to customers, write notes, assign,
+resolve, and so on. A developer, for one, can be let in to read tickets and write notes without being
+able to answer a customer. Buttons someone may not use are left out, and the API
+[refuses them too](api.md#roles).
 
 **Rules** act on tickets by themselves, and **Macros** are steps people run in one go. See
 [Macros and rules](rules.md).

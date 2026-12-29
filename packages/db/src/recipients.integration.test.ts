@@ -3,6 +3,7 @@ import { replyAddress } from '@tilde/threading';
 import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createAgent } from './auth';
 import { composeConversation } from './compose';
 import { createConversation, getConversation } from './conversations';
 import { storeIncoming } from './incoming';
@@ -152,17 +153,14 @@ it('says who wrote each message', async () => {
   const [ada, grace] = [person('ada'), person('grace')];
   const id = await mail(ada, [], { name: 'Ada' });
   await mail(grace, [], { conversationId: id, name: 'Grace' });
-  const [ann] = await test.db
-    .insert(s.agents)
-    .values({ email: `${randomUUID()}@example.com`, name: 'Ann' })
-    .returning();
-  await queueReply(test.db, outbox, { conversationId: id, agentId: ann!.id, text: 'Hello' });
+  const ann = await createAgent(test.db, { email: `${randomUUID()}@example.com`, name: 'Ann' });
+  await queueReply(test.db, outbox, { conversationId: id, agentId: ann.id, text: 'Hello' });
   await queueReply(test.db, outbox, { conversationId: id, agentId: null, text: 'Hello' });
   const { items } = await listMessages(test.db, id, { limit: 10 });
   expect(items.map((m) => m.author)).toEqual([
     { name: 'Ada', email: ada },
     { name: 'Grace', email: grace },
-    { name: 'Ann', email: ann!.email },
+    { name: 'Ann', email: ann.email },
     null,
   ]);
 });

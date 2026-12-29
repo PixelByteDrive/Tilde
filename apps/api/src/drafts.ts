@@ -1,9 +1,10 @@
+import { mustAllow } from '@tilde/core';
 import { discardDraft, type DraftPlace, listDrafts, saveDraft } from '@tilde/db';
 import { clean, MAX_FILES } from '@tilde/shared/files';
 import { strings } from '@tilde/shared/strings';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { addresses, agentOf, type Deps, id, idParams } from './http';
+import { addresses, agentOf, type Deps, id, idParams, WRITERS } from './http';
 
 const typed = z
   .string()
@@ -53,14 +54,18 @@ export function draftRoutes(app: FastifyInstance, { db }: Deps) {
   app.get('/drafts', async (request) => ({ items: await listDrafts(db, agentOf(request), null) }));
 
   /** A draft of a new message. The caller chooses its id. */
-  app.put('/drafts/:id', { schema: { params: draftParams, body: content } }, (request, reply) =>
-    save(request, reply, { id: (request.params as z.infer<typeof draftParams>).id }),
+  app.put(
+    '/drafts/:id',
+    { config: { access: 'tickets.reply' }, schema: { params: draftParams, body: content } },
+    (request, reply) =>
+      save(request, reply, { id: (request.params as z.infer<typeof draftParams>).id }),
   );
 
   const version = z.object({ version: z.uuid() });
   app.delete(
     '/drafts/:id',
-    { schema: { params: draftParams, querystring: version } },
+    // Also for someone who may no longer send it.
+    { config: { access: 'anyone' }, schema: { params: draftParams, querystring: version } },
     async (request, reply) => {
       const { id } = request.params as z.infer<typeof draftParams>;
       const { version: latest } = request.query as z.infer<typeof version>;
@@ -76,9 +81,10 @@ export function draftRoutes(app: FastifyInstance, { db }: Deps) {
 
   app.put(
     '/conversations/:id/drafts/:kind',
-    { schema: { params: placeParams, body: content } },
-    (request, reply) => {
+    { config: { access: WRITERS }, schema: { params: placeParams, body: content } },
+    async (request, reply) => {
       const { id, kind } = request.params as z.infer<typeof placeParams>;
+      mustAllow(request.principal.permissions, `tickets.${kind}`);
       return save(request, reply, { conversationId: id, kind });
     },
   );

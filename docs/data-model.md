@@ -44,6 +44,14 @@ Every change writes its row to the `events` outbox in the same transaction: assi
   attachment may share a `storage_key`, so check before deleting a file.
 - `agents.signature_html` is sanitized. It is copied into each message as it is sent.
 
+## Roles
+
+`agents.role_id` points at `roles`, and so does `api_keys.role_id` for integration keys (revoked
+keys may have it cleared when a role is deleted). Two roles are built in and always exist: `admin`,
+whose permissions are not read because it has all, and `agent`. The permissions are listed in
+`packages/shared/src/permissions.ts`. When adding one for something people can already do, give it
+to the existing roles in a migration, or an upgrade takes it away.
+
 ## Unread markers
 
 `conversation_reads` holds the last message each agent has seen. A conversation is unread for an

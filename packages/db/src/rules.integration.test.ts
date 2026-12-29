@@ -1,9 +1,11 @@
 import type { Storage } from '@tilde/storage';
 import { eq, sql } from 'drizzle-orm';
+import { EVERYTHING } from '@tilde/shared/permissions';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { runMacro } from './actions';
 import { createMacro, createRule } from './automation';
+import { createAgent } from './auth';
 import { createConversation, getConversation } from './conversations';
 import { storeIncoming } from './incoming';
 import { processNextEvent } from './rules';
@@ -70,7 +72,7 @@ const outcome = async (id: number) => {
 };
 
 const billing = () =>
-  createMacro(test.db, `billing ${randomUUID()}`, [
+  createMacro(test.db, { admin: true, permissions: EVERYTHING }, `billing ${randomUUID()}`, [
     { type: 'add_tag', tag: 'billing' },
     { type: 'reply', text: 'We are on it' },
     { type: 'set_status', status: 'closed' },
@@ -96,11 +98,13 @@ it('a rule applying a macro gives the same result as running it by hand', async 
   await drain();
 
   const byHand = await mail('Nothing to match');
-  const [agent] = await test.db
-    .insert(s.agents)
-    .values({ email: `${randomUUID()}@example.com`, name: 'Ann' })
-    .returning();
-  await runMacro(test.db, { ...context, agentId: agent!.id }, macro.id, byHand);
+  const agent = await createAgent(test.db, { email: `${randomUUID()}@example.com`, name: 'Ann' });
+  await runMacro(
+    test.db,
+    { ...context, agentId: agent.id, permissions: EVERYTHING },
+    macro.id,
+    byHand,
+  );
 
   const [a, b] = [await outcome(byRule), await outcome(byHand)];
   expect(a.status).toBe('closed');

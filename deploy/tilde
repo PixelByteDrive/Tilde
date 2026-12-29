@@ -9,7 +9,7 @@ USAGE='tilde [command]      with no command, shows a menu
   accounts                        list who can sign in
   add-account [--admin]           add an agent or an admin
   reset-password [email]          also signs them out everywhere
-  role [email] [admin|agent]      change what someone may do
+  role [email] [role]             change what someone may do
   upgrade                         back up, then move to the newest release
   backup [folder]                 back up the database and files
   status                          show the version and what is running
@@ -64,7 +64,9 @@ change_role() { # [email] [role]
     email="$answer"
   fi
   if [ -z "$role" ]; then
-    ask 'New role, admin or agent'
+    say 'Roles:'
+    admin list-roles
+    ask 'New role'
     role="$answer"
   fi
   admin set-role "$email" "$role"

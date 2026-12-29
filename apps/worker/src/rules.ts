@@ -2,7 +2,7 @@ import { type ActionContext, type Db, processNextEvent } from '@tilde/db';
 
 /** Runs rules as events arrive. Returns a function that stops. */
 export function startRules(
-  { db, ...context }: Omit<ActionContext, 'agentId'> & { db: Db },
+  { db, ...context }: Omit<ActionContext, 'agentId' | 'permissions'> & { db: Db },
   everyMs = 1000,
 ) {
   let stopped = false;

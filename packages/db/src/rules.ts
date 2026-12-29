@@ -8,6 +8,7 @@ import {
   type Trigger,
   triggerFor,
 } from '@tilde/rules';
+import { EVERYTHING } from '@tilde/shared/permissions';
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { type ActionContext, runActions, runMacro } from './actions';
 import type { Executor, Tx } from './client';
@@ -125,7 +126,10 @@ async function apply(
  * Runs the rules for the oldest unprocessed event, in one transaction with marking it done.
  * Returns false when there is nothing left. Several workers can call this at once.
  */
-export function processNextEvent(db: Executor, context: Omit<ActionContext, 'agentId'>) {
+export function processNextEvent(
+  db: Executor,
+  context: Omit<ActionContext, 'agentId' | 'permissions'>,
+) {
   return db.transaction(async (tx) => {
     const [event] = await tx
       .select()
@@ -139,7 +143,8 @@ export function processNextEvent(db: Executor, context: Omit<ActionContext, 'age
     const trigger = triggerFor(event.type, event.payload);
     if (trigger && typeof event.payload.conversationId === 'number') {
       const automated = await lastMailWasAutomated(tx, event.payload.conversationId);
-      await apply(tx, { ...context, agentId: null, automated }, trigger, event.payload);
+      const acting = { ...context, agentId: null, permissions: EVERYTHING, automated };
+      await apply(tx, acting, trigger, event.payload);
     }
     await tx
       .update(events)

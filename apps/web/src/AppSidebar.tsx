@@ -18,6 +18,7 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar';
 import { strings } from '@tilde/shared/strings';
+import { roleName } from './access';
 import { api } from './api';
 import { drafts } from './drafts';
 import { Drawer } from './Drawer';

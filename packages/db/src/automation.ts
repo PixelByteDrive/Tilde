@@ -1,12 +1,15 @@
 import {
   type Action,
   checked,
+  mustAllow,
   parseMacroActions,
   parseRuleActions,
+  permissionFor,
   Rejected,
   type RuleAction,
 } from '@tilde/core';
 import { type Condition, readConditions, type Trigger, TRIGGERS } from '@tilde/rules';
+import type { Permission } from '@tilde/shared/permissions';
 import { strings } from '@tilde/shared/strings';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { Executor, Tx } from './client';
@@ -175,36 +178,67 @@ async function named<T>(name: string | undefined, save: () => Promise<T>) {
   }
 }
 
-export function createMacro(db: Executor, name: string, actions: unknown) {
+/** Who makes or changes a macro. */
+export interface MacroMaker {
+  admin: boolean;
+  permissions: ReadonlySet<Permission>;
+}
+
+/**
+ * Whoever saves a macro has to be allowed all that is in it. Otherwise they could have a
+ * colleague do, without noticing, what they may not do themselves.
+ */
+async function macroActions(tx: Tx, { permissions }: MacroMaker, value: unknown) {
+  const actions = (await checkedActions(tx, value, parseMacroActions)) as Action[];
+  for (const action of actions) mustAllow(permissions, permissionFor(action));
+  return actions;
+}
+
+export function createMacro(db: Executor, maker: MacroMaker, name: string, actions: unknown) {
   return named(name, () =>
     db.transaction(async (tx) => {
       const [macro] = await tx
         .insert(macros)
-        .values({ name, actions: await checkedActions(tx, actions, parseMacroActions) })
+        .values({ name, actions: await macroActions(tx, maker, actions) })
         .returning();
       return macro!;
     }),
   );
 }
 
+const rulesRunning = async (tx: Tx, id: number) =>
+  (await listRules(tx)).filter((rule) =>
+    (rule.actions as RuleAction[]).some((a) => a.type === 'apply_macro' && a.macroId === id),
+  );
+
 export function updateMacro(
   db: Executor,
+  maker: MacroMaker,
   id: number,
   { name, actions }: { name?: string; actions?: unknown },
 ) {
   return named(name, () =>
     db.transaction(async (tx) => {
-      const list: Action[] | undefined =
-        actions === undefined
-          ? undefined
-          : ((await checkedActions(tx, actions, parseMacroActions)) as Action[]);
+      const [before] = await tx.select().from(macros).where(eq(macros.id, id)).for('update');
+      if (!before) throw new Rejected(strings.errors.macroNotFound(id), 404);
+      // A rule does what its macro says by itself, for every ticket, and only admins make rules.
+      if (!maker.admin && (await rulesRunning(tx, id)).length > 0) {
+        throw new Rejected(strings.errors.macroInRule, 403);
+      }
+      let list: Action[] | undefined;
+      if (actions !== undefined) list = await macroActions(tx, maker, actions);
+      else if (!maker.admin) {
+        // Under a new name it could be run by mistake, so that takes the same permissions.
+        for (const action of before.actions as Action[]) {
+          mustAllow(maker.permissions, permissionFor(action));
+        }
+      }
       const [macro] = await tx
         .update(macros)
         .set({ name, actions: list })
         .where(eq(macros.id, id))
         .returning();
-      if (!macro) throw new Rejected(strings.errors.macroNotFound(id), 404);
-      return macro;
+      return macro!;
     }),
   );
 }
@@ -214,9 +248,7 @@ export function deleteMacro(db: Executor, id: number) {
   return db.transaction(async (tx) => {
     const [macro] = await tx.select().from(macros).where(eq(macros.id, id)).for('update');
     if (!macro) throw new Rejected(strings.errors.macroNotFound(id), 404);
-    const using = (await listRules(tx)).filter((rule) =>
-      (rule.actions as RuleAction[]).some((a) => a.type === 'apply_macro' && a.macroId === id),
-    );
+    const using = await rulesRunning(tx, id);
     if (using.length > 0) {
       throw new Rejected(strings.errors.macroInUse(using.map((rule) => rule.name)));
     }

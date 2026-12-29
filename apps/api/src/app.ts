@@ -10,12 +10,13 @@ import { authRoutes, SESSION_COOKIE } from './auth';
 import { bulkRoutes } from './bulk';
 import { conversationRoutes } from './conversations';
 import { draftRoutes } from './drafts';
-import { type Deps, handleErrors, withinLimit } from './http';
+import { checkAccess, type Deps, handleErrors, requireAccessRules, withinLimit } from './http';
 import { forwardRoutes } from './forward';
 import { inboundRoutes } from './inbound';
 import { mailboxRoutes } from './mailboxes';
 import { notificationRoutes } from './notifications';
 import { resourceRoutes } from './resources';
+import { roleRoutes } from './roles';
 import { uploadRoutes } from './uploads';
 
 const SESSION_LIMIT = 600;
@@ -51,6 +52,7 @@ export async function buildApp(deps: Deps, options: FastifyServerOptions = {}) {
   await app.register(cookie);
   handleErrors(app);
 
+  requireAccessRules(app);
   app.decorateRequest('principal');
   app.addHook('onRequest', async (request, reply) => {
     if (request.routeOptions.config.public) return;
@@ -59,22 +61,24 @@ export async function buildApp(deps: Deps, options: FastifyServerOptions = {}) {
     if (bearer) {
       const key = await findApiKey(deps.db, bearer);
       if (key) {
-        const { agentId, rateLimit: limit } = key;
-        const admin = key.role === 'admin';
-        request.principal = { agentId, keyId: key.id, admin, bucket: `key:${key.id}`, limit };
+        const { id: keyId, agentId, admin, rateLimit: limit } = key;
+        const permissions = new Set(key.permissions);
+        const bucket = `key:${keyId}`;
+        request.principal = { agentId, keyId, admin, permissions, bucket, limit };
       }
     } else if (token) {
       const session = await findSession(deps.db, token);
       if (session) {
-        const bucket = `agent:${session.agentId}`;
-        const { agentId, role } = session;
-        const admin = role === 'admin';
-        request.principal = { agentId, admin, bucket, limit: SESSION_LIMIT };
+        const { agentId, admin } = session;
+        const permissions = new Set(session.permissions);
+        const bucket = `agent:${agentId}`;
+        request.principal = { agentId, admin, permissions, bucket, limit: SESSION_LIMIT };
       }
     }
     if (!request.principal) return reply.code(401).send({ error: strings.errors.notSignedIn });
     const { bucket, limit } = request.principal;
     if (!(await withinLimit(deps.redis, reply, bucket, limit))) return reply;
+    checkAccess(request);
   });
 
   app.get('/health', { config: { public: true } }, (): Health => ({ status: 'ok' }));
@@ -89,6 +93,7 @@ export async function buildApp(deps: Deps, options: FastifyServerOptions = {}) {
   mailboxRoutes(app, deps);
   inboundRoutes(app, deps);
   resourceRoutes(app, deps);
+  roleRoutes(app, deps);
   ruleRoutes(app, deps);
   return app;
 }

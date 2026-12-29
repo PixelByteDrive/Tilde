@@ -11,6 +11,7 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
 } from '@/components/ui/context-menu';
+import { useCan } from './access';
 import { api } from './api';
 import { assignChoices } from './assign';
 import { setStatus, useBulk } from './bulk';
@@ -29,6 +30,7 @@ interface Props {
 
 function Items({ card, me, onSelect, onMerge }: Props & { onMerge: () => void }) {
   const act = useCardAction(card);
+  const can = useCan();
   const bulk = useBulk();
   /** Said out loud, with a way back, because the ticket leaves the list. */
   const move = (done: 'spam' | 'trash' | 'open') => () =>
@@ -37,6 +39,7 @@ function Items({ card, me, onSelect, onMerge }: Props & { onMerge: () => void })
   const agents = useQuery({
     queryKey: ['agents'],
     queryFn: () => api<{ items: Agent[] }>('/agents'),
+    enabled: can('tickets.assign'),
   });
   const set = (status: string) => () => act.mutate({ type: 'set_status', status });
   const active = card.status === 'open' || card.status === 'snoozed';
@@ -45,38 +48,42 @@ function Items({ card, me, onSelect, onMerge }: Props & { onMerge: () => void })
   return (
     <>
       <ContextMenuGroup>
-        {!card.assigneeIds.includes(me.id) && (
+        {can('tickets.assign') && !card.assigneeIds.includes(me.id) && (
           <ContextMenuItem onSelect={() => act.mutate({ type: 'add_assignee', agentId: me.id })}>
             {strings.ticket.claim}
           </ContextMenuItem>
         )}
-        <ContextMenuSub>
-          <ContextMenuSubTrigger>{strings.ticket.assign}</ContextMenuSubTrigger>
-          <ContextMenuSubContent className="min-w-36">
-            <ContextMenuGroup>
-              {assignChoices(agents.data?.items ?? [], card.assigneeIds).map(
-                ({ agent, checked, action }) => (
-                  <ContextMenuCheckboxItem
-                    key={agent.id}
-                    checked={checked}
-                    onSelect={() => act.mutate(action)}
+        {can('tickets.assign') && (
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>{strings.ticket.assign}</ContextMenuSubTrigger>
+            <ContextMenuSubContent className="min-w-36">
+              <ContextMenuGroup>
+                {assignChoices(agents.data?.items ?? [], card.assigneeIds).map(
+                  ({ agent, checked, action }) => (
+                    <ContextMenuCheckboxItem
+                      key={agent.id}
+                      checked={checked}
+                      onSelect={() => act.mutate(action)}
+                    >
+                      {agent.name}
+                    </ContextMenuCheckboxItem>
+                  ),
+                )}
+              </ContextMenuGroup>
+              {card.assigneeIds.length > 0 && (
+                <>
+                  <ContextMenuSeparator />
+                  <ContextMenuItem
+                    onSelect={() => act.mutate({ type: 'assign', assigneeId: null })}
                   >
-                    {agent.name}
-                  </ContextMenuCheckboxItem>
-                ),
+                    {strings.ticket.unassignEveryone}
+                  </ContextMenuItem>
+                </>
               )}
-            </ContextMenuGroup>
-            {card.assigneeIds.length > 0 && (
-              <>
-                <ContextMenuSeparator />
-                <ContextMenuItem onSelect={() => act.mutate({ type: 'assign', assigneeId: null })}>
-                  {strings.ticket.unassignEveryone}
-                </ContextMenuItem>
-              </>
-            )}
-          </ContextMenuSubContent>
-        </ContextMenuSub>
-        {active && (
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+        )}
+        {can('tickets.status') && active && (
           <ContextMenuSub>
             <ContextMenuSubTrigger>{strings.ticket.snooze}</ContextMenuSubTrigger>
             <ContextMenuSubContent className="min-w-36">
@@ -93,10 +100,10 @@ function Items({ card, me, onSelect, onMerge }: Props & { onMerge: () => void })
             </ContextMenuSubContent>
           </ContextMenuSub>
         )}
-        {active && (
+        {can('tickets.status') && active && (
           <ContextMenuItem onSelect={set('closed')}>{strings.ticket.resolve}</ContextMenuItem>
         )}
-        {card.status === 'closed' && (
+        {can('tickets.status') && card.status === 'closed' && (
           <ContextMenuItem onSelect={set('open')}>{strings.ticket.reopen}</ContextMenuItem>
         )}
         <ContextMenuItem
@@ -106,22 +113,24 @@ function Items({ card, me, onSelect, onMerge }: Props & { onMerge: () => void })
         >
           {read ? strings.ticket.markRead : strings.ticket.markUnread}
         </ContextMenuItem>
-        {canMerge(card) && (
+        {can('tickets.merge') && canMerge(card) && (
           <ContextMenuItem onSelect={onMerge}>{strings.ticket.merge}</ContextMenuItem>
         )}
-        {card.status === 'spam' ? (
-          <ContextMenuItem onSelect={move('open')}>{strings.ticket.notSpam}</ContextMenuItem>
-        ) : (
-          card.status !== 'trash' && (
-            <ContextMenuItem onSelect={move('spam')}>{strings.ticket.spam}</ContextMenuItem>
-          )
-        )}
-        {card.status === 'trash' ? (
-          <ContextMenuItem onSelect={move('open')}>{strings.ticket.restore}</ContextMenuItem>
-        ) : (
-          <ContextMenuItem onSelect={move('trash')}>{strings.ticket.trash}</ContextMenuItem>
-        )}
-        {card.needsReview && (
+        {can('tickets.discard') &&
+          (card.status === 'spam' ? (
+            <ContextMenuItem onSelect={move('open')}>{strings.ticket.notSpam}</ContextMenuItem>
+          ) : (
+            card.status !== 'trash' && (
+              <ContextMenuItem onSelect={move('spam')}>{strings.ticket.spam}</ContextMenuItem>
+            )
+          ))}
+        {can('tickets.discard') &&
+          (card.status === 'trash' ? (
+            <ContextMenuItem onSelect={move('open')}>{strings.ticket.restore}</ContextMenuItem>
+          ) : (
+            <ContextMenuItem onSelect={move('trash')}>{strings.ticket.trash}</ContextMenuItem>
+          ))}
+        {can('tickets.edit') && card.needsReview && (
           <ContextMenuItem onSelect={() => act.mutate({ type: 'mark_checked' })}>
             {strings.ticket.markChecked}
           </ContextMenuItem>

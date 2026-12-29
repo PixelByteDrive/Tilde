@@ -2,7 +2,7 @@ import {
   addMessage,
   addNote,
   addUpload,
-  agents,
+  createAgent,
   createConversation,
   events,
   listDrafts,
@@ -77,15 +77,12 @@ async function setup(port = 1026) {
     authorCustomerId: customerId,
     rfcMessageId: first,
   });
-  const [agent] = await test.db
-    .insert(agents)
-    .values({ email: `${randomUUID()}@example.com`, name: 'Agent' })
-    .returning();
+  const agent = await createAgent(test.db, { email: `${randomUUID()}@example.com`, name: 'Agent' });
   return {
     mailboxId,
     subject,
     first,
-    reply: { conversationId: id, agentId: agent!.id, text: 'Hi' },
+    reply: { conversationId: id, agentId: agent.id, text: 'Hi' },
   };
 }
 

@@ -3,13 +3,18 @@ import {
   createAgent,
   createApiKey,
   createConversation,
+  createRole,
+  createRule,
   events,
+  getRole,
   insertMailbox,
   messages,
   revokeApiKey,
+  updateRole,
 } from '@tilde/db';
 import { MAIL_ARRIVED, saveCredentials } from '@tilde/mailboxes';
 import { loadConfig } from '@tilde/shared/config';
+import { type Permission, PERMISSIONS } from '@tilde/shared/permissions';
 import { diskStorage } from '@tilde/storage';
 import { eq, sql } from 'drizzle-orm';
 import { Redis } from 'ioredis';
@@ -307,10 +312,15 @@ it('keeps managing people, macros and shared views to admins', async () => {
 
   expect((await send('POST', '/macros', macro)).statusCode).toBe(201);
   expect((await send('POST', '/views', shared)).statusCode).toBe(201);
-  const demoted = await send('PATCH', `/agents/${boss.id}`, { role: 'agent' });
-  expect(demoted.json()).toEqual({ error: 'The last admin cannot be made an agent' });
-  expect((await send('PATCH', `/agents/${agentId}`, { role: 'admin' })).statusCode).toBe(200);
+  const { id: adminRole } = await getRole(test.db, 'admin');
+  const { id: agentRole } = await getRole(test.db, 'agent');
+  const demoted = await send('PATCH', `/agents/${boss.id}`, { roleId: agentRole });
+  expect(demoted.json()).toEqual({ error: 'The last admin has to stay one' });
+  const promote = (roleId: number) => send('PATCH', `/agents/${agentId}`, { roleId });
+  expect((await promote(adminRole)).statusCode).toBe(200);
   expect((await post('/macros', { ...macro, name: 'Now allowed' })).statusCode).toBe(201);
+  expect((await promote(agentRole)).statusCode).toBe(200);
+  expect((await promote(999_999)).statusCode).toBe(404);
 });
 
 /** The token in the newest link Mailpit holds for an address. */
@@ -333,6 +343,380 @@ async function linkSentTo(address: string) {
     .toBeDefined();
   return token!;
 }
+
+/** Someone with a role of their own, and what they get back from the API. */
+async function personWith(permissions: Permission[]) {
+  const { id: roleId } = await createRole(test.db, { name: `r ${randomUUID()}`, permissions });
+  const { id } = await createAgent(test.db, {
+    email: `${randomUUID()}@example.com`,
+    name: 'Dev',
+    role: roleId,
+  });
+  const { key } = await createApiKey(test.db, { name: 'dev', agentId: id });
+  const as = { authorization: `Bearer ${key}` };
+  const call = (method: Method, url: string, payload?: object) =>
+    app.inject({ method, url, headers: as, payload });
+  return {
+    id,
+    roleId,
+    headers: as,
+    call,
+    code: async (...of: Parameters<typeof call>) => (await call(...of)).statusCode,
+  };
+}
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+
+async function newTicket(status: 'open' | 'spam' | 'trash' = 'open') {
+  const { mailboxId, customerId } = await test.seed();
+  const values = { subject: 'Bug', mailboxId, customerId, status };
+  const { id } = await createConversation(test.db, values);
+  const written = async () =>
+    (await get(`/conversations/${id}/messages`))
+      .json()
+      .items.map((m: { direction: string }) => m.direction);
+  return { id, customerId, mailboxId, url: `/conversations/${id}`, written };
+}
+
+it('refuses every route that changes something to a role that allows nothing', async () => {
+  const nobody = await personWith([]);
+  const { paths } = (await app.inject('/openapi.json')).json() as {
+    paths: Record<string, Record<string, unknown>>;
+  };
+  const open: string[] = [];
+  for (const [path, methods] of Object.entries(paths)) {
+    for (const method of Object.keys(methods).map((m) => m.toUpperCase() as Method)) {
+      if (method === 'GET' || (method as string) === 'HEAD') continue;
+      // No body: being refused comes before being told what is wrong with the request.
+      const code = await nobody.code(method, path.replace(/\{\w+\}/g, '999999'));
+      if (code !== 403) open.push(`${method} ${path}`);
+    }
+  }
+  expect(open.sort()).toEqual(
+    [
+      // Before signing in, or signed on its own.
+      'POST /auth/forgot-password',
+      'POST /auth/login',
+      'POST /auth/reset-password',
+      'POST /inbound/resend/{id}',
+      // Your own session, signature, drafts, unread markers and views.
+      'POST /auth/logout',
+      'PATCH /me',
+      'DELETE /drafts/{id}',
+      'POST /conversations/{id}/read',
+      'POST /conversations/{id}/unread',
+      'POST /views',
+      'PATCH /views/{id}',
+      'DELETE /views/{id}',
+      // These check each action or undo state, which the next tests cover.
+      'POST /conversations/{id}/actions',
+      'POST /conversations/{id}/macros/{macroId}',
+      'POST /conversations/bulk',
+      'POST /conversations/bulk/undo',
+    ].sort(),
+  );
+  for (const url of ['/roles', '/rules', '/mailboxes/1/receiving']) {
+    expect(await nobody.code('GET', url)).toBe(403);
+  }
+  expect(await nobody.code('GET', '/conversations')).toBe(200);
+});
+
+it('lets a developer read tickets and write notes, but never reach the customer', async () => {
+  const dev = await personWith(['tickets.note', 'macros.manage']);
+  const ticket = await newTicket();
+  const inbound = await addMessage(test.db, ticket.id, {
+    direction: 'inbound',
+    bodyText: 'Need help',
+    authorCustomerId: ticket.customerId,
+  });
+  const act = (...actions: object[]) => dev.call('POST', `${ticket.url}/actions`, { actions });
+  const reply = { type: 'reply', text: 'Hello from me' };
+  const note = { type: 'add_note', text: 'Looks like a bug' };
+
+  expect((await dev.call('GET', '/me')).json()).toMatchObject({
+    admin: false,
+    permissions: ['tickets.note', 'macros.manage'],
+  });
+  expect(await dev.code('GET', ticket.url)).toBe(200);
+  expect(await dev.code('POST', `${ticket.url}/notes`, { text: 'Reproduced' })).toBe(201);
+  expect((await act(note)).statusCode).toBe(204);
+
+  const refused = await dev.call('POST', `${ticket.url}/replies`, { text: 'Hi' });
+  expect(refused.statusCode).toBe(403);
+  expect(refused.json()).toEqual({ error: 'Your role does not allow this: Write to customers' });
+  const { mailboxId } = ticket;
+  const mail = { mailboxId, to: 'a@example.org', subject: 'Hi', text: 'Hi' };
+  expect(await dev.code('POST', '/conversations', mail)).toBe(403);
+  expect(await dev.code('POST', `${ticket.url}/forward`, { messageId: inbound.id })).toBe(403);
+  const failed = await addMessage(test.db, ticket.id, {
+    direction: 'outbound',
+    sentStatus: 'failed',
+  });
+  expect(await dev.code('POST', `/messages/${failed.id}/retry`)).toBe(403);
+  expect((await act(reply)).statusCode).toBe(403);
+  // All or nothing, so a note beside it is not kept either.
+  expect((await act(note, reply)).statusCode).toBe(403);
+
+  // Drafts and uploads follow the same rule: notes and files yes, replies and new mail no.
+  const newDraft = `/drafts/${randomUUID()}`;
+  const draft = { html: '<p>Hi</p>', base: null };
+  expect(await dev.code('PUT', newDraft, draft)).toBe(403);
+  expect(await dev.code('PUT', `${ticket.url}/drafts/reply`, draft)).toBe(403);
+  expect(await dev.code('PUT', `${ticket.url}/drafts/note`, draft)).toBe(200);
+  expect(
+    (
+      await app.inject({
+        method: 'POST',
+        url: '/uploads?filename=a.txt',
+        headers: { ...dev.headers, 'content-type': 'text/plain' },
+        payload: Buffer.from('log'),
+      })
+    ).statusCode,
+  ).toBe(201);
+  // Someone who lost tickets.reply can still discard their own old draft.
+  const writer = await personWith(['tickets.reply']);
+  const old = `/drafts/${randomUUID()}`;
+  const saved = (await writer.call('PUT', old, draft)).json() as { version: string };
+  expect(await writer.code('DELETE', `${old}?version=${saved.version}`)).toBe(204);
+  const nobody = await personWith([]);
+  // A draft belonging to someone else is invisible, so discarding it is an idempotent no-op.
+  expect(await nobody.code('DELETE', `${old}?version=${randomUUID()}`)).toBe(204);
+
+  // Nor through a macro: not one that is there, and not one of their own for others to run.
+  const macro = { name: `Greet ${randomUUID()}`, actions: [note, reply] };
+  expect(await dev.code('POST', '/macros', macro)).toBe(403);
+  const lead = await personWith([...PERMISSIONS]);
+  const { id: macroId } = (await lead.call('POST', '/macros', macro)).json();
+  expect(await dev.code('POST', `${ticket.url}/macros/${macroId}`)).toBe(403);
+  const allowed = async (who: typeof dev) =>
+    (await who.call('GET', '/macros')).json().items.find((m: { id: number }) => m.id === macroId)
+      .allowed;
+  expect([await allowed(dev), await allowed(lead)]).toEqual([false, true]);
+
+  // A note-only macro run by a rule is also admin-only to change.
+  const noteMacro = (
+    await dev.call('POST', '/macros', { name: `Note ${randomUUID()}`, actions: [note] })
+  ).json();
+  expect(noteMacro.id).toBeDefined();
+  expect(
+    await dev.code('PATCH', `/macros/${noteMacro.id}`, { name: `Note 2 ${randomUUID()}` }),
+  ).toBe(200);
+  await createRule(test.db, {
+    name: `Rule ${randomUUID()}`,
+    trigger: 'message.inbound',
+    conditions: [],
+    actions: [{ type: 'apply_macro', macroId: noteMacro.id }],
+    position: 99,
+  });
+  expect(
+    await dev.code('PATCH', `/macros/${noteMacro.id}`, { name: `Hijacked ${randomUUID()}` }),
+  ).toBe(403);
+  expect(
+    await lead.code('PATCH', `/macros/${noteMacro.id}`, { name: `Still not ${randomUUID()}` }),
+  ).toBe(403);
+
+  expect(await ticket.written()).toEqual(['inbound', 'note', 'note', 'outbound']);
+  expect(await lead.code('POST', `${ticket.url}/macros/${macroId}`)).toBe(204);
+});
+
+it('checks each kind of change on its own', async () => {
+  const ticket = await newTicket();
+  const other = await newTicket();
+  const spam = await newTicket('spam');
+  const first = await addMessage(test.db, ticket.id, {
+    direction: 'inbound',
+    bodyText: '1',
+    authorCustomerId: ticket.customerId,
+  });
+  await addMessage(test.db, ticket.id, {
+    direction: 'inbound',
+    bodyText: '2',
+    authorCustomerId: ticket.customerId,
+  });
+  const action = (value: object, url = ticket.url) =>
+    ['POST', `${url}/actions`, { actions: [value] }] as const;
+  const changes: [Permission, readonly [Method, string, object?]][] = [
+    ['tickets.reply', ['POST', `${ticket.url}/forward`, { messageId: first.id }]],
+    ['tickets.assign', action({ type: 'assign', assigneeId: null })],
+    ['tickets.assign', action({ type: 'add_assignee', agentId })],
+    ['tickets.assign', action({ type: 'remove_assignee', agentId })],
+    ['tickets.status', action({ type: 'snooze', minutes: 5 })],
+    ['tickets.status', action({ type: 'set_status', status: 'closed' })],
+    ['tickets.discard', action({ type: 'set_status', status: 'open' }, spam.url)],
+    ['tickets.edit', action({ type: 'add_tag', tag: 'bug' })],
+    ['tickets.edit', action({ type: 'remove_tag', tag: 'bug' })],
+    ['tickets.edit', action({ type: 'set_field', field: 'subject', value: 'New' })],
+    ['tickets.edit', action({ type: 'mark_checked' })],
+    ['customers.edit', action({ type: 'set_field', field: 'customer.plan', value: 'pro' })],
+    ['customers.edit', ['PATCH', `/customers/${ticket.customerId}`, { name: 'Ada' }]],
+    ['views.share', ['POST', '/views', { name: 'Ours', filters: {}, shared: true }]],
+    ['tickets.merge', action({ type: 'merge', targetId: other.id })],
+  ];
+  for (const [permission, change] of changes) {
+    const without = await personWith(PERMISSIONS.filter((p) => p !== permission));
+    const only = await personWith([permission]);
+    expect([permission, await without.code(...change)]).toEqual([permission, 403]);
+    expect([permission, (await only.code(...change)) < 300]).toEqual([permission, true]);
+  }
+  const splitTarget = await newTicket();
+  const splitMsg = await addMessage(test.db, splitTarget.id, {
+    direction: 'inbound',
+    bodyText: 'a',
+    authorCustomerId: splitTarget.customerId,
+  });
+  await addMessage(test.db, splitTarget.id, {
+    direction: 'inbound',
+    bodyText: 'b',
+    authorCustomerId: splitTarget.customerId,
+  });
+  const split = ['POST', `${splitTarget.url}/split`, { messageIds: [splitMsg.id] }] as const;
+  expect(
+    await (await personWith(PERMISSIONS.filter((p) => p !== 'tickets.merge'))).code(...split),
+  ).toBe(403);
+  expect(await (await personWith(['tickets.merge'])).code(...split)).toBe(201);
+
+  // Bulk changes and forged bulk undos follow the same rules.
+  const open = await newTicket();
+  const trashed = await newTicket('trash');
+  const nobody = await personWith([]);
+  expect(await nobody.code('POST', '/conversations/bulk', { ids: [open.id], read: false })).toBe(
+    200,
+  );
+  expect(
+    await nobody.code('POST', '/conversations/bulk', {
+      ids: [open.id],
+      actions: [{ type: 'add_tag', tag: 'x' }],
+    }),
+  ).toBe(403);
+  const forged = {
+    changes: [
+      {
+        id: trashed.id,
+        now: { status: { is: 'trash', snoozedUntil: null } },
+        before: { status: { is: 'closed', snoozedUntil: null } },
+      },
+    ],
+  };
+  const statusOnly = await personWith(['tickets.status']);
+  const discardOnly = await personWith(['tickets.discard']);
+  const both = await personWith(['tickets.status', 'tickets.discard']);
+  expect(
+    (await statusOnly.call('POST', '/conversations/bulk/undo', forged)).json().results[0],
+  ).toMatchObject({
+    ok: false,
+  });
+  expect(
+    (await discardOnly.call('POST', '/conversations/bulk/undo', forged)).json().results[0],
+  ).toMatchObject({
+    ok: false,
+  });
+  expect(
+    (await both.call('POST', '/conversations/bulk/undo', forged)).json().results[0],
+  ).toMatchObject({
+    ok: true,
+  });
+
+  // Someone else's shared view looks as if it were not there.
+  const { items } = (await get('/views')).json();
+  const shared = items.find((v: { name: string }) => v.name === 'Ours');
+  expect(await (await personWith([])).code('DELETE', `/views/${shared.id}`)).toBe(404);
+  expect(await (await personWith(['views.share'])).code('DELETE', `/views/${shared.id}`)).toBe(204);
+});
+
+it('lets admins manage roles, and nobody give themselves more', async () => {
+  const dev = await personWith(PERMISSIONS.slice());
+  const { id: bossId } = await createAgent(test.db, {
+    email: `${randomUUID()}@example.com`,
+    name: 'Role admin',
+    role: 'admin',
+  });
+  const { key } = await createApiKey(test.db, { name: 'roles', agentId: bossId });
+  const boss = (method: Method, url: string, payload?: object) =>
+    app.inject({ method, url, headers: { authorization: `Bearer ${key}` }, payload });
+  const adminRole = (await getRole(test.db, 'admin')).id;
+  const agentRole = (await getRole(test.db, 'agent')).id;
+
+  // Every permission there is still does not make an admin.
+  expect(await dev.code('PATCH', `/agents/${dev.id}`, { roleId: adminRole })).toBe(403);
+  expect(await dev.code('PATCH', `/roles/${dev.roleId}`, { permissions: [] })).toBe(403);
+  expect(await dev.code('POST', '/roles', { name: 'Mine', permissions: [] })).toBe(403);
+  expect(await dev.code('GET', '/rules')).toBe(403);
+  expect(
+    await dev.code('POST', '/rules', {
+      name: 'X',
+      trigger: 'message.inbound',
+      conditions: [],
+      actions: [],
+    }),
+  ).toBe(403);
+
+  const made = await boss('POST', '/roles', { name: 'Developer', permissions: ['tickets.note'] });
+  expect(made.statusCode).toBe(201);
+  const url = `/roles/${made.json().id}`;
+  expect((await boss('POST', '/roles', { name: 'developer', permissions: [] })).statusCode).toBe(
+    409,
+  );
+  expect((await boss('POST', '/roles', { name: 'ADMIN', permissions: [] })).statusCode).toBe(409);
+  const invented = { name: 'X', permissions: ['admin'] };
+  expect((await boss('POST', '/roles', invented)).statusCode).toBe(400);
+
+  // A change counts from the next request, for keys and sessions already out.
+  const ticket = await newTicket();
+  const reply = () => dev.code('POST', `${ticket.url}/replies`, { text: 'Hi' });
+  expect(await reply()).toBe(202);
+  expect((await boss('PATCH', `/agents/${dev.id}`, { roleId: made.json().id })).statusCode).toBe(
+    200,
+  );
+  expect(await reply()).toBe(403);
+  const permissions = ['tickets.reply'];
+  expect((await boss('PATCH', url, { permissions })).statusCode).toBe(204);
+  expect(await reply()).toBe(202);
+
+  const inUse = await boss('DELETE', url);
+  expect([inUse.statusCode, inUse.json().error]).toEqual([
+    409,
+    'This role is still used by 1 account or key. Give them another first.',
+  ]);
+  await boss('PATCH', `/agents/${dev.id}`, { roleId: agentRole });
+  const role = (await getRole(test.db, made.json().id)).id;
+  const integration = await createApiKey(test.db, { name: 'bot', agentId: null, role });
+  expect((await boss('DELETE', url)).statusCode).toBe(409);
+  // A revoked key does not hold on to it.
+  await revokeApiKey(test.db, integration.id);
+  expect((await boss('DELETE', url)).statusCode).toBe(204);
+
+  expect((await boss('PATCH', `/roles/${adminRole}`, { permissions: [] })).statusCode).toBe(409);
+  expect((await boss('PATCH', `/roles/${agentRole}`, { name: 'Staff' })).statusCode).toBe(409);
+  expect((await boss('DELETE', `/roles/${agentRole}`)).statusCode).toBe(409);
+});
+
+it('holds integration keys and browser sessions to a role too', async () => {
+  const { id: role } = await createRole(test.db, { name: 'Bot', permissions: ['tickets.note'] });
+  const { key } = await createApiKey(test.db, { name: 'bot', agentId: null, role });
+  const ticket = await newTicket();
+  const bot = async (path: string) =>
+    (
+      await app.inject({
+        method: 'POST',
+        url: `${ticket.url}/${path}`,
+        headers: { authorization: `Bearer ${key}` },
+        payload: { text: 'Beep' },
+      })
+    ).statusCode;
+  expect([await bot('notes'), await bot('replies')]).toEqual([201, 403]);
+  await expect(
+    createApiKey(test.db, { name: 'boss bot', agentId: null, role: 'admin' }),
+  ).rejects.toThrow('cannot be an admin');
+
+  const person = { email: `${randomUUID()}@example.com`, password };
+  await createAgent(test.db, { ...person, name: 'Browser', role });
+  const signedIn = await app.inject({ method: 'POST', url: '/auth/login', payload: person });
+  const cookies = { tilde_session: signedIn.cookies[0]!.value };
+  const reply = () =>
+    app.inject({ method: 'POST', url: `${ticket.url}/replies`, cookies, payload: { text: 'Hi' } });
+  expect((await reply()).statusCode).toBe(403);
+  await updateRole(test.db, role, { permissions: ['tickets.reply'] });
+  expect((await reply()).statusCode).toBe(202);
+});
 
 it('emails links to choose a password, and lets admins take access away', async () => {
   const add = async (name: string, role: 'admin' | 'agent') => {
@@ -409,7 +793,7 @@ it('emails links to choose a password, and lets admins take access away', async 
     method: 'POST',
     url: '/agents',
     headers: boss.headers,
-    payload: { email, name: 'Cleo', role: 'admin' },
+    payload: { email, name: 'Cleo', roleId: (await getRole(test.db, 'admin')).id },
   });
   expect(added.json()).toMatchObject({ emailed: true });
   const cleo = added.json().id as number;
@@ -422,10 +806,12 @@ it('emails links to choose a password, and lets admins take access away', async 
   // Admins without access do not count as someone who can still run the desk.
   const { items } = (await app.inject({ url: '/agents', headers: boss.headers })).json();
   for (const { id, role } of items) {
-    if (role === 'admin' && id !== boss.id) await change(boss, id, { password: null });
+    if (role.builtIn === 'admin' && id !== boss.id) await change(boss, id, { password: null });
   }
   expect((await change(boss, boss.id, { password: null })).statusCode).toBe(409);
-  expect((await change(boss, boss.id, { role: 'agent' })).statusCode).toBe(409);
+  expect(
+    (await change(boss, boss.id, { roleId: (await getRole(test.db, 'agent')).id })).statusCode,
+  ).toBe(409);
 });
 
 it('connects a mailbox once its settings work, for admins only', async () => {

@@ -1,3 +1,5 @@
+import type { Permission } from '../permissions';
+
 /** “one”, “two” and “three”. */
 const listed = (items: string[]) => new Intl.ListFormat('en').format(items);
 
@@ -32,7 +34,51 @@ export const strings = {
     failed: 'Could not copy',
   },
 
+  /** The built-in roles. The others have the name an admin gave them. */
   roles: { admin: 'Admin', agent: 'Agent' },
+
+  permissions: {
+    'tickets.reply': {
+      name: 'Write to customers',
+      detail: 'Reply, forward, start new tickets, and send failed messages again.',
+    },
+    'tickets.note': {
+      name: 'Write internal notes',
+      detail: 'Only the team sees them.',
+    },
+    'tickets.assign': {
+      name: 'Claim and assign tickets',
+      detail: 'Choose who works on a ticket.',
+    },
+    'tickets.status': {
+      name: 'Resolve and snooze tickets',
+      detail: 'Also reopen them.',
+    },
+    'tickets.discard': {
+      name: 'Move tickets to spam',
+      detail: 'Or to the trash, and take them back out.',
+    },
+    'tickets.edit': {
+      name: 'Edit ticket details',
+      detail: 'Tags, subject and language, and marking the threading as checked.',
+    },
+    'tickets.merge': {
+      name: 'Merge and split tickets',
+      detail: 'A merge cannot be undone.',
+    },
+    'customers.edit': {
+      name: 'Edit customer details',
+      detail: 'Their name and the fields in the customer panel.',
+    },
+    'macros.manage': {
+      name: 'Manage macros',
+      detail: 'Add, change and delete them. A macro can only do what its maker is allowed to.',
+    },
+    'views.share': {
+      name: 'Manage shared views',
+      detail: 'Add, rename and delete views that everyone sees.',
+    },
+  } satisfies Record<Permission, { name: string; detail: string }>,
 
   status: { open: 'Open', snoozed: 'Snoozed', closed: 'Resolved', spam: 'Spam', trash: 'Trash' },
 
@@ -137,7 +183,7 @@ export const strings = {
     },
     namePlaceholder: 'Waiting for a refund',
     share: 'Share with the team',
-    shareHint: 'Everyone sees it in their list, and any admin can rename or delete it.',
+    shareHint: 'Everyone sees it in their list, and anyone who manages shared views can change it.',
     save: 'Save view',
     saved: (name: string) => `Saved “${name}”. It is in the list, below Resolved.`,
     change: (name: string) => `Change the view ${name}`,
@@ -263,6 +309,7 @@ export const strings = {
     reply: 'Reply',
     note: 'Internal note',
     macros: 'Macros',
+    macroFailed: 'Could not run the macro',
     teamOnly: 'Only your team sees this',
     sendReply: 'Send reply',
     addNote: 'Add note',
@@ -351,6 +398,7 @@ export const strings = {
     inbox: 'Inbox',
     integrations: 'Integrations',
     accounts: 'Accounts',
+    roles: 'Roles',
     rules: 'Rules',
     macros: 'Macros',
     signature: 'Signature',
@@ -546,7 +594,7 @@ export const strings = {
   },
 
   accounts: {
-    intro: 'Who can sign in. Everyone works tickets, and admins can also change settings.',
+    intro: 'Who can sign in. Their role says what they may do.',
     add: 'Add account',
     addTitle: 'Add an account',
     addDescription: 'They are emailed a link to choose a password. It works for 24 hours.',
@@ -574,6 +622,26 @@ export const strings = {
     removeTitle: (name: string) => `Remove access for ${name}?`,
     removeDescription:
       'They are signed out and their API keys stop working for good. Their replies and tickets stay, and you can let them back in later.',
+  },
+
+  rolesPage: {
+    intro:
+      'What people may do. Everyone can read every ticket. Accounts, roles, integrations and rules are for admins only.',
+    add: 'Add role',
+    edit: 'Edit',
+    editRole: (name: string) => `Edit ${name}`,
+    everything: 'Everything, including settings',
+    readOnly: 'Can only read tickets',
+    uses: (n: number) => (n === 0 ? 'Not used' : `Used by ${n}`),
+    formIntro: 'Everyone can read every ticket. Choose what else people with this role may do.',
+    namePlaceholder: 'Developer',
+    builtIn: 'A built-in role keeps its name.',
+    tickets: 'Tickets and customers',
+    team: 'For the whole team',
+    saved: 'Role saved',
+    delete: 'Delete role',
+    deleteTitle: (name: string) => `Delete ${name}?`,
+    deleteDescription: 'Give anyone who has this role another one first.',
   },
 
   integrations: {
@@ -847,6 +915,15 @@ export const strings = {
     tooManyRequests: 'Too many requests',
     needsAgent: 'This needs an agent, not an integration key',
     adminOnly: 'Only an admin can do this',
+    notAllowed: (permission: string) => `Your role does not allow this: ${permission}`,
+    roleNotFound: (role: number | string) => `Role ${role} not found`,
+    adminRoleFixed: 'The admin role always allows everything',
+    builtInRoleName: 'A built-in role keeps its name',
+    builtInRoleStays: 'A built-in role cannot be deleted',
+    roleInUse: (uses: number) =>
+      `This role is still used by ${uses} ${uses === 1 ? 'account or key' : 'accounts and keys'}. Give them another first.`,
+    integrationAdmin: 'An integration key cannot be an admin',
+    macroInRule: 'A rule runs this macro, so only an admin can change it',
     unknownReference: 'Refers to something unknown',
     alreadyExists: 'Already exists',
     internal: 'Internal error',
@@ -890,7 +967,7 @@ export const strings = {
     accountMailFailed: 'Could not send the email. Check the mailbox’s settings and try again.',
     badSenderName: 'A sender name is one line of text',
     lastAdminAccess: 'The last admin has to keep access',
-    lastAdminRole: 'The last admin cannot be made an agent',
+    lastAdminRole: 'The last admin has to stay one',
     selfMerge: 'Cannot merge a conversation into itself',
     alreadyMerged: 'Conversation has already been merged',
     messageNotInConversation: (message: number, conversation: number) =>
@@ -972,9 +1049,11 @@ export const strings = {
     usage: `bun run admin <command>
   create-agent <email> <name> [--admin]
   list-agents
-  set-role <email> <admin|agent>
+  set-role <email> <role>              admin, agent, or one made under Settings
+  list-roles
   set-password <email>                 also signs them out
-  create-key <name> [agent email]      no email makes an integration key
+  create-key <name> [agent email]      no email makes an integration key,
+             [--role name]             which can do what an agent can, or the role named
   revoke-key <id>
   add-webhook <url> [event type ...]
   retry-webhooks
@@ -990,8 +1069,8 @@ Passwords and API keys are asked for, or read from TILDE_PASSWORD.`,
     setSecretKey: 'Set TILDE_SECRET_KEY first',
     created: (role: string, id: number) => `Created ${role} ${id}`,
     noAccess: '(no access)',
-    nowAdmin: (email: string) => `${email} is now an admin`,
-    nowAgent: (email: string) => `${email} is now an agent`,
+    roleChanged: (email: string, role: string) => `Role of ${email} is now ${role}`,
+    roleIsForIntegrations: 'A key for an agent has the role of the agent, so leave out --role',
     passwordChanged: (email: string) =>
       `Password changed for ${email}. They are signed out everywhere.`,
     keyCreated: (id: number, key: string) => `Key ${id}, shown only now:\n${key}`,

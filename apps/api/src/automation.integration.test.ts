@@ -8,6 +8,7 @@ import {
   storeIncoming,
 } from '@tilde/db';
 import { loadConfig } from '@tilde/shared/config';
+import { EVERYTHING } from '@tilde/shared/permissions';
 import { diskStorage } from '@tilde/storage';
 import { sql } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
@@ -236,7 +237,7 @@ it('runs a rule made here on inbound mail, until it is turned off', async () => 
 it('edits a macro, and keeps one that a rule still runs', async () => {
   const close = { name: 'Close', actions: [{ type: 'set_status', status: 'closed' }] };
   const macro = (await boss('POST', '/macros', close)).json();
-  await createMacro(test.db, 'Taken', close.actions);
+  await createMacro(test.db, { admin: true, permissions: EVERYTHING }, 'Taken', close.actions);
   const url = `/macros/${macro.id}`;
 
   const actions = [{ type: 'add_tag', tag: 'done' }];

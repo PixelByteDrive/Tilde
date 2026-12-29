@@ -17,6 +17,8 @@ export interface Macro {
   id: number;
   name: string;
   actions: Action[];
+  /** Whether whoever is signed in may run all of it, as far as can be told without a ticket. */
+  allowed?: boolean;
 }
 
 /** While it is being written, any part can still be missing or half typed. */
@@ -41,10 +43,10 @@ export interface Names {
   macros: Macro[];
 }
 
-const useItems = <T>(path: string) =>
-  useQuery({ queryKey: [path], queryFn: () => api<{ items: T[] }>(`/${path}`) });
+const useItems = <T>(path: string, enabled = true) =>
+  useQuery({ queryKey: [path], queryFn: () => api<{ items: T[] }>(`/${path}`), enabled });
 
-export const useRules = () => useItems<Rule>('rules');
+export const useRules = (enabled = true) => useItems<Rule>('rules', enabled);
 export const useMacros = () => useItems<Macro>('macros');
 
 /** Nothing until all of it is there, so that nothing is shown as deleted by mistake. */

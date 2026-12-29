@@ -10,6 +10,7 @@
     "./config": "./src/config.ts",
     "./files": "./src/files.ts",
     "./html": "./src/html.ts",
+    "./permissions": "./src/permissions.ts",
     "./strings": "./src/locales/en.ts"
   },
   "dependencies": {

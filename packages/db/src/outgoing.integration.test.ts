@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Storage } from '@tilde/storage';
 import { MAX_MESSAGE_BYTES } from '@tilde/shared/files';
+import { EVERYTHING } from '@tilde/shared/permissions';
 import { runMacro } from './actions';
 import { createAgent, createApiKey } from './auth';
 import { createMacro } from './automation';
@@ -244,8 +245,13 @@ describe('signatures', () => {
   it('go under a macro someone sends, like any reply of theirs', async () => {
     const [agentId, conversationId] = [await person(), await ticket()];
     await setSignature(test.db, agentId, html);
-    const { id } = await createMacro(test.db, randomUUID(), [{ type: 'reply', text: 'Refunded' }]);
-    await runMacro(test.db, { ...outbox, agentId }, id, conversationId);
+    const { id } = await createMacro(
+      test.db,
+      { admin: true, permissions: EVERYTHING },
+      randomUUID(),
+      [{ type: 'reply', text: 'Refunded' }],
+    );
+    await runMacro(test.db, { ...outbox, agentId, permissions: EVERYTHING }, id, conversationId);
     const { items } = await listMessages(test.db, conversationId, { limit: 10 });
     expect(items[0]!.bodyText).toMatch(/^Refunded\n\n-- \nAnn/);
   });

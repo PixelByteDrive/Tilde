@@ -15,6 +15,7 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { strings } from '@tilde/shared/strings';
+import { AccessProvider } from './access';
 import { api } from './api';
 import { Inbox } from './Inbox';
 import { useHash } from './lib/hash';
@@ -201,13 +202,17 @@ export function App() {
   if (hash.startsWith('reset/')) return <ChoosePassword token={hash.slice(6)} />;
   if (me.data === null) return <Login />;
   if (me.data) {
-    const { agent } = me.data;
+    const { agent, admin, permissions } = me.data;
     const [screen, ...path] = hash.split('/');
     return (
-      <>
+      <AccessProvider value={new Set(permissions)}>
         <Notifier key={agent.id} me={agent} />
-        {screen === 'settings' ? <Settings me={agent} path={path} /> : <Inbox me={agent} />}
-      </>
+        {screen === 'settings' ? (
+          <Settings me={agent} admin={admin} path={path} />
+        ) : (
+          <Inbox me={agent} />
+        )}
+      </AccessProvider>
     );
   }
   return (

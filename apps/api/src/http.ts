@@ -1,10 +1,11 @@
-import { Rejected } from '@tilde/core';
+import { mustAllow, Rejected } from '@tilde/core';
 import type { Db, UploadOwner } from '@tilde/db';
 import { isAddress } from '@tilde/shared/addresses';
 import type { FileStorage } from '@tilde/storage';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import type { Permission } from '@tilde/shared/permissions';
 import { strings } from '@tilde/shared/strings';
 
 export interface Deps {
@@ -23,6 +24,7 @@ export interface Principal {
   keyId?: number;
   /** Integration keys are never admins. */
   admin: boolean;
+  permissions: ReadonlySet<Permission>;
   bucket: string;
   limit: number;
 }
@@ -34,6 +36,13 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     /** No key or session needed. */
     public?: boolean;
+    /**
+     * Who may use the route, checked before anything else about the request. Any one of a list
+     * is enough. `anyone` is everyone signed in: for what only concerns themselves, and for
+     * routes that decide by what is asked of them, which then check it on their own. Reading is
+     * open to `anyone` unless this says otherwise. Every other route has to say.
+     */
+    access?: Permission | readonly Permission[] | 'admin' | 'anyone';
   }
 }
 
@@ -73,8 +82,32 @@ export function uploaderOf({ principal }: FastifyRequest): UploadOwner {
   return agentId === null ? { apiKeyId: keyId! } : { agentId };
 }
 
-export function requireAdmin(request: FastifyRequest) {
-  if (!request.principal.admin) throw new Rejected(strings.errors.adminOnly, 403);
+/** Whoever can write something that a file or a draft is for. */
+export const WRITERS = ['tickets.reply', 'tickets.note'] as const;
+
+/** Refuses to start with a route that changes something and does not say who may use it. */
+export function requireAccessRules(app: FastifyInstance) {
+  app.addHook('onRoute', ({ method, url, config }) => {
+    const reads = [method].flat().every((m) => ['GET', 'HEAD', 'OPTIONS'].includes(m));
+    if (!reads && !config?.public && !config?.access) {
+      throw new Error(`${String(method)} ${url} does not say who may use it`);
+    }
+  });
+}
+
+/** Holds whoever is asking to what the route says. */
+export function checkAccess(request: FastifyRequest) {
+  const { access = 'anyone' } = request.routeOptions.config;
+  const { admin, permissions } = request.principal;
+  if (access === 'anyone') return;
+  if (access === 'admin') {
+    if (!admin) throw new Rejected(strings.errors.adminOnly, 403);
+    return;
+  }
+  const enough = [access].flat();
+  if (!enough.some((permission) => permissions.has(permission))) {
+    mustAllow(permissions, enough[0]!);
+  }
 }
 
 export function handleErrors(app: FastifyInstance) {

@@ -2,6 +2,19 @@
 
 ## 0.7.0 - 2026-12-28
 
+- Roles. Admins can make roles of their own under Settings, Roles, and choose what each allows:
+  writing to customers (including forwarding and new/reply drafts), internal notes, assigning,
+  resolving, spam and trash, editing details (including marking threading as checked), merging and
+  splitting, customers, macros and shared views. A developer can now read tickets and write notes
+  without being able to answer a customer. The API holds every session and key to the same rules,
+  including bulk changes, bulk undo, uploads and drafts. Rules, and macros a rule runs, stay
+  admin-only.
+- Everyone keeps what they could do. Existing integration keys get the agent role; new ones can be
+  given another with `create-key --role`.
+- API changes: an agent's `role` is now an object (`{ id, name, builtIn }`), `POST /agents` and
+  `PATCH /agents/:id` take `roleId` instead of `role`, `GET /me` also returns `admin` and
+  `permissions`, and `GET /macros` includes `allowed`.
+
 - Tilde is light or dark to match your system again, and changes with it while open. The dark look
   is the same as before. There is no setting for it in Tilde.
 - If you run Tilde from a clone of the repository, Git now ignores an install in `tilde/` and any
