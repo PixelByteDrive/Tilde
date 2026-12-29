@@ -232,6 +232,12 @@ from the receiver's point of view (using an event ID).
 
 The first release is Phases 0–8 and 10.
 
+## Proposed: mail filtering, Microsoft 365 and Google Workspace
+
+Allow and block lists for incoming mail, single sign-on, mailboxes on both platforms, and roles and
+teams taken from their directories. Drafted in
+[docs/plans/filtering-and-directory.md](docs/plans/filtering-and-directory.md) and not yet agreed.
+
 ## Security checklist (applies to every phase)
 
 - Sanitize all HTML email bodies server-side (allowlist tags, strip scripts, block remote images by
