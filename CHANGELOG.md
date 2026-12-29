@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 - 2026-12-28
 
 - A file refused for being too large no longer leaves its connection stuck on x64 servers, which
   could stall whatever was sent next.
