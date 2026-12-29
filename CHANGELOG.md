@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The installer no longer stops when port 80 or 443 is already in use. It picks another port, saves
+  it in `deploy/.env` and says where to open Tilde.
+
 ## 0.8.0 - 2026-12-28
 
 - A file refused for being too large no longer leaves its connection stuck on x64 servers, which

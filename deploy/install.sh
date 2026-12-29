@@ -62,6 +62,63 @@ configure() {
   )
 }
 
+put() { # key value: sets it in deploy/.env
+  {
+    grep -v "^$1=" deploy/.env || true
+    printf '%s=%s\n' "$1" "$2"
+  } >"$tmp/env"
+  cat "$tmp/env" >deploy/.env
+}
+
+# Where people open Tilde. The port is named only when it is not the usual one.
+address_of() { # domain https-port
+  if [ "$2" = 443 ]; then printf 'https://%s' "$1"; else printf 'https://%s:%s' "$1" "$2"; fi
+}
+
+# The port Docker could not take because something else has it, if that is why it failed.
+taken_port() { # log
+  sed -nE 's/.*(0\.0\.0\.0|::\]?):([0-9]+).*(address already in use|port is already allocated).*/\2/p' \
+    "$1" | head -n 1
+}
+
+# Moves Tilde off a port that is in use. Fails if the port is not one of its own.
+move_port() { # port
+  http="$(setting HTTP_PORT deploy/.env)"
+  https="$(setting HTTPS_PORT deploy/.env)"
+  domain="$(setting TILDE_DOMAIN deploy/.env)"
+  if [ "$1" = "${http:-80}" ]; then
+    if [ "$1" -lt 8080 ]; then next=8080; else next=$(($1 + 1)); fi
+    put HTTP_PORT "$next"
+  elif [ "$1" = "${https:-443}" ]; then
+    if [ "$1" -lt 8443 ]; then next=8443; else next=$(($1 + 1)); fi
+    put HTTPS_PORT "$next"
+    # Password links follow, unless someone chose their own address for them.
+    url="$(setting PUBLIC_URL deploy/.env)"
+    if [ -z "$url" ] || [ "$url" = "$(address_of "$domain" "${https:-443}")" ]; then
+      put PUBLIC_URL "$(address_of "$domain" "$next")"
+    fi
+  else
+    return 1
+  fi
+  say ''
+  say "Port $1 is already in use, so Tilde will use $next instead."
+}
+
+start() {
+  tries=0
+  while :; do
+    {
+      status=0
+      compose up -d --wait --wait-timeout 300 api worker web 2>&1 || status=$?
+      echo "$status" >"$tmp/status"
+    } | tee "$tmp/up.log"
+    [ "$(cat "$tmp/status")" != 0 ] || return 0
+    port="$(taken_port "$tmp/up.log")"
+    tries=$((tries + 1))
+    [ -n "$port" ] && [ "$tries" -le 20 ] && move_port "$port" || return 1
+  done
+}
+
 add_admin() {
   say ''
   say 'Your admin account. The password is asked for last.'
@@ -187,14 +244,21 @@ main() {
 
   say ''
   say 'Starting Tilde...'
-  compose up -d --wait --wait-timeout 300 api worker web ||
+  start ||
     die "Tilde did not start. See: cd $(pwd) && docker compose -f deploy/docker-compose.yml logs"
 
   [ "$(count agents)" != 0 ] || add_admin
   [ "$(count mailboxes)" != 0 ] || add_mailbox
 
   say ''
-  say "Tilde is running: https://$(setting TILDE_DOMAIN deploy/.env)"
+  domain="$(setting TILDE_DOMAIN deploy/.env)"
+  http="$(setting HTTP_PORT deploy/.env)"
+  https="$(setting HTTPS_PORT deploy/.env)"
+  say "Tilde is running: $(address_of "$domain" "${https:-443}")"
+  if [ "$domain" != localhost ] && [ "${http:-80} ${https:-443}" != '80 443' ]; then
+    say "It listens on ports ${http:-80} and ${https:-443}. A certificate for $domain can only be made"
+    say "if ports 80 and 443 reach those, for example through the web server that holds them."
+  fi
   command_name=''
   link_command
   [ -z "$command_name" ] || say "For accounts, passwords and upgrades, run: $command_name"
