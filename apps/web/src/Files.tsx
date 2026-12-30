@@ -1,5 +1,6 @@
 import { strings } from '@tilde/shared/strings';
 import { FileIcon, PaperclipIcon, RotateCcwIcon, XIcon } from 'lucide-react';
+import { cn } from 'cn';
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Alert, AlertAction, AlertDescription } from '@/components/ui/alert';
 import {
@@ -49,7 +50,15 @@ export function AttachButton({ draft }: { draft: Draft }) {
 }
 
 /** Takes files dropped anywhere on `children`. */
-export function DropZone({ draft, children }: { draft: Draft; children: ReactNode }) {
+export function DropZone({
+  draft,
+  className,
+  children,
+}: {
+  draft: Draft;
+  className?: string;
+  children: ReactNode;
+}) {
   const [over, setOver] = useState(false);
   const carriesFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
 
@@ -71,7 +80,7 @@ export function DropZone({ draft, children }: { draft: Draft; children: ReactNod
 
   return (
     <div
-      className="relative min-w-0"
+      className={cn('relative min-w-0', className)}
       onDragEnter={(event) => carriesFiles(event) && setOver(true)}
       onDragOver={(event) => carriesFiles(event) && event.preventDefault()}
       onDragLeave={(event) =>

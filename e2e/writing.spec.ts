@@ -1,3 +1,4 @@
+import { desk } from './desk';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import {
   addMessage,
@@ -432,4 +433,33 @@ test('a signature goes on replies, never on notes', async ({ page }) => {
   await ticket.getByRole('button', { name: 'Send reply' }).click();
   expect((await delivered(`${subject} (2)`)).Text.trim()).toBe('Just this.');
   await expect(signature).toContainText('Hana Sato');
+});
+
+test('on a phone the reply box opens over the ticket, and collapses again', async ({ page }) => {
+  const { db, ids } = await desk(page, 'Noor', ['closed']);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(`/#${ids[0]}`);
+  const ticket = page.getByRole('region', { name: 'Ticket' });
+  const sheet = page.getByRole('dialog');
+  await expect(ticket.getByRole('textbox', { name: 'Reply' })).toHaveCount(0);
+  await expect(ticket.getByRole('button', { name: 'Internal note' })).toBeVisible();
+  await expect(ticket.getByRole('article').first()).toBeVisible();
+  await shot(page, 'composer-collapsed-phone');
+
+  await ticket.getByRole('button', { name: 'Reply', exact: true }).click();
+  await expect(box(sheet, 'Reply')).toBeFocused();
+  await page.keyboard.type('On my way.');
+  await expect(sheet.getByText('Draft saved')).toBeVisible();
+  await shot(page, 'composer-expanded-phone');
+  const overflow = await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth');
+  expect(overflow).toBeLessThanOrEqual(0);
+
+  await sheet.getByRole('button', { name: 'Collapse' }).click();
+  await expect(sheet).toBeHidden();
+  await ticket.getByRole('button', { name: /^Reply/ }).click();
+  await expect(box(sheet, 'Reply')).toHaveText('On my way.');
+  await sheet.getByRole('button', { name: 'Send reply' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.locator('article[data-direction="outbound"]')).toHaveCount(1);
+  await db.$client.end();
 });

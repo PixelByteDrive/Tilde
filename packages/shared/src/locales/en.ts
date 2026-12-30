@@ -314,6 +314,7 @@ export const strings = {
     sendReply: 'Send reply',
     addNote: 'Add note',
     sendAndSnooze: 'Send and snooze',
+    collapse: 'Collapse',
   },
 
   recipients: {
