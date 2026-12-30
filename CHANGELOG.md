@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2 - 2026-12-30
+
+- On a phone the reply box no longer crowds out the conversation. It is a bar with Reply and
+  Internal note, which opens a full-screen editor that can be collapsed again.
+
 ## 0.8.1 - 2026-12-29
 
 - The installer no longer stops when port 80 or 443 is already in use. It picks another port, saves
