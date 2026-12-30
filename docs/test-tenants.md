@@ -24,6 +24,19 @@ but only some members qualify, such as partner programs. Check your eligibility 
 
 **Keep secrets out of chats, issues and Git.** Put client secrets in a password manager.
 
+## Free, for single sign-on and roles only
+
+Mailboxes need the subscriptions above. Sign-in and role mapping do not.
+
+- **Microsoft:** an **Entra ID Free** tenant allows app registrations, app roles assigned to users, and
+  directory roles. If you have no tenant, an
+  [Azure free account](https://azure.microsoft.com/free) makes one. Expect to give a card to prove who
+  you are. See Microsoft's
+  [test environment guide](https://learn.microsoft.com/en-us/entra/identity-platform/test-setup-environment).
+  Then follow [App registration](#2-app-registration) (steps 1 to 3) and [Roles](#4-roles-for-later).
+- **Google:** **Cloud Identity Free** should give an organization with users and admin roles, without
+  Gmail. It needs a domain you control.
+
 ## Microsoft
 
 ### 1. Tenant and mailboxes
