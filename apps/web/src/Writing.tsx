@@ -108,6 +108,8 @@ function Text({ draft, state, label, onSubmit, signed, focus }: BoxProps) {
     if (focus.wanted) editor.commands.focus('end', { scrollIntoView: false });
     focus.wanted = false;
     return () => {
+      // Gone with the editor, which may have nothing take its place.
+      focus.now = undefined;
       // The text that takes its place takes over the keyboard too.
       focus.wanted ||= editor.isFocused;
     };

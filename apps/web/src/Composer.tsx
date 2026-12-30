@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Conversation } from '@tilde/shared';
 import { cn } from 'cn';
-import { AlarmClockIcon } from 'lucide-react';
+import { AlarmClockIcon, ReplyIcon, StickyNoteIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,10 +14,12 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { useShortcuts } from '@/lib/keys';
 import { strings } from '@tilde/shared/strings';
 import { useCan } from './access';
 import { api, useChange } from './api';
+import { ComposerSheet } from './ComposerSheet';
 import { useDraft, useSavedDrafts } from './drafts';
 import { DropZone } from './Files';
 import { Problem } from './Problem';
@@ -53,6 +55,10 @@ export function Composer({ id, replyTo }: Props) {
   const people = state.body.recipients ?? recipients(replyTo);
   const addresses = complete(people);
   const text = useTextFocus();
+  /** A phone has no room for both, so the box is opened over the ticket when it is wanted. */
+  const phone = useIsMobile();
+  const [expanded, setExpanded] = useState(false);
+  const collapse = () => setExpanded(false);
 
   const macros = useQuery({
     queryKey: ['macros'],
@@ -82,12 +88,15 @@ export function Composer({ id, replyTo }: Props) {
       const actions = [{ type: 'snooze', minutes: snooze }];
       await api(`/conversations/${id}/actions`, { actions });
     }
+    // Back to the ticket, to see what was sent.
+    collapse();
   });
   const macro = useChange((macroId: number) => api(`/conversations/${id}/macros/${macroId}`, {}));
 
   function focus(next: Mode) {
     if ((next === 'reply' && !canReply) || (next === 'note' && !canNote)) return;
-    if (next === mode) return text.now?.();
+    setExpanded(true);
+    if (next === mode && text.now) return text.now();
     text.wanted = true;
     setMode(next);
   }
@@ -96,9 +105,9 @@ export function Composer({ id, replyTo }: Props) {
   if (!canReply && !canNote && allowedMacros.length === 0) return null;
 
   const ready = canSend(state) && (mode === 'note' || addresses !== null);
-  /** Marks the kind that is not on screen when something is waiting in it. */
-  const waiting = (kind: Mode) =>
-    kind !== mode &&
+  /** Marks a kind that is not on screen when something is waiting in it. */
+  const waiting = (kind: Mode, shown: boolean = kind === mode) =>
+    !shown &&
     !drafts[kind].draft.blank && (
       <>
         <span className="size-1.5 rounded-full bg-info" />
@@ -106,20 +115,146 @@ export function Composer({ id, replyTo }: Props) {
       </>
     );
 
+  const macroMenu = allowedMacros.length > 0 && (
+    <ShortcutMenu
+      label={strings.composer.macros}
+      options={allowedMacros.map((m) => ({
+        label: m.name,
+        choose: () => macro.mutate(m.id),
+      }))}
+    />
+  );
+
   if (!canReply && !canNote) {
     return (
       <>
         <Separator />
         <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-          <ShortcutMenu
-            label={strings.composer.macros}
-            options={allowedMacros.map((m) => ({
-              label: m.name,
-              choose: () => macro.mutate(m.id),
-            }))}
-          />
+          {macroMenu}
           <Problem error={macro.error} />
         </div>
+      </>
+    );
+  }
+
+  const top = (
+    <div className="flex flex-wrap items-center gap-2">
+      {canReply && canNote && (
+        <ToggleGroup
+          type="single"
+          size="sm"
+          value={mode}
+          aria-label={strings.composer.writeA}
+          // Empty when the one already chosen is pressed again.
+          onValueChange={(next) => next && setMode(next as Mode)}
+        >
+          <ToggleGroupItem value="reply">
+            {label('reply')}
+            {waiting('reply')}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="note">
+            {label('note')}
+            {waiting('note')}
+          </ToggleGroupItem>
+        </ToggleGroup>
+      )}
+      {macroMenu}
+      {mode === 'note' && (
+        <span className="text-xs text-muted-foreground">{strings.composer.teamOnly}</span>
+      )}
+    </div>
+  );
+  const fields = (
+    <>
+      {mode === 'reply' && (
+        <RecipientFields
+          key={state.epoch}
+          value={people}
+          onChange={(next) => draft.change({ recipients: next })}
+        />
+      )}
+      <WritingBox
+        draft={draft}
+        state={state}
+        label={label(mode)}
+        signed={mode === 'reply'}
+        focus={text}
+        onSubmit={() => ready && send.mutate(undefined)}
+      />
+      <Problem error={send.error ?? macro.error} />
+    </>
+  );
+  const actions = (
+    // The message about a discarded draft, with its Undo, cannot be pressed through the sheet.
+    <WritingActions draft={draft} state={state} onDiscard={collapse}>
+      <Button size="sm" disabled={!ready} onClick={() => send.mutate(undefined)}>
+        {send.isPending && <Spinner data-icon="inline-start" />}
+        {mode === 'reply' ? strings.composer.sendReply : strings.composer.addNote}
+      </Button>
+      {mode === 'reply' && canSnooze && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" disabled={!ready}>
+              <AlarmClockIcon data-icon="inline-start" />
+              {strings.composer.sendAndSnooze}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-36">
+            <DropdownMenuGroup>
+              {SNOOZES.map(({ label, minutes }) => (
+                <DropdownMenuItem key={label} onSelect={() => send.mutate(minutes())}>
+                  {label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </WritingActions>
+  );
+
+  if (phone) {
+    const opener = (kind: Mode) => (
+      <Button variant="outline" className="flex-1" onClick={() => focus(kind)}>
+        {kind === 'reply' ? (
+          <ReplyIcon data-icon="inline-start" />
+        ) : (
+          <StickyNoteIcon data-icon="inline-start" />
+        )}
+        {label(kind)}
+        {waiting(kind, false)}
+      </Button>
+    );
+    return (
+      <>
+        <Separator />
+        <div className="grid gap-2 px-4 py-3">
+          <div className="flex items-center gap-2">
+            {canReply && opener('reply')}
+            {canNote && opener('note')}
+            {macroMenu}
+          </div>
+          {!expanded && <Problem error={macro.error} />}
+        </div>
+        {expanded && (
+          <ComposerSheet title={label(mode)} onCollapse={collapse}>
+            <DropZone draft={draft} className="flex min-h-0 flex-1 flex-col">
+              <div
+                className={cn(
+                  'flex min-h-0 flex-1 flex-col gap-2 px-4 py-3',
+                  mode === 'note' && 'bg-note',
+                )}
+              >
+                {/* The text takes what the rest leaves over. */}
+                <div className="-m-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-1 *:shrink-0 [&_.rich]:max-h-none [&_.rich]:h-full [&>[data-slot=input-group]]:grow [&>[data-slot=input-group]>div:has(>.rich)]:grow">
+                  {top}
+                  {fields}
+                </div>
+                {actions}
+              </div>
+            </DropZone>
+          </ComposerSheet>
+        )}
       </>
     );
   }
@@ -136,81 +271,10 @@ export function Composer({ id, replyTo }: Props) {
           )}
         >
           <div className="-m-1 grid content-start gap-2 overflow-y-auto p-1">
-            <div className="flex flex-wrap items-center gap-2">
-              {canReply && canNote && (
-                <ToggleGroup
-                  type="single"
-                  size="sm"
-                  value={mode}
-                  aria-label={strings.composer.writeA}
-                  // Empty when the one already chosen is pressed again.
-                  onValueChange={(next) => next && setMode(next as Mode)}
-                >
-                  <ToggleGroupItem value="reply">
-                    {label('reply')}
-                    {waiting('reply')}
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="note">
-                    {label('note')}
-                    {waiting('note')}
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              )}
-              {allowedMacros.length > 0 && (
-                <ShortcutMenu
-                  label={strings.composer.macros}
-                  options={allowedMacros.map((m) => ({
-                    label: m.name,
-                    choose: () => macro.mutate(m.id),
-                  }))}
-                />
-              )}
-              {mode === 'note' && (
-                <span className="text-xs text-muted-foreground">{strings.composer.teamOnly}</span>
-              )}
-            </div>
-            {mode === 'reply' && (
-              <RecipientFields
-                key={state.epoch}
-                value={people}
-                onChange={(next) => draft.change({ recipients: next })}
-              />
-            )}
-            <WritingBox
-              draft={draft}
-              state={state}
-              label={label(mode)}
-              signed={mode === 'reply'}
-              focus={text}
-              onSubmit={() => ready && send.mutate(undefined)}
-            />
-            <Problem error={send.error ?? macro.error} />
+            {top}
+            {fields}
           </div>
-          <WritingActions draft={draft} state={state}>
-            <Button size="sm" disabled={!ready} onClick={() => send.mutate(undefined)}>
-              {send.isPending && <Spinner data-icon="inline-start" />}
-              {mode === 'reply' ? strings.composer.sendReply : strings.composer.addNote}
-            </Button>
-            {mode === 'reply' && canSnooze && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" disabled={!ready}>
-                    <AlarmClockIcon data-icon="inline-start" />
-                    {strings.composer.sendAndSnooze}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="min-w-36">
-                  <DropdownMenuGroup>
-                    {SNOOZES.map(({ label, minutes }) => (
-                      <DropdownMenuItem key={label} onSelect={() => send.mutate(minutes())}>
-                        {label}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </WritingActions>
+          {actions}
         </div>
       </DropZone>
     </>
